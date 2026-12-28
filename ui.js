@@ -3,7 +3,8 @@
  * Renderização, modais, feedback, skeletons, anel de prontidão
  */
 import { state, tokens, flags, invalidatePeople } from "./state.js";
-import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, loadMyData, loadExternos, visibleTurnoId } from "./api.js";
+import { sqlRestauro, verificarCopia } from "./backup.js";
+import { db, fetchAllPages, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, loadMyData, loadExternos, visibleTurnoId } from "./api.js";
 import {
   escape, isSpecialMove, byName, formatDate, localDateKey, nextDateKey,
   monthsSince, daysSince, estadoFromMonths, estadoFromDays, statusOrder,
@@ -204,7 +205,7 @@ const renderMineDom = () => {
   const pageRows = state.myRows.slice(start, start + MINE_PAGE);
   $("mineCount").textContent = `${total} registo${total === 1 ? "" : "s"}`;
   $("mine").innerHTML = pageRows.length
-    ? pageRows.map(x => `<div class="mine-row"><strong>${escape(x.manobras?.nome || "—")}</strong><small>${formatDate(x.realizado_em)}</small></div>`).join("")
+    ? pageRows.map(x => `<div class="mine-row"><strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · " + escape(posLabel(x.posicao)) : ""}</strong><small>${formatDate(x.realizado_em)}</small></div>`).join("")
     : '<p class="empty">Ainda não tens registos.</p>';
   const applicable = applicableMovesForUser(state.user?.id);
   $("myStatus").innerHTML = applicable.map(m => {
@@ -413,6 +414,7 @@ export const renderOverview = async () => {
         ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}
       </div>`).join("")}
     </div>`;  
+    applyLegend();
     startRings($("ov"));
 };
 
@@ -580,13 +582,12 @@ const loadAuditData = async () => {
   await loadPeople();
   const from = auditFilters.from || `${monthStr()}-01`;
   const to = auditFilters.to || localDateKey();
-  const { data, error } = await db
-    .from("registos")
-    .select("id,realizado_em,user_id,manobra_id,criado_em,criado_por,posicao")
+  const { data, error } = await fetchAllPages((lo,hi) => db.from("registos")
+    .select("id,realizado_em,user_id,manobra_id,criado_em,criado_por,posicao", { count: "exact" })
     .gte("realizado_em", from)
     .lte("realizado_em", to)
-    .order("realizado_em", { ascending: false });
-  if (error) { auditRows = []; return; }
+    .order("realizado_em", { ascending: false }).order("id").range(lo,hi));
+  if (error) throw error;
   const pMap = new Map(state.people.map(p => [String(p.id), p]));
   const mMap = new Map(state.moves.map(m => [String(m.id), m]));
   const tMap = new Map(turnos.map(t => [t.id, t.nome]));
@@ -614,12 +615,14 @@ const loadAuditAlterations = async () => {
   const from = auditFilters.from || `${monthStr()}-01`;
   const to = auditFilters.to || localDateKey();
   const start = new Date(from + "T00:00:00");
-  const end = new Date(to + "T23:59:59");
-  const { data, error } = await db.from("auditoria").select("*")
+  const end = new Date(nextDateKey(to) + "T00:00:00");
+  const { data, error } = await fetchAllPages((lo,hi) => db.from("auditoria").select("*", { count: "exact" })
     .gte("criado_em", start.toISOString()).lt("criado_em", end.toISOString())
-    .order("criado_em", { ascending: false });
-  auditAlterRows = error ? [] : (data || []);
+    .order("criado_em", { ascending: false }).order("id").range(lo,hi));
+  if (error) throw error;
+  auditAlterRows = data;
 };
+
 const alterPersonId = (a) => a.tabela === "registos" ? ((a.dados_antigos && a.dados_antigos.user_id) || (a.dados_novos && a.dados_novos.user_id)) : a.registo_id;
 
 const describeAlter = (a) => {
@@ -794,16 +797,28 @@ const renderAuditTable = () => {
       <button id="bkExport" class="primary" type="button">📦 Exportar backup (JSON)</button>
       <button id="bkExportSql" class="primary" type="button">🗄️ Exportar backup (SQL p/ restore)</button>
     </div>
-    <p class="muted" style="margin-top:6px">Gera um .json com todos os registos desde o início + perfis, manobras e teleférico (estado atual). Guarda-o em local seguro.</p>`;
+    <p class="muted" style="margin-top:6px">Cópia das oito tabelas da aplicação. Guarda-a em local seguro. O restauro SQL requer uma base vazia com o mesmo esquema e as identidades de autenticação já repostas.</p>`;
+};
+
+export const limparRelatorios = () => {
+  lastReportHTML = "";
+  auditRows = []; auditAlterRows = [];
+  auditFilters = { from: "", to: "", turno: "", move: "", num: "", mode: "manobras" };
+  state.turnos_cache = [];
 };
 
 export const renderCordasAuditoria = async () => {
-  const turnos = await loadTurnos();
-  state.turnos_cache = turnos;
+  const session = state.user;
   auditFilters.from = auditFilters.from || `${monthStr()}-01`;
   auditFilters.to = auditFilters.to || localDateKey();
-  await Promise.all([loadAuditData(), loadAuditAlterations()]);
-  renderAuditTable();
+  try {
+    state.turnos_cache = await loadTurnos();
+    await Promise.all([loadAuditData(), loadAuditAlterations()]);
+    if (session === state.user) renderAuditTable();
+  } catch {
+    auditRows = []; auditAlterRows = [];
+    $("au").innerHTML = '<p role="alert">Auditoria indisponível. Volta a abrir o separador para tentar de novo.</p>';
+  }
 };
 
 export const exportCordasAuditCSV = () => {
@@ -817,123 +832,31 @@ export const exportCordasAuditCSV = () => {
   a.click(); URL.revokeObjectURL(url);
 };
 
-const fetchBackupData = async () => {
-  const to = localDateKey();
-  let all = []; let idx = 0;
-  while (true) {
-    const { data, error } = await db.from("registos")
-      .select("id,user_id,manobra_id,realizado_em,posicao,criado_em,criado_por")
-      .order("realizado_em", { ascending: true }).order("id", { ascending: true })
-      .range(idx, idx + 999);
-    if (error) throw new Error(error.message);
-    all = all.concat(data || []);
-    if ((data || []).length < 1000) break;
-    idx += 1000;
-  }
-  const [pr, mv, om, tu, ex, ch, au] = await Promise.all([
-    db.from("profiles").select("id,numero_operacional,nome,email,role,turno_id,ativo,so_teleferico,tele_posicao,curso_ra,curso_ru,curso_rt,criada_em,quartel,turno_origem,veio_cid,gestor"),
-    db.from("manobras").select("id,nome,ativo,especial"),
-    db.from("operacional_manobra").select("user_id,manobra_id,ativo"),
-    db.from("turnos").select("id,nome,cor"),
-    db.from("teleferico_externos").select("id,numero_operacional,nome,quartel,turno_origem,cid_turno,curso_ra,curso_ru,curso_rt,veio_cid,ativo,criada_em"),
-    db.from("cursos_historico").select("id,user_id,tipo,data,criado_em,criado_por,nota"),
-    db.from("auditoria").select("id,tabela,operacao,dados_antigos,dados_novos,user_id,user_numero,registo_id,criado_em").order("criado_em", { ascending: true })
-  ]);
-  if (pr.error || mv.error || om.error || tu.error || ex.error || ch.error || au.error) throw new Error("Erro ao ler dados para o backup.");
-  return { to, registos: all, profiles: pr.data || [], manobras: mv.data || [], operacional_manobra: om.data || [],
-           turnos: tu.data || [], teleferico_externos: ex.data || [], cursos_historico: ch.data || [], auditoria: au.data || [] };
-};
-
-const sqlQ = v => v === null || v === undefined ? "NULL"
-  : typeof v === "number" ? String(v)
-  : typeof v === "boolean" ? (v ? "true" : "false")
-  : typeof v === "object" ? "'" + JSON.stringify(v).replace(/'/g, "''") + "'::jsonb"
-  : "'" + String(v).replace(/'/g, "''") + "'";
-const sqlSize = s => new Blob([s]).size;
-const STMT_CAP = 50 * 1024, FILE_CAP = 300 * 1024;
-
-const buildRestoreFiles = (bk) => {
-  const tables = [
-    ["turnos","public.turnos"], ["manobras","public.manobras"], ["profiles","public.profiles"],
-    ["operacional_manobra","public.operacional_manobra"], ["teleferico_externos","public.teleferico_externos"],
-    ["cursos_historico","public.cursos_historico"], ["auditoria","public.auditoria"], ["registos","public.registos"]
-  ];
-  const stmts = [];
-  stmts.push("-- RSB · rsb_restore · gerado em " + new Date().toISOString() + "\n-- ⚠️ SÓ NUM PROJETO NOVO/VAZIO, após rsb_migracao.sql\n-- Desativar triggers durante o restore:");
-  tables.forEach(([k,t]) => stmts.push("alter table " + t + " disable trigger all;"));
-  tables.forEach(([key, table]) => {
-    const rows = bk[key] || [];
-    if (!rows.length) { stmts.push("-- " + table + ": 0 linhas"); return; }
-    const cols = [];
-    rows.forEach(r => Object.keys(r).forEach(c => { if (!cols.includes(c)) cols.push(c); }));
-    stmts.push("-- " + table + ": " + rows.length + " linhas");
-    let cur = null, curSize = 0;
-    const flush = () => { if (cur) { stmts.push(cur + ";"); cur = null; curSize = 0; } };
-    rows.forEach(r => {
-      const vals = "(" + cols.map(c => sqlQ(r[c] !== undefined ? r[c] : null)).join(", ") + ")";
-      if (!cur) { cur = "insert into " + table + " (" + cols.join(", ") + ") values\n" + vals; curSize = sqlSize(cur); }
-      else if (curSize + vals.length + 2 > STMT_CAP) { flush(); cur = "insert into " + table + " (" + cols.join(", ") + ") values\n" + vals; curSize = sqlSize(cur); }
-      else { cur += ",\n" + vals; curSize += vals.length + 2; }
-    });
-    flush();
-  });
-  stmts.push("-- Repor sequências");
-  ["turnos","registos","auditoria","cursos_historico"].forEach(t =>
-    stmts.push("select setval(pg_get_serial_sequence('public." + t + "','id'), coalesce(max(id),1)) from public." + t + ";"));
-  stmts.push("-- Reativar triggers");
-  tables.forEach(([k,t]) => stmts.push("alter table " + t + " enable trigger all;"));
-  stmts.push("-- (Opcional) Reassociar o Chefe das Cordas a um login novo:\n-- update public.profiles set id = '<UUID_NOVO>' where email = '<email@cm-lisboa.pt>';");
-  const files = [[]]; let fSize = 0;
-  stmts.forEach(s => {
-    const sz = sqlSize(s) + 1;
-    if (fSize + sz > FILE_CAP && files[files.length-1].length) { files.push([]); fSize = 0; }
-    files[files.length-1].push(s); fSize += sz;
-  });
-  return files.map(f => f.join("\n"));
-};
-
-const downloadFiles = async (contents, base) => {
-  for (let i = 0; i < contents.length; i++) {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([contents[i]], {type:"text/plain"}));
-    a.download = contents.length === 1 ? base + ".sql" : base + "_" + String(i+1).padStart(2,"0") + ".sql";
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(a.href);
-    await new Promise(r => setTimeout(r, 700));
-  }
-};
-
-export const exportBackupJSON = async () => {
+const exportBackup = async (sql) => {
+  if (!isCordas()) return;
+  const ok = await openPasswordConfirm("Exportar cópia", "Inclui dados pessoais e de instrução. Guarda o ficheiro num local protegido.", "Exportar");
+  if (!ok) return;
+  const buttons = [$("bkExport"), $("bkExportSql")].filter(Boolean);
+  buttons.forEach(b => b.disabled = true);
   try {
-    const bk = await fetchBackupData();
-    const backup = {
-      meta: { app: "RSB — Resgate por Cordas", gerado_em: new Date().toISOString(), periodo: { de: "início", ate: bk.to },
-        contagens: { registos: bk.registos.length, profiles: bk.profiles.length, manobras: bk.manobras.length,
-          teleférico: bk.operacional_manobra.length, externos: bk.teleferico_externos.length,
-          cursos_historico: bk.cursos_historico.length, auditoria: bk.auditoria.length } },
-      turnos: bk.turnos, manobras: bk.manobras, profiles: bk.profiles, operacional_manobra: bk.operacional_manobra,
-      teleferico_externos: bk.teleferico_externos, cursos_historico: bk.cursos_historico, auditoria: bk.auditoria, registos: bk.registos
-    };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+    const user = state.user;
+    const { data, error } = await db.rpc("cid_backup");
+    if (error || !isCordas() || state.user !== user) throw new Error("Não foi possível obter a cópia completa.");
+    const bk = verificarCopia(data);
+    const text = sql ? sqlRestauro(bk) : JSON.stringify(bk, null, 2);
+    const url = URL.createObjectURL(new Blob([text], {type:sql ? "text/plain" : "application/json"}));
     const a = document.createElement("a");
-    a.href = url; a.download = "backup_cid_" + bk.to + ".json";
+    a.href = url;
+    a.download = "backup_cid_" + localDateKey() + (sql ? ".sql" : ".json");
     document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    toast("Backup JSON exportado (" + bk.registos.length + " registos, " + bk.cursos_historico.length + " cursos).", "ok", 5000);
-  } catch (e) { toast("Erro ao exportar backup: " + e.message, "err", 6000); }
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast("Cópia preparada. Contagens verificadas nas oito tabelas.", "ok");
+  } catch(e) { toast("Não foi possível exportar. " + e.message,"err",6500); }
+  finally { buttons.forEach(b => b.disabled = false); }
 };
-
-export const exportBackupSQL = async () => {
-  try {
-    const bk = await fetchBackupData();
-    const files = buildRestoreFiles(bk);
-    await downloadFiles(files, "rsb_restore");
-    toast("Backup SQL gerado em " + files.length + " ficheiro(s). Corre por ordem num projeto vazio.", "ok", 6000);
-  } catch (e) { toast("Erro ao gerar backup SQL: " + e.message, "err", 6000); }
-};
-
-document.addEventListener("click", (e) => {
-  if (e.target.closest("#bkExportSql")) exportBackupSQL();
+export const exportBackupJSON = () => exportBackup(false);
+document.addEventListener("click", e => {
+  if (e.target.closest("#bkExportSql")) exportBackup(true);
 });
 
 export const applyAuditFilters = async (from, to, turno, move, num) => {
@@ -943,8 +866,13 @@ export const applyAuditFilters = async (from, to, turno, move, num) => {
   auditFilters.move = move || "";
   auditFilters.num = (num || "").trim();
   auditPage = 1;
-  await Promise.all([loadAuditData(), loadAuditAlterations()]);
-  renderAuditTable();
+  try {
+    await Promise.all([loadAuditData(), loadAuditAlterations()]);
+    renderAuditTable();
+  } catch {
+    auditRows = []; auditAlterRows = [];
+    $("au").innerHTML = '<p role="alert">Auditoria indisponível. Volta a abrir o separador para tentar de novo.</p>';
+  }
 };
 export const auditPager = (delta) => { auditPage += delta; renderAuditTable(); };
 
@@ -961,15 +889,10 @@ export const printReport = () => {
 };
 
 const fetchAllRegistos = async () => {
-  let from = 0, all = [];
-  while (true) {
-    const { data, error } = await db.from("registos").select("user_id,manobra_id,realizado_em").range(from, from + 999);
-    if (error) throw error;
-    all = all.concat(data || []);
-    if ((data || []).length < 1000) break;
-    from += 1000;
-  }
-  return all;
+  const {data,error} = await fetchAllPages((lo,hi) => db.from("registos")
+    .select("user_id,manobra_id,realizado_em", { count: "exact" }).order("id").range(lo,hi));
+  if (error) throw error;
+  return data;
 };
 const ymOf = (k) => [Number(k.slice(0, 4)), Number(k.slice(5, 7))];
 const statusAt = (dateKey, cutKey) => {
@@ -1130,17 +1053,9 @@ export const buildCommandReport = async (mode, month, year) => {
   return lastReportHTML;
 };
 
-export const loadTelePosData = async (teleMoveId) => {
-  const { data } = await db.from("registos")
-    .select("user_id,posicao,realizado_em")
-    .eq("manobra_id", teleMoveId)
-    .order("realizado_em", { ascending: false });
-  const map = new Map();
-  (data || []).forEach(r => {
-    const key = `${r.user_id}-${r.posicao}`;
-    if (!map.has(key)) map.set(key, r.realizado_em);
-  });
-  state.telePosData = map;
+export const loadTelePosData = async () => {
+  await loadLatestAll();
+  return state.telePosData;
 };
 
 export const renderCordasTurnos = async () => {
@@ -1282,7 +1197,8 @@ export const loadCursoHist = async (uid) => {
     .select("id,tipo,data,nota,criado_em")
     .eq("user_id", uid)
     .order("data", { ascending: false });
-  state.cursosHist.set(String(uid), error ? [] : (data || []));
+  if (error) throw error;
+  state.cursosHist.set(String(uid), data || []);
 };
 
 const cursoDateModal = (current, min, max) => new Promise(resolve => {
@@ -1386,16 +1302,17 @@ export const bindCursoHistModal = () => {
     const err = validaData(tipo, data, uid);
     if (err) return M("cursoHistMsg", err, "e");
     const first = !histDe(uid, tipo).length;
-    await withHistClosed(async () => {
+    const saved = await withHistClosed(async () => {
       const ok = await openPasswordConfirm(first ? "Curso Inicial" : "Nova Revalidação",
         `${first ? "Registar Curso Inicial" : "Adicionar Revalidação"} ${tipo.toUpperCase()} = ${formatDate(data)}?`,
         first ? "Registar" : "Adicionar");
       if (!ok) return;
-      const { error } = await db.rpc("fn_add_curso", { p_uid: uid, p_tipo: tipo, p_data: data });
+      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_data: data });
       if (error) { toast(error.message, "err"); return; }
       toast(first ? `Curso ${tipo.toUpperCase()} registado.` : `Curso ${tipo.toUpperCase()} revalidado.`, "ok");
+      return true;
     });
-    M("cursoHistMsg", "Histórico atualizado.", "ok");
+    if (saved) M("cursoHistMsg", "Histórico atualizado.", "ok");
   };
 
   $("cursoHistEdit").onclick = async () => {
@@ -1411,7 +1328,7 @@ export const bindCursoHistModal = () => {
     await withHistClosed(async () => {
       const ok = await openPasswordConfirm("Editar data ativa", `Alterar ${tipo.toUpperCase()} de ${formatDate(atual)} para ${formatDate(nova)}?`, "Editar");
       if (!ok) return;
-      const { error } = await db.from("cursos_historico").update({ data: nova }).eq("id", hist[0].id);
+      const { error } = await db.from("cursos_historico").update({ data: nova }).eq("id", hist[0].id).select("id").single();
       if (error) { toast(error.message, "err"); return; }
       toast(`Curso ${tipo.toUpperCase()} atualizado.`, "ok");
     });
@@ -1429,7 +1346,7 @@ export const bindCursoHistModal = () => {
     await withHistClosed(async () => {
       const ok = await openPasswordConfirm("Eliminar revalidação", msg, "Eliminar");
       if (!ok) return;
-      const { error } = await db.rpc("fn_del_curso", { p_uid: uid, p_tipo: tipo });
+      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_del: true });
       if (error) { toast(error.message, "err"); return; }
       toast(hist.length > 1 ? `Revalidação eliminada — ${formatDate(hist[1].data)} volta a ativa.` : "Curso eliminado.", "ok");
     });
@@ -1596,7 +1513,9 @@ export const renderTeam = async () => {
   } catch (_) {
     if (token === tokens.team) {
       $("teams").innerHTML = '<p class="empty">Não foi possível carregar a equipa.</p>';
-      renderReadiness(0, { total: 0 });
+      $("ringPct").textContent = "—";
+      $("teamReadiness").textContent = "Dados indisponíveis.";
+      $("ringFg").style.strokeDashoffset = String(RING_C);
     }
   }
 };
@@ -1658,7 +1577,7 @@ const renderMovesList = () => {
     if (isSpecialMove(m)) {
       return `<div class="row move-special"><button class="move-toggle" type="button"><strong>${escape(m.nome)}</strong><small>Operacionais de teleférico</small></button><div class="move-assign hide">${renderTelefericoAssignments()}</div></div>`;
     }
-    return `<div class="row"><strong>${escape(m.nome)}</strong>${isChief() ? `<button class="bin-btn corner dm" data-i="${m.id}" type="button" aria-label="Eliminar" title="Eliminar">${BIN}</button>` : ""}</div>`;
+    return `<div class="row"><strong>${escape(m.nome)}</strong></div>`;
   }).join("") || '<p class="empty">Sem manobras.</p>';
 };
 
@@ -1732,7 +1651,7 @@ export const setTelefericoAssignment = async (userId, checked, checkbox) => {
 export const setTelePosicao = async (userId, pos, sel) => {
   const uid = String(userId); sel.disabled = true;
   try {
-    const { error } = await db.from("profiles").update({ tele_posicao: pos }).eq("id", uid);
+    const { error } = await db.from("profiles").update({ tele_posicao: pos }).eq("id", uid).select("id").single();
     if (error) throw error;
     const p = state.people.find(p => String(p.id) === uid); if (p) p.tele_posicao = pos;
     toast(pos ? `Posição ${pos} atribuída.` : "Posição removida.", "ok");
@@ -1744,7 +1663,7 @@ export const setOnlyTeleferico = async (userId, checked, checkbox) => {
   const uid = String(userId);
   checkbox.disabled = true;
   try {
-    const { error } = await db.from("profiles").update({ so_teleferico: checked }).eq("id", uid);
+    const { error } = await db.from("profiles").update({ so_teleferico: checked }).eq("id", uid).select("id").single();
     if (error) throw error;
     const p = state.people.find(p => String(p.id) === uid);
     if (p) p.so_teleferico = checked;
@@ -1793,7 +1712,7 @@ export const loadFind = async (page = 1, clearSelection = false) => {
   try {
     const from = (page - 1) * FIND_PAGE, to = from + FIND_PAGE - 1;
     let query = db.from("registos")
-      .select("id,realizado_em,user_id,manobra_id,profiles(nome,numero_operacional),manobras(nome)", { count: "exact" })
+      .select("id,realizado_em,user_id,manobra_id,posicao,manobras(nome)", { count: "exact" })
       .order("realizado_em", { ascending: false }).order("id", { ascending: false });
     if (filters.userId) query = query.eq("user_id", filters.userId);
     if (filters.moveId) query = query.eq("manobra_id", filters.moveId);
@@ -1829,7 +1748,7 @@ const renderFind = () => {
   else {
     all.innerHTML = state.find.rows.map(x => {
       const checked = state.selected.has(String(x.id)) ? " checked" : "";
-      return `<div class="all-row"><label class="all-label"><input class="all-check" type="checkbox" value="${x.id}"${checked}><span class="all-text"><strong>${escape(x.manobras?.nome || "—")}</strong><small>${escape(x.profiles?.nome || x.profiles?.numero_operacional || "—")} — ${formatDate(x.realizado_em)}</small></span></label></div>`;
+      return `<div class="all-row"><label class="all-label"><input class="all-check" type="checkbox" value="${x.id}"${checked}><span class="all-text"><strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · " + escape(posLabel(x.posicao)) : ""}</strong><small>${escape(state.people.find(p => p.id === x.user_id)?.numero_operacional || "—")} — ${formatDate(x.realizado_em)}</small></span></label></div>`;
     }).join("");
   }
   const pages = Math.max(1, Math.ceil(state.find.total / FIND_PAGE));
@@ -1863,6 +1782,7 @@ export const openPasswordConfirm = (title, description, confirmLabel) => {
   return new Promise(resolve => {
     const modal = $("passModal");
     if (!modal) { resolve(false); return; }
+    if (flags.passResolver) flags.passResolver(false);
     flags.passResolver = resolve;
     $("passModalTitle").textContent = title;
     $("passModalDesc").textContent = description;
@@ -1877,6 +1797,7 @@ export const openPasswordConfirm = (title, description, confirmLabel) => {
 };
 
 export const closePasswordConfirm = (result) => {
+  $("passModalInput").value = "";
   if (flags.passResolver) { flags.passResolver(result); flags.passResolver = null; }
   const modal = $("passModal");
   if (modal) modal.classList.add("hide");
@@ -1888,11 +1809,27 @@ export const verifyPasswordAndConfirm = async () => {
   if (!password) { msg.className = "msg e"; msg.textContent = "Introduz a tua palavra-passe."; return; }
   if (!state.user?.email) { msg.className = "msg e"; msg.textContent = "Não foi possível identificar o utilizador atual."; return; }
   const btn = $("passModalConfirm");
+  const pending = flags.passResolver, user = state.user;
+  if (!pending || btn.disabled) return;
   btn.disabled = true; btn.classList.add("busy");
-  const { error } = await db.auth.signInWithPassword({ email: state.user.email, password });
-  btn.disabled = false; btn.classList.remove("busy");
-  if (error) { msg.className = "msg e"; msg.textContent = "Palavra-passe incorreta."; return; }
-  closePasswordConfirm(true);
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email: user.email, password });
+    if (pending !== flags.passResolver || user !== state.user) return;
+    if (error || data?.user?.id !== user.id) {
+      msg.className = "msg e";
+      msg.textContent = "Não foi possível confirmar a palavra-passe. Verifica os dados e a ligação.";
+      return;
+    }
+    closePasswordConfirm(true);
+  } catch {
+    if (pending === flags.passResolver) {
+      msg.className = "msg e"; msg.textContent = "Falha na confirmação. Tenta novamente.";
+    }
+  } finally {
+    if (!flags.passResolver || pending === flags.passResolver) {
+      btn.disabled = false; btn.classList.remove("busy");
+    }
+  }
 };
 
 export const updateModalOverflow = () => {

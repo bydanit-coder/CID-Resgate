@@ -1,29 +1,28 @@
-const CACHE_NAME = "t1-app-v14";
-const CORE_ASSETS = [
-  "./", "./index.html", "./utils.js", "./state.js", "./api.js",
-  "./ui.js", "./app.js", "./manifest.json",
-  "./icons/icon-192.png", "./icons/icon-512.png"
-];
+const CACHE_NAME = "cid-resgate-f1-01";
+const CORE = ["./index.html","./api.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const paths = new Set(CORE.map(p => new URL(p, self.location).href));
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE_ASSETS)).catch(() => {}));
-  self.skipWaiting();
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE)));
 });
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))));
-  self.clients.claim();
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(k => k !== CACHE_NAME && (k.startsWith("cid-resgate-") || k === "t1-app-v14"))
+    .map(k => caches.delete(k)))));
 });
-
-self.addEventListener("fetch", (e) => {
-  const { request } = e;
-  const url = new URL(request.url);
-  if (url.hostname.includes("supabase.co")) return;
+self.addEventListener("fetch", e => {
+  const request = e.request;
   if (request.method !== "GET") return;
-  e.respondWith(
-    fetch(request).then((res) => {
-      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE_NAME).then(c => c.put(request, copy)); }
-      return res;
-    }).catch(() => caches.match(request).then(m => m || caches.match("./index.html")))
-  );
+  const url = new URL(request.url);
+  // Nunca guardar pedidos de dados, credenciais, links de acesso ou configuração.
+  if (url.origin !== self.location.origin || url.search) return;
+  if (url.pathname.endsWith("/supabase-config.js")) {
+    e.respondWith(fetch(request, {cache:"no-store"}));
+    return;
+  }
+  if (!paths.has(url.href) && request.mode !== "navigate") return;
+  e.respondWith(fetch(request).catch(async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return (await cache.match(request.mode === "navigate" ? "./index.html" : request)) || Response.error();
+  }));
 });

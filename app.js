@@ -2,8 +2,8 @@
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
  */
-import { state, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
-import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, SUPABASE_URL, SUPABASE_ANON_KEY, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
+import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
+import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, userIsTeleferico, isSpecialMoveId,
@@ -15,7 +15,7 @@ import {
   renderAuditReport, exportAuditCSV,
   openConfirm, bindConfirmModal,
   renderOverview, renderCordasManobras, renderCordasTurnos, renderOperacionalFicha,
-  renderCordasAuditoria, buildCommandReport, printReport,
+  limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
 import {
@@ -61,7 +61,12 @@ const bindLogin = () => {
   };
 };
 
-const start = async () => {
+let starting;
+const start = () => {
+  if (!starting) starting = startSession().finally(() => { starting = null; });
+  return starting;
+};
+const startSession = async () => {
   if (state.user) return true;
   try {
     const { data: { user } } = await db.auth.getUser();
@@ -71,20 +76,21 @@ const start = async () => {
       showFirstAccess();
       return false;
     }
-    let profile = await loadProfile(user);
-    if (!profile) throw new Error("Perfil indisponível");
-    if (profile.role === "externo") {
-      await db.auth.signOut();
-      throw new Error("Conta de externo — sem acesso à aplicação.");
+    const pending = await convite("estado");
+    if (pending.receber) {
+      let accepted = pending.aceite;
+      if (!accepted && await openConfirm({title:"Convite de chefia",message:"Aceitas assumir a chefia das Cordas? O titular terá de concluir a transferência.",confirmLabel:"Aceitar"})) {
+        await convite("aceitar");
+        accepted = true;
+      }
+      await db.auth.signOut({scope:"local"});
+      M("am", accepted ? "Aceitação registada. Volta a entrar quando o titular concluir a transferência." : "Convite pendente. Podes voltar a entrar para aceitar.");
+      return false;
     }
-    if (profile.ativo === false) {
-      const { data: cordasList } = await db.from("profiles")
-        .select("email").eq("role", "chefe_cordas").eq("ativo", true).limit(1);
-      const emailCordas = cordasList?.[0]?.email;
-      await db.auth.signOut();
-      throw new Error(emailCordas
-        ? `Conta desativada. Só o Chefe das Cordas pode reativar-te — contacta ${emailCordas}.`
-        : "Conta desativada. Só o Chefe das Cordas pode reativar-te.");
+    const profile = await loadProfile(user);
+    if (!profile || !profile.ativo || profile.role === "externo") {
+      await db.auth.signOut({scope:"local"});
+      throw new Error("Perfil sem acesso. Contacta o Chefe das Cordas.");
     }
 
     state.user = user;
@@ -120,11 +126,11 @@ const start = async () => {
     M("rm", ""); M("gm", ""); M("am", "");
     closeModals();
     await loadMoves(); await loadSpecialAssignments(); await loadPeople();
-    if (cordas) renderOverview(); else await renderMine();
+    if (cordas) await showOverview(); else await renderMine();
+    $("p").value = "";
     return true;
   } catch (err) {
-    state.user = null; state.profile = null;
-    $("app").classList.add("hide"); $("auth").classList.remove("hide");
+    resetAuth();
     M("am", err?.message || "Não foi possível iniciar a sessão.");
     return false;
   }
@@ -136,6 +142,12 @@ const resetAuth = () => {
   state.selected.clear(); state.selectedTeamUsers.clear(); state.find = { rows: [], total: 0, page: 1, status: "idle" };
   state.promises = {}; state.movesDirty = true; state.peopleDirty = true; state.allDirty = true;
   state.allLoaded = false; state.myDirty = true; state.myLoaded = false;
+  state.telePosData.clear(); state.cursosHist?.clear();
+  clearTimeout(flags.findTimer);
+  for (const key of Object.keys(tokens)) tokens[key]++;
+  limparRelatorios();
+  for (const id of ["ov","mv","tu","au","teams","mine","myStatus","teamUserFilter","users","batchUsers","batchMoves","all","auditReport","printArea"]) $(id)?.replaceChildren();
+  closePasswordConfirm(false);
   state.specialMove = null; state.specialAssignments.clear(); state.overviewTurno = null; state.overviewTele = false;
   state.pendingMoves = new Map();
   state.fichaUser = null;
@@ -173,7 +185,16 @@ const syncTabGlide = () => {
   }
 };
 
+const showOverview = async () => {
+  try { await renderOverview(); }
+  catch {
+    $("ov").innerHTML = '<p role="alert">Dados de prontidão indisponíveis. Volta a abrir a Visão Geral para tentar de novo.</p>';
+  }
+};
 const switchTab = (name) => {
+  if (!state.user || !["reg","team","manage","ov","mv","tu","au"].includes(name)) return;
+  if (document.querySelector('[data-x="' + name + '"]')?.classList.contains("hide")) return;
+  invalidatePeople(); invalidateAllRegs();
   closeModals();
   if (name !== "ov") { state.overviewTurno = null; state.overviewTele = false; }
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("on"));
@@ -184,33 +205,10 @@ const switchTab = (name) => {
   if (name === "reg") renderMine();
   if (name === "team") renderTeam();
   if (name === "manage") initManage();
-  if (name === "ov") renderOverview();
+  if (name === "ov") showOverview();
   if (name === "mv") renderCordasManobras();
-  if (name === "tu") renderCordasTurnos();
+  if (name === "tu") renderCordasTurnos().catch(() => { $("tu").textContent = "Dados indisponíveis. Volta a abrir Turnos."; });
   if (name === "au") renderCordasAuditoria();
-};
-
-const handleDeleteMove = async (btn) => {
-  if (btn.disabled) return;
-  const id = normalizeId(btn.dataset.i);
-  const move = state.moves.find(m => String(m.id) === String(id));
-  if (move && isSpecialMove(move)) { M("gm", "Esta manobra não pode ser eliminada."); return; }
-  const ok = await openPasswordConfirm("Eliminar manobra",
-    "Eliminar esta manobra e todos os seus registos? Esta ação é definitiva e exige a tua palavra-passe.", "Eliminar");
-  if (!ok) return;
-  btn.disabled = true; btn.classList.add("busy");
-  try {
-    const { error: regError } = await db.from("registos").delete().eq("manobra_id", id);
-    if (regError) throw regError;
-    const { error } = await db.from("manobras").delete().eq("id", id);
-    if (error) throw error;
-    M("gm", "Manobra eliminada.", "ok");
-    invalidateMoves(); invalidateAllRegs(); invalidateMyRegs();
-    await loadMoves(true);
-    if (panelVisible("manage")) await refreshManage();
-    if (panelVisible("team")) renderTeam();
-    if (panelVisible("reg")) renderMine();
-  } catch (err) { M("gm", err.message); btn.disabled = false; btn.classList.remove("busy"); }
 };
 
 const handleMvCreate = async () => {
@@ -232,7 +230,7 @@ const handleMvRename = async (btn) => {
   const ok = await openPasswordConfirm("Renomear manobra",
     `Renomear "${btn.dataset.n}" para "${novo.trim()}"?`, "Renomear");
   if (!ok) return;
-  const { error } = await db.from("manobras").update({ nome: novo.trim() }).eq("id", btn.dataset.i);
+  const { error } = await db.from("manobras").update({ nome: novo.trim() }).eq("id", btn.dataset.i).select("id").single();
   if (error) return M("mvm", error.message);
   invalidateMoves();
   await renderCordasManobras();
@@ -244,7 +242,7 @@ const handleMvSetAtivo = async (btn, ativo) => {
     `${ativo ? "Reativar" : "Desativar"} "${btn.dataset.n}"? ${ativo ? "" : "Os registos existentes são mantidos."}`,
     ativo ? "Reativar" : "Desativar");
   if (!ok) return;
-  const { error } = await db.from("manobras").update({ ativo }).eq("id", btn.dataset.i);
+  const { error } = await db.from("manobras").update({ ativo }).eq("id", btn.dataset.i).select("id").single();
   if (error) return M("mvm", error.message);
   invalidateMoves();
   await renderCordasManobras();
@@ -315,7 +313,8 @@ const bindForms = () => {
     });
     if (!ok) return;
     setBtnBusy(btn, true, "A registar…");
-    await loadSpecialAssignments();
+    try {
+    await loadSpecialAssignments(true);
     await loadPeople();
     const personById = (id) => state.people.find(p => String(p.id) === String(id));
     const rows = []; let skippedSpecial = 0; let skippedSo = 0;
@@ -352,6 +351,9 @@ const bindForms = () => {
     if (panelVisible("manage")) await refreshManage();
     if (panelVisible("team")) renderTeam();
     if (panelVisible("reg")) renderMine();
+    } catch {
+      M("gm","Não foi possível atualizar os dados. Confirma o histórico antes de repetir.");
+    } finally { if (btn.classList.contains("busy")) setBtnBusy(btn,false); }
   };
 
   $("mf").onsubmit = async (e) => {
@@ -387,6 +389,10 @@ const bindDelegated = () => {
   });
 
   $("au").addEventListener("change", (e) => {
+    if (["rpMode","rpMonth","rpYear"].includes(e.target.id)) {
+      $("rpOut").replaceChildren();
+      $("rpPrint").classList.add("hide");
+    }
     if (e.target.id === "auMode") { setAuditMode(e.target.value); return; }
     if (e.target.id === "rpMode") {
       const annual = e.target.value === "anual";
@@ -411,10 +417,20 @@ $("au").addEventListener("click", async (e) => {
     const btn = e.target.closest("#rpGen");
     if (btn.disabled) return;
     setBtnBusy(btn, true, "A gerar…");
-    const html = await buildCommandReport($("rpMode").value, $("rpMonth").value, Number($("rpYear").value));
-    $("rpOut").innerHTML = html;
-    $("rpPrint").classList.remove("hide");
-    setBtnBusy(btn, false);
+    const out=$("rpOut"), print=$("rpPrint");
+    const inputs=[$("rpMode"),$("rpMonth"),$("rpYear")];
+    print.classList.add("hide"); out.replaceChildren();
+    inputs.forEach(el => el.disabled = true);
+    try {
+      invalidateMoves(); invalidatePeople(); invalidateAllRegs();
+      const html = await buildCommandReport(inputs[0].value, inputs[1].value, Number(inputs[2].value));
+      if (out.isConnected && isCordas()) { out.innerHTML = html; print.classList.remove("hide"); }
+    } catch {
+      out.textContent="Relatório indisponível. Confirma a ligação e tenta novamente.";
+    } finally {
+      inputs.forEach(el => el.disabled = false);
+      setBtnBusy(btn, false);
+    }
     return;
   }
   if (e.target.closest("#rpPrint")) { printReport(); return; }
@@ -462,7 +478,7 @@ $("au").addEventListener("click", async (e) => {
       if (novo === (p[ce.dataset.c] || null)) return;
       const ok = await openConfirm({ title: "Confirmar data", message: `Guardar ${ce.dataset.c.toUpperCase()} = ${novo || "(vazio)"}?`, confirmLabel: "Guardar" });
       if (!ok) { await renderOperacionalFicha(p.id); return; }
-      const { error } = await db.from("profiles").update({ [ce.dataset.c]: novo }).eq("id", p.id);
+      const { error } = await db.from("profiles").update({ [ce.dataset.c]: novo }).eq("id", p.id).select("id").single();
       if (error) return M("tum", error.message);
       // Regra: RT com data → resgatador de teleférico automático; RT vazio → perde a atribuição
       if (ce.dataset.c === "curso_rt") {
@@ -533,8 +549,6 @@ $("users").addEventListener("click", async (e) => {
   $("moves").addEventListener("click", (e) => {
     const toggle = e.target.closest(".move-toggle");
     if (toggle) { const panel = toggle.closest(".row")?.querySelector(".move-assign"); if (panel) panel.classList.toggle("hide"); return; }
-    const btn = e.target.closest(".dm");
-    if (btn) handleDeleteMove(btn);
   });
 
   $("moves").addEventListener("change", (e) => {
@@ -552,8 +566,8 @@ $("users").addEventListener("click", async (e) => {
   });
 
   $("ov").addEventListener("click", async (e) => {
-    if (e.target.closest("#ovBack")) { state.overviewTurno = null; state.overviewTele = false; renderOverview(); return; }
-    if (e.target.closest("#ovTele")) { state.overviewTele = true; renderOverview(); return; }
+    if (e.target.closest("#ovBack")) { state.overviewTurno = null; state.overviewTele = false; showOverview(); return; }
+    if (e.target.closest("#ovTele")) { state.overviewTele = true; showOverview(); return; }
     const treg = e.target.closest(".tele-pos-reg");
     if (treg) { await handleTelePosReg(treg); return; }
     const tchip = e.target.closest(".tele-chip");
@@ -561,7 +575,7 @@ $("users").addEventListener("click", async (e) => {
     const tog = e.target.closest(".team-toggle");
     if (tog) { tog.closest(".team-card").classList.toggle("open"); return; }
     const card = e.target.closest(".turno-card");
-    if (card) { state.overviewTurno = Number(card.dataset.t); renderOverview(); }
+    if (card) { state.overviewTurno = Number(card.dataset.t); showOverview(); }
   });
 
   ["findUser", "findMove", "findDate"].forEach(id => {
@@ -579,8 +593,14 @@ $("users").addEventListener("click", async (e) => {
     try {
       const numeric = ids.every(x => /^\d+$/.test(x));
       const finalIds = numeric ? ids.map(Number) : ids;
-      const { error } = await db.from("registos").delete().in("id", finalIds);
+      const { error, count } = await db.from("registos").delete({ count: "exact" }).in("id", finalIds);
       if (error) throw error;
+      if (count !== finalIds.length) {
+        state.selected.clear();
+        invalidateAllRegs(); invalidateMyRegs();
+        await loadFind(1, false);
+        throw new Error("Não foi possível confirmar todas as eliminações. Revê os registos restantes.");
+      }
       M("gm", "Registos eliminados.", "ok");
       toast("Registos eliminados", "ok");
       state.selected.clear();
@@ -624,37 +644,56 @@ const handleReenviarLink = async () => {
   toast(`Link reenviado para ${p.email}.`, "ok", 5000);
 };
 
-const openTransferModal = () => {
+const openTransferModal = async () => {
   if (!isCordas()) return;
-  $("trNome").value = ""; $("trEmail").value = "";
-  $("trMsg").className = "msg"; $("trMsg").textContent = "";
-  syncTransferBtn();
-  openSimpleModal("transferModal");
+  try {
+    const current = await convite("estado");
+    $("trNome").value = current.nome || "";
+    $("trEmail").value = current.email || "";
+    $("trNome").disabled = $("trEmail").disabled = !!current.email;
+    $("trCancel").classList.toggle("hide", !current.email);
+    $("trOk").textContent = current.email ? "Concluir transferência" : "Enviar convite";
+    $("trOk").disabled = !!current.email && !current.aceite;
+    M("trMsg", current.email ? (current.aceite ? "O sucessor aceitou. Podes concluir a transferência." : "A aguardar aceitação. Volta a abrir esta janela para atualizar.") : "Continuas em funções até o sucessor aceitar e confirmares a transferência. Convite válido por 24 horas.", "ok");
+    syncTransferBtn();
+    openSimpleModal("transferModal");
+  } catch { toast("Não foi possível consultar a transferência.", "err"); }
 };
 
 const bindTransferModal = () => {
   ["trNome", "trEmail"].forEach(id => $(id).addEventListener("input", syncTransferBtn));
+  $("trCancel").onclick = async () => {
+    try { await convite("cancelar"); closeSimpleModal("transferModal"); toast("Convite cancelado.","ok"); }
+    catch { M("trMsg","Não foi possível cancelar o convite."); }
+  };
   $("trOk").onclick = async () => {
-    const btn = $("trOk");
+    const btn=$("trOk");
     if (btn.disabled || !transferValid()) return;
-    const nome = $("trNome").value.trim();
-    const email = $("trEmail").value.trim().toLowerCase();
+    const nome=$("trNome").value.trim(), email=$("trEmail").value.trim().toLowerCase();
+    const concluir=$("trEmail").disabled;
     closeSimpleModal("transferModal");
-    const ok = await openPasswordConfirm("Transferir chefia",
-      `Vais transferir a chefia das cordas para ${nome}. Ficarás desativado — só voltas se a chefia te for transferida de novo. O sucessor recebe o link de primeiro acesso por e-mail.`,
-      "Transferir");
-    if (!ok) return;
-    const res = await signupCordas({ email });
-    if (res.error && !/already registered/i.test(res.error.message)) {
-      toast("Não foi possível criar a conta: " + res.error.message, "err");
-      return;
-    }
-    const { error } = await db.rpc("transferir_gestao_v2",
-      { p_novo_id: res.id || null, p_nome: nome, p_email: email });
-    if (error) { toast("Não foi possível transferir: " + error.message, "err"); return; }
-    await db.auth.signOut();
-    resetAuth();
-    M("am", "Chefia transferida. O novo Chefe das Cordas recebe o link de primeiro acesso no e-mail.", "ok");
+    if (!await openPasswordConfirm("Transferir chefia", concluir
+      ? "Confirmas a passagem da chefia a " + nome + " (" + email + ")? A tua conta ficará desativada."
+      : "Enviar convite de chefia a " + nome + " (" + email + ")?", concluir ? "Concluir" : "Convidar")) return;
+    btn.disabled = true;
+    try {
+      if (concluir) {
+        await convite("concluir", email);
+        await db.auth.signOut({scope:"local"});
+        resetAuth(); M("am","Chefia transferida.","ok");
+        return;
+      }
+      const res = await signupCordas({email});
+      if (res.error) throw res.error;
+      await convite("preparar",email,nome);
+      const {error} = await sendFirstAccessLink(email);
+      if (error) {
+        await convite("cancelar");
+        throw new Error("Envio falhou. Convite cancelado. A chefia mantém-se.");
+      }
+      toast("Convite enviado. Continuas em funções até à confirmação final.","ok",6000);
+    } catch(e) { toast(e.message || "Não foi possível confirmar a operação. Consulta o estado do convite.","err",7000); }
+    finally { btn.disabled = false; }
   };
 };
 
@@ -768,10 +807,8 @@ const handleTuChange = async (sel) => {
     `Mover o nº ${person.numero_operacional} para outro turno? A chefia dos turnos afetados será normalizada.`, "Mover");
   if (!ok) { await renderCordasTurnos(); return; }
   const patch = person.role === "chefe_turno" ? { turno_id: val, role: "operacional" } : { turno_id: val };
-  const { error } = await db.from("profiles").update(patch).eq("id", uid);
+  const { error } = await db.from("profiles").update(patch).eq("id", uid).select("id").single();
   if (error) { await renderCordasTurnos(); return M("tum", error.message); }
-  await db.rpc("fn_normalizar_chefia_turno", { v_turno: person.turno_id });
-  await db.rpc("fn_normalizar_chefia_turno", { v_turno: val });
   invalidatePeople();
   await renderCordasTurnos();
   M("tum", "Mudança aplicada.", "ok");
@@ -801,7 +838,7 @@ const handleAuditReactivate = async (btn) => {
   if (clash) return M("gm", `O nº ${p.numero_operacional} já está em uso — altera primeiro o número de um dos dois.`);
   const ok = await openPasswordConfirm("Reativar operacional", `Reativar o nº ${p.numero_operacional} com os dados antigos?`, "Reativar");
   if (!ok) return;
-  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid);
+  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid).select("id").single();
   if (error) return M("gm", error.message);
   invalidatePeople();
   toast(`nº ${p.numero_operacional} reativado.`, "ok", 5000);
@@ -813,7 +850,7 @@ const handleAuditDelete = async (btn) => {
   const ok = await openPasswordConfirm("Eliminar registo", "Eliminar este registo? A ação fica registada na auditoria.", "Eliminar");
   if (!ok) return;
   const numeric = /^\d+$/.test(id);
-  const { error } = await db.from("registos").delete().eq("id", numeric ? Number(id) : id);
+  const { error } = await db.from("registos").delete().eq("id", numeric ? Number(id) : id).select("id").single();
   if (error) return M("gm", error.message);
   toast("Registo eliminado.", "ok");
   invalidateAllRegs(); invalidateMyRegs();
@@ -845,7 +882,7 @@ const handleAddOperacional = async () => {
     const patch = externo
       ? { ativo: true, role: "externo", numero_operacional: numero, turno_id: null, veio_cid: false, quartel: $("opQuartel").value.trim() || null }
       : { ativo: true, role: "operacional", numero_operacional: numero, turno_id: turno, veio_cid: false };
-    const { error } = await db.from("profiles").update(patch).eq("id", existente.id);
+    const { error } = await db.from("profiles").update(patch).eq("id", existente.id).select("id").single();
     if (error) return M("tum", error.message);
     msg = `nº ${numero} reativado — histórico mantido.`;
   } else if (externo) {
@@ -863,7 +900,8 @@ const handleAddOperacional = async () => {
     const ok = await openPasswordConfirm("Registar operacional",
       `Criar o operacional nº ${numero}? Ele recebe por e-mail o link para definir a palavra-passe.`, "Criar");
     if (!ok) return;
-    const { error } = await signupOperacional({ numero, email, turno, sendLink: true });
+    const { error, created } = await signupOperacional({ numero, email, turno, sendLink: true });
+    if (created) { invalidatePeople(); await renderCordasTurnos(); }
     if (error) return M("tum", error.message);
     msg = `Operacional nº ${numero} registado. Link de primeiro acesso enviado para ${email}.`;
   }
@@ -875,25 +913,25 @@ const handleAddOperacional = async () => {
 };
 
 const openPosModal = (label) => new Promise(resolve => {
-  const lbl = $("posModalLabel");
-  if (lbl) lbl.textContent = label ? `Posição de ${label}:` : "Seleciona a posição em que treinaste:";
-  $("posModal").classList.remove("hide");
-  const handler = (e) => {
-    const btn = e.target.closest(".pos-option");
-    if (btn) {
-      $("posModal").classList.add("hide");
-      document.removeEventListener("click", handler, true);
-      resolve(Number(btn.dataset.pos));
-    }
+  const box = $("posModal");
+  $("posModalLabel").textContent = label ? "Posição de " + label + "?" : "Seleciona a posição em que treinaste.";
+  const done = value => {
+    box.classList.add("hide");
+    box.removeEventListener("click", click);
+    document.removeEventListener("keydown", key);
+    resolve(value);
   };
-  document.addEventListener("click", handler, true);
-  $("posModalClose").onclick = () => { $("posModal").classList.add("hide"); resolve(null); };
+  const key = e => { if (e.key === "Escape") done(null); };
+  const click = e => {
+    const b = e.target.closest(".pos-option");
+    if (b) done(Number(b.dataset.pos));
+    else if (e.target === box || e.target.closest("#posModalClose")) done(null);
+  };
+  box.addEventListener("click", click);
+  document.addEventListener("keydown", key);
+  box.classList.remove("hide");
+  box.querySelector(".pos-option").focus();
 });
-
-const bindPosModal = () => {
-  $("posModalClose").onclick = () => $("posModal").classList.add("hide");
-  $("posModal").onclick = (e) => { if (e.target === $("posModal")) $("posModal").classList.add("hide"); };
-};
 
 const openTextModal = (title, current) => new Promise(resolve => {
   const modal = $("textModal"); const input = $("textModalInput");
@@ -958,9 +996,6 @@ const handleCursoEdit = async (btn) => {
   if (error) return M("tum", error.message);
   if (key === "curso_rt") {
   await loadSpecialAssignments(true);
-  if (!novo && p.so_teleferico) {
-    await db.from("profiles").update({ so_teleferico: false }).eq("id", p.id);
-  }
 }
   invalidatePeople();
   await renderOperacionalFicha(p.id);
@@ -988,7 +1023,7 @@ const personF = (id) => state.people.find(p => String(p.id) === String(id));
 const updatePerson = async (id, patch) => {
   const p = personF(id);
   if (!p) return { error: { message: "Pessoa não encontrada." } };
-  return db.from("profiles").update(patch).eq("id", id);
+  return db.from("profiles").update(patch).eq("id", id).select("id").single();
 };
 const posTxt = (pos) => pos === 3 ? "T" : pos === 4 ? "VE" : String(pos);
 
@@ -1007,7 +1042,7 @@ const handleTelePosReg = async (btn) => {
   state.telePosData.set(`${uid}-${pos}`, localDateKey());
   invalidateAllRegs();
   await loadLatestAll(true);
-  renderOverview();
+  showOverview();
   toast("Posição registada.", "ok");
 };
 
@@ -1086,11 +1121,12 @@ const handleImportCID = async () => {
     `O nº ${p.numero_operacional} passa a operacional de ${t.nome} e recebe o link de primeiro acesso por e-mail.`,
     "Importar");
   if (!ok) return;
-  const { error } = await db.from("profiles").update({ turno_id: t.id, veio_cid: true, role: "operacional" }).eq("id", p.id);
+  const { error } = await db.from("profiles").update({ turno_id: t.id, veio_cid: true, role: "operacional" }).eq("id", p.id).select("id").single();
   if (error) return M("tum", error.message);
-  if (p.email) await sendFirstAccessLink(p.email);
+  const { error: envio } = await sendFirstAccessLink(p.email);
   invalidatePeople();
   await renderOperacionalFicha(p.id);
+  if (envio) return M("tum", `Importado para ${t.nome}. Envio por confirmar. Usa Reenviar link na ficha.`);
   M("tum", `Importado para ${t.nome}. Link de primeiro acesso enviado.`, "ok");
 };
 const handleRemoverCID = async () => {
@@ -1101,9 +1137,8 @@ const handleRemoverCID = async () => {
     `O nº ${p.numero_operacional} deixa de pertencer à CID e volta a ser externo puro.`,
     "Remover");
   if (!ok) return;
-  const { error } = await db.from("profiles").update({ turno_id: null, veio_cid: false, gestor: false }).eq("id", p.id);
+  const { error } = await db.from("profiles").update({ turno_id: null, veio_cid: false, gestor: false }).eq("id", p.id).select("id").single();
   if (error) return M("tum", error.message);
-  await normalizarChefiaTurno(tAntes);
   invalidatePeople();
   await renderOperacionalFicha(p.id);
   M("tum", "Removido da CID.", "ok");
@@ -1142,9 +1177,8 @@ const handleTornarExterno = async () => {
   const { error } = await db.from("profiles").update({
     role: "externo", quartel: val.quartel, turno_origem: t ? t.nome : null,
     turno_id: null, veio_cid: false, gestor: false
-  }).eq("id", p.id);
+  }).eq("id", p.id).select("id").single();
   if (error) return M("tum", error.message);
-  await normalizarChefiaTurno(tAntes);
   invalidatePeople(); await renderCordasTurnos();
   M("tum", "Convertido em externo.", "ok");
 };
@@ -1157,7 +1191,8 @@ const handleFichaRenumber = async () => {
   const num = novo.replace(/\D/g, "");
   if (num.length < 1 || num.length > 4) return M("tum", "Indica um número entre 1 e 4 algarismos.");
   if (num === String(p.numero_operacional || "")) return M("tum", "O número já é esse.", "ok");
-  const { data: livre } = await db.rpc("fn_numero_disponivel", { p_numero: num });
+  const { data: livre, error: erroNumero } = await db.rpc("cid_numero_disponivel", { p_numero: num });
+  if (erroNumero || livre == null) return M("tum", "Não foi possível verificar o número.");
   if (livre === false) return M("tum", "Esse número já está em uso.");
   const ok = await openPasswordConfirm("Alterar número", `Alterar o nº ${p.numero_operacional} para ${num}?`, "Alterar");
   if (!ok) return;
@@ -1180,7 +1215,6 @@ const handleFichaDesativar = async () => {
   if (!ok) return;
   const { error } = await updatePerson(p.id, { ativo: false, gestor: false });
   if (error) return M("tum", error.message);
-  await normalizarChefiaTurno(tAntes);
   invalidatePeople();
   await renderCordasTurnos();
   M("tum", `${p.numero_operacional} desativado.`, "ok");
@@ -1207,10 +1241,8 @@ const bindTurnoModal = () => {
       `Mover o nº ${p.numero_operacional} para o turno ${val}? Perde automaticamente o acesso à Gestão.`, "Trocar");
     if (!ok) return;
     const patch = p.role === "chefe_turno" ? { turno_id: val, role: "operacional", gestor: false } : { turno_id: val, gestor: false };
-    const { error } = await db.from("profiles").update(patch).eq("id", p.id);
+    const { error } = await db.from("profiles").update(patch).eq("id", p.id).select("id").single();
     if (error) return M("tum", error.message);
-    await normalizarChefiaTurno(p.turno_id);
-    await normalizarChefiaTurno(val);
     invalidatePeople();
     await renderOperacionalFicha(p.id);
     M("tum", "Turno atualizado.", "ok");
@@ -1224,6 +1256,11 @@ const isRecoveryUrl = () => /type=recovery/.test(location.hash) || /type=recover
 
 const bindAuthState = () => {
   db.auth.onAuthStateChange((event, session) => {
+    if (state.user && session?.user && state.user.id !== session.user.id) {
+      resetAuth();
+      location.reload();
+      return;
+    }
     if (event === "PASSWORD_RECOVERY" && session?.user) {
       setPendingPw(session.user.id);
       showFirstAccess();
@@ -1234,7 +1271,7 @@ const bindAuthState = () => {
       if (isRecoveryUrl() || pendingPw() === String(session.user.id)) {
         setPendingPw(session.user.id);
         showFirstAccess();
-      } else start();
+      } else setTimeout(start, 0);
     } else if (!session && state.user) resetAuth();
   });
 };
@@ -1250,7 +1287,7 @@ const bindFirstAccess = () => {
   $("faForm").onsubmit = async (e) => {
     e.preventDefault();
     const pass = $("faPass").value;
-    if (pass.length < 6) return M("fam", "A palavra-passe deve ter pelo menos 6 caracteres.");
+    if (pass.length < 8) return M("fam", "A palavra-passe deve ter pelo menos 8 caracteres.");
     const { error } = await db.auth.updateUser({ password: pass });
     if (error) return M("fam", error.message);
     clearPendingPw();
@@ -1259,18 +1296,6 @@ const bindFirstAccess = () => {
     M("am", "Palavra-passe definida. A entrar…", "ok");
     await start();
   };
-};
-
-const normalizarChefiaTurno = async (turnoId) => {
-  if (!turnoId) return;
-  invalidatePeople();
-  const membros = (await loadPeople(true)).filter(p => p.turno_id === turnoId && p.ativo && p.role !== "chefe_cordas");
-  if (membros.some(p => p.role === "chefe_turno") || !membros.length) return;
-  const alvo = [...membros].sort((a, b) => Number(a.numero_operacional || 0) - Number(b.numero_operacional || 0))[0];
-  const { error } = await db.from("profiles").update({ role: "chefe_turno" }).eq("id", alvo.id);
-  if (error) return;
-  invalidatePeople();
-  toast(`T${turnoId} sem chefe: nº ${alvo.numero_operacional} promovido a Chefe de turno.`, "ok", 6000);
 };
 
 const handleTornarChefeTurno = async () => {
@@ -1282,8 +1307,7 @@ const handleTornarChefeTurno = async () => {
     confirmLabel: "Tornar chefe"
   });
   if (!ok) return;
-  await db.from("profiles").update({ role: "operacional" }).eq("turno_id", p.turno_id).eq("role", "chefe_turno");
-  const { error } = await db.from("profiles").update({ role: "chefe_turno" }).eq("id", p.id);
+  const { error } = await db.rpc("cid_chefe_turno", {p_uid:p.id,p_turno:p.turno_id});
   if (error) return M("tum", error.message);
   invalidatePeople();
   await renderOperacionalFicha(p.id);
@@ -1295,7 +1319,7 @@ const handleToggleGestor = async (uid) => {
   if (!p || p.role !== "operacional" || p.ativo === false) return;
   if (!isChefeTurno() || state.profile?.turno_id !== p.turno_id) return;
   const novo = !p.gestor;
-  const { error } = await db.from("profiles").update({ gestor: novo }).eq("id", uid);
+  const { error } = await db.rpc("cid_gerir", {p_uid:uid,p_acao:"gestor",p_valor:novo});
   if (error) return M("gm", error.message);
   p.gestor = novo;
   toast(novo ? `nº ${p.numero_operacional} agora tem acesso à Gestão.` : `nº ${p.numero_operacional} perdeu o acesso à Gestão.`, "ok", 5000);
@@ -1309,11 +1333,10 @@ const handleDeactivate = async (btn) => {
   if (!p || !isChief()) return;
   if (String(uid) === String(state.user.id)) return M("gm", "Não podes desativar a tua própria conta aqui.");
   const ok = await openPasswordConfirm("Desativar operacional",
-    `${p.numero_operacional || "—"} ficará desativado e sai das vistas da app. O histórico mantém-se. Reativação: o cordas regista novamente o mesmo e-mail.`, "Desativar");
+    `${p.numero_operacional || "—"} ficará desativado e sai das vistas da app. O histórico mantém-se. O Chefe das Cordas pode reativar a conta na ficha.`, "Desativar");
   if (!ok) return;
-  const { error } = await db.from("profiles").update({ ativo: false }).eq("id", uid);
+  const { error } = await db.rpc("cid_gerir", {p_uid:uid,p_acao:"ativo",p_valor:false});
   if (error) return M("gm", error.message);
-  await normalizarChefiaTurno(p.turno_id);
   invalidatePeople();
   await refreshManage();
   M("gm", `${p.numero_operacional} desativado.`, "ok");
@@ -1336,8 +1359,20 @@ const init = async () => {
   bindConnectivity();
   bindAudit();
   bindTurnoModal();
-  bindPosModal();
+
   bindAuthState();
+  document.addEventListener("visibilitychange", async () => {
+    const user = state.user;
+    if (document.hidden || !user) return;
+    try {
+      const current = await loadProfile(user);
+      if (state.user !== user) return;
+      if (!current || ["ativo","role","turno_id","gestor"].some(k => state.profile[k] !== current[k])) {
+        resetAuth();
+        location.reload();
+      }
+    } catch { toast("Não foi possível confirmar o acesso. Verifica a ligação.","err"); }
+  });
   registerSW();
   window.addEventListener("resize", () => requestAnimationFrame(syncTabGlide));
 
@@ -1350,7 +1385,7 @@ const init = async () => {
     if (isRecoveryUrl() || pendingPw() === String(session.user.id)) {
       setPendingPw(session.user.id);
       showFirstAccess();
-    } else start();
+    } else setTimeout(start, 0);
   }
 };
 

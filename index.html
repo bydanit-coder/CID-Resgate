@@ -456,11 +456,12 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <h2>Primeiro acesso</h2>
   <p class="muted">Define a tua palavra-passe para entrares na app.</p>
   <form id="faForm">
-    <div class="field"><label>Nova palavra-passe<input id="faPass" type="password" minlength="6" required></label></div>
+    <div class="field"><label>Nova palavra-passe<input id="faPass" type="password" autocomplete="new-password" minlength="8" required></label></div>
     <button class="primary" type="submit">Definir e entrar</button>
   </form>
   <p id="fam" class="msg" role="alert"></p>
 </div>  
+<small>Versão 1 · Segurança e integridade · ensaio</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
@@ -667,13 +668,13 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li><strong>Auditoria</strong> em dois modos: <em>Manobras</em> (registos efetuados) e <em>Outros Registos</em> (criações, desativações, mudanças de número ou turno, eliminações). Filtros por período, turno, manobra e número.</li>
 <li>Registos introduzidos com data anterior aparecem com <strong>⚠</strong> na coluna <em>Registado</em>; a coluna <em>Por</em> indica quem efetuou cada ação.</li>
 <li>Podes <strong>eliminar registos</strong> e <strong>reativar operacionais</strong> diretamente da auditoria.</li>
-<li><strong> CSV</strong> exporta a auditoria; <strong>📦 Backup</strong> exporta tudo em JSON — guarda-o em local seguro.</li>
+<li><strong> CSV</strong> exporta a auditoria; <strong>📦 Backup</strong> exporta os dados da aplicação. As contas de autenticação exigem recuperação separada. Guarda os ficheiros em local seguro.</li>
 </ul>
 <h4>7. Transferir chefia</h4>
 <ol>
 <li>Toca no teu nome no topo da aplicação.</li>
 <li>Indica o nome e o e-mail do sucessor e confirma com a tua palavra-passe.</li>
-<li>O sucessor recebe o link de primeiro acesso por e-mail; a tua conta fica desativada.</li>
+<li>O sucessor abre o link e aceita na própria sessão. O convite é válido por 24 horas. Toca de novo no teu nome para concluir ou cancelar. A tua conta só é desativada ao concluir.</li>
 </ol>
 <h4>8. Permissões</h4>
 <table>
@@ -869,7 +870,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
     <div class="field"><input id="trNome" type="text" autocomplete="off" placeholder="Nome do novo chefe"></div>
     <div class="field"><input id="trEmail" type="email" autocomplete="off" placeholder="E-mail: nome.sobrenome@cm-lisboa.pt"></div>
     <p id="trMsg" class="msg" role="alert"></p>
-    <button id="trOk" class="primary hide" type="button">Transferir</button>
+    <button id="trOk" class="primary hide" type="button">Enviar convite</button>
+    <button id="trCancel" class="secondary hide" type="button">Cancelar convite</button>
   </div>
 </div>
 <script type="module" src="./app.js"></script>

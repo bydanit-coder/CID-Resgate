@@ -2,28 +2,25 @@
  * @module api
  * Cliente Supabase com retry, timeout e paginação
  */
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm";
 import { state } from "./state.js";
 import {
-  toDateKey, pairKey, localDateKey, chunks,
-  withRetry, withTimeout, FETCH_PAGE, INSERT_CHUNK
+  toDateKey, pairKey, localDateKey,
+  withRetry, withTimeout, FETCH_PAGE
 } from "./utils.js";
 
 
-/**
- * A configuração vem de supabase-config.js:
- *   window.SB_URL
- *   window.SB_KEY
- *
- * Se esse ficheiro falhar, usa produção por defeito.
- */
-const SUPABASE_URL =
-  (typeof window !== "undefined" && window.SB_URL) ||
-  "https://uxeywgginnnlxqnfktwq.supabase.co";
-
-const SUPABASE_ANON_KEY =
-  (typeof window !== "undefined" && window.SB_KEY) ||
-  "sb_publishable_Y6uSHpBSgb2DddNvIK7fiw_fXdNcpf7";
+// Sem configuração válida não se inicia a autenticação nem se tenta outro projeto.
+const SUPABASE_URL = window.SB_URL;
+const SUPABASE_ANON_KEY = window.SB_KEY;
+if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(SUPABASE_URL) ||
+    !/^sb_publishable_[a-zA-Z0-9_-]{20,}$/.test(SUPABASE_ANON_KEY)) {
+  const box = document.getElementById("am");
+  box.className = "msg e";
+  box.textContent = "Configuração indisponível. Volta a carregar a aplicação.";
+  document.querySelectorAll("#lf input,#lf button").forEach(el => { el.disabled = true; });
+  throw new Error("Configuração CID inválida.");
+}
 
 export const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -43,8 +40,12 @@ export const fetchAllPages = async (makeQuery, pageSize = FETCH_PAGE) => {
     const rows = result.data || [];
     all = all.concat(rows);
 
-    if (rows.length < pageSize) break;
-    from += pageSize;
+    if (!rows.length) {
+      if (result.count != null && result.count !== all.length) throw new Error("Leitura incompleta.");
+      break;
+    }
+    from += rows.length;
+    if (result.count != null && from === result.count) break;
   }
 
   return { data: all };
@@ -57,17 +58,17 @@ export const loadTurnos = async () => {
     .select("id,nome")
     .order("id");
 
-  if (error) return [];
+  if (error) throw error;
   return data || [];
 };
 
-/** Inserção em bulk com dedupe + fallback */
+/** Inserção em lote com eliminação de duplicados */
 export const insertRecords = async (rows) => {
   const today = localDateKey();
   const uniqueMap = new Map();
 
 rows.forEach(r => {
-  const pos = r.posicao ?? 0;
+  const pos = r.posicao || null;
   const key = `${r.user_id}|${r.manobra_id}|${toDateKey(r.realizado_em)}|${pos}`;
   if (!uniqueMap.has(key)) {
     uniqueMap.set(key, {
@@ -99,83 +100,18 @@ rows.forEach(r => {
     };
   }
 
-  let inserted = 0;
-
   try {
-    for (const chunk of chunks(valid, INSERT_CHUNK)) {
-      const { data, error } = await withTimeout(
-        withRetry(() =>
-          db.from("registos")
-            .upsert(chunk, {
-              onConflict: "user_id,manobra_id,realizado_em,posicao",
-              ignoreDuplicates: true
-            })
-            .select("id")
-        )
-      );
-
-      if (error) throw error;
-
-      inserted += data?.length || 0;
-    }
-
-    return {
-      inserted,
-      ignored: Math.max(0, valid.length - inserted) + ignoredFuture
-    };
-  } catch (_) {
-    let fallbackInserted = 0;
-
-    for (const chunk of chunks(valid, 200)) {
-      const userIds = [...new Set(chunk.map(r => r.user_id))];
-      const moveIds = [...new Set(chunk.map(r => r.manobra_id))];
-
-      const { data: existing, error: readError } = await fetchAllPages((from, to) =>
-        db.from("registos")
-          .select("user_id,manobra_id,realizado_em,posicao")
-          .in("user_id", userIds)
-          .in("manobra_id", moveIds)
-          .range(from, to)
-      );
-
-      if (readError) return { error: readError };
-
-      const seen = new Set(
-        (existing || []).map(r =>
-          `${r.user_id}|${r.manobra_id}|${toDateKey(r.realizado_em)}|${r.posicao ?? 0}`
-        )
-      );
-
-      const toInsert = chunk.filter(r =>
-        !seen.has(`${r.user_id}|${r.manobra_id}|${r.realizado_em}|${r.posicao ?? 0}`)
-      );
-      
-      if (!toInsert.length) continue;
-
-      const { error: bulkError } = await db
-        .from("registos")
-        .insert(toInsert);
-
-      if (!bulkError) {
-        fallbackInserted += toInsert.length;
-      } else if (bulkError.code === "23505") {
-        for (const row of toInsert) {
-          const { error: rowError } = await db
-            .from("registos")
-            .insert(row);
-
-          if (!rowError) fallbackInserted++;
-          else if (rowError.code !== "23505") return { error: rowError };
-        }
-      } else {
-        return { error: bulkError };
-      }
-    }
-
-    return {
-      inserted: fallbackInserted,
-      ignored: Math.max(0, valid.length - fallbackInserted) + ignoredFuture
-    };
+    const { data, count, error } = await withTimeout(
+      db.from("registos").upsert(valid, {
+        onConflict: "user_id,manobra_id,realizado_em,posicao", ignoreDuplicates: true, count: "exact"
+      }).select("id")
+    );
+    if (error) return { error };
+    const inserted = count ?? data?.length;
+    if (inserted == null) throw new Error("Sem confirmação.");
+    return { inserted, ignored: rows.length - inserted };
+  } catch {
+    return { error: new Error("Não foi possível confirmar a gravação. Consulta o histórico antes de repetir.") };
   }
 };
 
@@ -190,9 +126,9 @@ export const loadMoves = async (force = false) => {
   state.promises.moves = (async () => {
     const { data, error } = await fetchAllPages((from, to) =>
       db.from("manobras")
-        .select("id,nome,ativo,especial")
+        .select("id,nome,ativo,especial", { count: "exact" })
         .eq("ativo", true)
-        .order("nome")
+        .order("nome").order("id")
         .range(from, to)
     );
 
@@ -224,9 +160,9 @@ export const loadMoves = async (force = false) => {
 
 /** Turno visível para a sessão atual (null = vê tudo) */
 export const visibleTurnoId = () => {
-  const role = state.profile?.role;
-  if (role === "chefe_cordas" || role === "chefe") return null;
-  return state.profile?.turno_id ?? null;
+  if (state.profile?.role === "chefe_cordas") return null;
+  if (!state.profile?.turno_id) throw new Error("Turno indisponível.");
+  return state.profile.turno_id;
 };
 
 /** Carregar operacionais visíveis para a sessão atual */
@@ -234,14 +170,18 @@ export const loadPeople = async (force = false) => {
   if (!force && !state.peopleDirty && state.people.length) return state.people;
   if (state.promises.people && !force) return state.promises.people;
   state.promises.people = (async () => {
-    const { data, error } = await fetchAllPages((from, to) =>
+    const session = state.user;
+    const { data, error } = visibleTurnoId() != null
+      ? await withTimeout(db.rpc("cid_equipa"))
+      : await fetchAllPages((from, to) =>
       db.from("profiles")
-        .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor")
-        .order("numero_operacional")
+        .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor", { count: "exact" })
+        .order("numero_operacional").order("id")
         .range(from, to)
     );
     if (error) throw error;
-    let people = (data || []).sort((a, b) =>
+    if (session !== state.user || !Array.isArray(data)) throw new Error("Equipa indisponível.");
+    let people = data.sort((a, b) =>
       Number(a.numero_operacional || 0) - Number(b.numero_operacional || 0)
     );
     const t = visibleTurnoId();
@@ -250,7 +190,9 @@ export const loadPeople = async (force = false) => {
         (p.turno_id === t || p.id === state.user?.id) && p.role !== "chefe_cordas"
       );
     }
+    if (!people.some(p => p.id === session.id)) throw new Error("Acesso alterado. Volta a entrar.");
     state.people = people;
+    state.specialAssignments = new Set(people.filter(p => p.ativo && (p.tem_rt || p.curso_rt)).map(p => String(p.id)));
     state.peopleDirty = false;
     return state.people;
   })();
@@ -258,97 +200,85 @@ export const loadPeople = async (force = false) => {
 };
 
 /** Criar conta de cordas (password aleatória + link de primeiro acesso) */
-export const sendFirstAccessLink = async (email) =>
-  db.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+export const sendFirstAccessLink = async (email) => {
+  if (!email) return { error: new Error("Este perfil não tem e-mail.") };
+  try {
+    return await db.auth.resetPasswordForEmail(email, { redirectTo: new URL(".", window.location.href).href });
+  } catch {
+    return { error: new Error("Não foi possível confirmar o envio do link.") };
+  }
+};
 
 export const signupCordas = async ({ email }) => {
   const tmp = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "tmp-cordas-transfer" }
   });
-  const rand = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-  const { data, error } = await tmp.auth.signUp({ email, password: rand, options: { data: { role: "chefe_cordas" } } });
-  if (error) return { error };
-  if (data.session) await tmp.auth.signOut();
-  await sendFirstAccessLink(email);
-  return { id: data.user?.id || null, error: null };
+  const rand = crypto.randomUUID();
+  const { data, error } = await tmp.auth.signUp({ email, password: rand });
+  if (error && !/already registered/i.test(error.message)) return { error };
+  if (data?.session) await tmp.auth.signOut({ scope: "local" });
+  return { error: null };
 };
 
 export const signupOperacional = async ({ numero, email, turno, externo = false, quartel = null, turnoOrigem = null, sendLink = true }) => {
   const tmp = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "tmp-cordas-signup" }
   });
-  const rand = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  const rand = crypto.randomUUID();
   const { data, error } = await tmp.auth.signUp({
     email,
     password: rand,
     options: { data: externo ? { numero_operacional: numero, role: "externo" } : { numero_operacional: numero, turno_id: turno } }
   });
   if (error) return { error };
-  if (data.session) await tmp.auth.signOut();
-  const { error: e2 } = await db.from("profiles").upsert(
+  if (!data?.user?.id) return { error: new Error("Conta por confirmar. Revê os dados antes de repetir.") };
+  if (data.session) await tmp.auth.signOut({ scope: "local" });
+  const { error: e2 } = await db.from("profiles").insert(
     externo
       ? { id: data.user.id, numero_operacional: numero, email, role: "externo", quartel: quartel || null, turno_origem: turnoOrigem || null, turno_id: null, ativo: true }
-      : { id: data.user.id, numero_operacional: numero, email, role: "operacional", turno_id: turno, ativo: true },
-    { onConflict: "id", ignoreDuplicates: true }
-  );
-  if (e2) return { error: e2 };
-  if (sendLink) await sendFirstAccessLink(email);
+      : { id: data.user.id, numero_operacional: numero, email, role: "operacional", turno_id: turno, ativo: true }
+  ).select("id").single();
+  if (e2) return { error: new Error("Não foi possível confirmar o perfil. Confere o e-mail e as contas existentes antes de repetir.") };
+  if (sendLink) {
+    const { error: linkError } = await sendFirstAccessLink(email);
+    if (linkError) return { error: new Error("Perfil criado. O envio falhou. Abre a ficha e usa Reenviar link."), created: true };
+  }
   return { error: null };
 };
 
 export const loadExternos = async () => [];
 
-/** Carregar atribuições da manobra especial Teleférico */
 export const loadSpecialAssignments = async (force = false) => {
-  if (!force && state.promises.special) return state.promises.special;
-  state.promises.special = (async () => {
-    const { data, error } = await withTimeout(
-      db.from("profiles")
-        .select("id")
-        .not("curso_rt", "is", null)
-        .eq("ativo", true)
-    );
-    if (error) { state.specialAssignments.clear(); return; }
-    state.specialAssignments = new Set((data || []).map(r => String(r.id)));
-  })();
-  await state.promises.special;
-  state.promises.special = null;
+  await loadPeople(force);
+  return state.specialAssignments;
 };
 
+// Os últimos registos e posições vêm da mesma consulta autorizada no servidor.
 export const loadLatestAll = async (force = false) => {
   if (!force && state.allLoaded && !state.allDirty) return state.latestAll;
   if (state.promises.all && !force) return state.promises.all;
-
-  state.promises.all = (async () => {
-    const { data, error } = await withTimeout(
-      withRetry(() =>
-        db.from("v_ultimo_registo")
-          .select("user_id,manobra_id,realizado_em")
-      )
-    );
-
-    if (error) throw error;
-
-    const map = new Map();
-
-    (data || []).forEach(r => {
-      const k = toDateKey(r.realizado_em);
-      if (!k) return;
-      map.set(pairKey(r.user_id, r.manobra_id), k);
-    });
-
-    state.latestAll = map;
-    state.allLoaded = true;
-    state.allDirty = false;
-
-    return state.latestAll;
+  const session = state.user;
+  const pending = (async () => {
+    const { data, error } = await withTimeout(db.rpc("cid_estado"));
+    if (error || !Array.isArray(data) || state.user !== session) throw error || new Error("Estado indisponível.");
+    const map = new Map(), pos = new Map();
+    for (const r of data) {
+      const dt = toDateKey(r.realizado_em), key = pairKey(r.user_id, r.manobra_id);
+      if (!dt) throw new Error("Data indisponível.");
+      if (dt > (map.get(key) || "")) map.set(key, dt);
+      if (r.posicao) pos.set(r.user_id + "-" + r.posicao, dt);
+    }
+    if (state.promises.all === pending) {
+      state.latestAll = map;
+      state.telePosData = pos;
+      state.allLoaded = true;
+      state.allDirty = false;
+    }
+    return map;
   })();
-
-  try {
-    return await state.promises.all;
-  } finally {
-    state.promises.all = null;
-  }
+  state.promises.all = pending;
+  try { return await pending; }
+  finally { if (state.promises.all === pending) state.promises.all = null; }
 };
 
 /** Dados do utilizador atual */
@@ -359,16 +289,18 @@ export const loadMyData = async (force = false) => {
   if (state.promises.my && !force) return state.promises.my;
 
   state.promises.my = (async () => {
+    const session = state.user;
     const { data, error } = await fetchAllPages((from, to) =>
       db.from("registos")
-        .select("id,realizado_em,manobra_id,manobras(nome)")
-        .eq("user_id", state.user.id)
-        .order("realizado_em", { ascending: false })
+        .select("id,realizado_em,manobra_id,posicao,manobras(nome)", { count: "exact" })
+        .eq("user_id", session.id)
+        .order("realizado_em", { ascending: false }).order("id", { ascending: false })
         .range(from, to)
     );
 
     if (error) throw error;
 
+    if (session !== state.user) throw new Error("Sessão alterada.");
     state.myRows = data || [];
 
     const map = new Map();
@@ -397,54 +329,15 @@ export const loadMyData = async (force = false) => {
   }
 };
 
-/**
- * Carregar/criar perfil.
- * No signup, o turno vem em user_metadata.turno_id.
- */
+// A criação de perfis é reservada à chefia. Nunca criar um perfil no início de sessão.
 export const loadProfile = async (user) => {
-  const { data } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (data) return data;
-
-  const numero = user.user_metadata?.numero_operacional || "";
-  const turnoRaw = user.user_metadata?.turno_id;
-  const turnoId =
-    turnoRaw === undefined || turnoRaw === null || turnoRaw === ""
-      ? null
-      : Number(turnoRaw);
-
-const payload = {
-  id: user.id,
-  numero_operacional: numero,
-  email: user.email || null,
-  role: "operacional",
-  turno_id: turnoId
+  const { data, error } = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  if (error) throw error;
+  return data;
 };
 
-  const { data: created } = await db
-    .from("profiles")
-    .upsert(payload, {
-      onConflict: "id",
-      ignoreDuplicates: true
-    })
-    .select()
-    .maybeSingle();
-
-  if (created) return created;
-
-  const { data: again } = await db
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (again) return again;
-
-  throw new Error("Perfil indisponível");
+export const convite = async (p_acao, p_email = null, p_nome = null) => {
+  const { data, error } = await withTimeout(db.rpc("cid_convite", { p_acao, p_email, p_nome }));
+  if (error) throw error;
+  return data || {};
 };
-
-export { SUPABASE_URL, SUPABASE_ANON_KEY };
