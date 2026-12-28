@@ -54,8 +54,18 @@ async function ensaiar() {
     const probe = await sql("SELECT to_regnamespace('cid_priv') IS NULL AND to_regclass('public.profiles') IS NOT NULL AS anterior");
     assert.equal(probe.rows[0].anterior, true, "Reversão da migração");
     await sql(migration);
+    const fase2 = read("db/fase2.sql");
+    assert.match(fase2, /^begin;$/m);
+    assert.match(fase2, /commit;\s*$/);
+    const cursos = fase2.replace(/^begin;$/m, "").replace(/commit;\s*$/, "");
+    await sql("SAVEPOINT fase2");
+    await sql(cursos);
+    await sql("ROLLBACK TO fase2");
+    await sql(cursos);
     await sql(read("tests/permissoes.sql"));
     console.log("Permissões e sucessão OK");
+    await sql(read("tests/cursos.sql"));
+    console.log("Cursos e revalidações OK");
     await sql(`
       INSERT INTO public.operacional_manobra(user_id,manobra_id,atribuido_por)
         VALUES(pg_temp.pessoa(2),pg_temp.pessoa(101),pg_temp.pessoa(9));

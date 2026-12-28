@@ -1,3 +1,4 @@
+import { criarEstado, acumular } from "./prontidao.js";
 /**
  * @module api
  * Cliente Supabase com retry, timeout e paginação
@@ -5,7 +6,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm";
 import { state } from "./state.js";
 import {
-  toDateKey, pairKey, localDateKey,
+  toDateKey, localDateKey,
   withRetry, withTimeout, FETCH_PAGE
 } from "./utils.js";
 
@@ -175,7 +176,7 @@ export const loadPeople = async (force = false) => {
       ? await withTimeout(db.rpc("cid_equipa"))
       : await fetchAllPages((from, to) =>
       db.from("profiles")
-        .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor", { count: "exact" })
+        .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
         .order("numero_operacional").order("id")
         .range(from, to)
     );
@@ -261,13 +262,9 @@ export const loadLatestAll = async (force = false) => {
   const pending = (async () => {
     const { data, error } = await withTimeout(db.rpc("cid_estado"));
     if (error || !Array.isArray(data) || state.user !== session) throw error || new Error("Estado indisponível.");
-    const map = new Map(), pos = new Map();
-    for (const r of data) {
-      const dt = toDateKey(r.realizado_em), key = pairKey(r.user_id, r.manobra_id);
-      if (!dt) throw new Error("Data indisponível.");
-      if (dt > (map.get(key) || "")) map.set(key, dt);
-      if (r.posicao) pos.set(r.user_id + "-" + r.posicao, dt);
-    }
+    const leitura = criarEstado(), ref = localDateKey();
+    for (const r of data) acumular(leitura, r, ref);
+    const { latestAll: map, telePosData: pos } = leitura;
     if (state.promises.all === pending) {
       state.latestAll = map;
       state.telePosData = pos;

@@ -1,0 +1,199 @@
+const params = new URLSearchParams(location.search),
+  role = params.get("r") || "operacional",
+  user = { id: "u1", email: "teste@example.invalid" };
+const turnos = [1, 2, 3, 4].map((id) => ({ id, nome: "T" + id })),
+  manobras = [
+    { id: 1, nome: "Progressão em corda", ativo: true },
+    { id: 2, nome: "Resgate em Teleférico", ativo: true, especial: true },
+  ];
+const profiles = [1, 2, 3, 4, 5].map((i) => ({
+  id: "u" + i,
+  numero_operacional: String(9100 + i),
+  turno_id: Math.max(i - 1, 1),
+  ativo: true,
+  curso_ru: "2022-12-29",
+  curso_rt: i <= 2 ? "2023-02-02" : null,
+  role: "operacional",
+  email: "exemplo" + i + "@example.invalid",
+}));
+if (role === "chefe_cordas") {
+  profiles.push({ id: "c", email: "teste@example.invalid", nome: "Chefia Teste", ativo: true, role });
+  user.id = "c";
+} else if (role === "gestor") profiles[0].gestor = true;
+else if (role === "inativo") profiles[0].ativo = false;
+else profiles[0].role = role;
+const registos = [
+  { id: 1, user_id: "u1", manobra_id: 2, realizado_em: "2026-12-28", posicao: 1 },
+  { id: 2, user_id: "u1", manobra_id: 1, realizado_em: "2026-12-28", posicao: null },
+  { id: 3, user_id: "u2", manobra_id: 1, realizado_em: "2026-12-28", posicao: null },
+];
+const cursos_historico = [
+  { id: 1, user_id: "u1", data: "2022-12-29", tipo: "ru" },
+  { id: 2, user_id: "u1", data: "2023-02-02", tipo: "rt" },
+];
+window.tables = {
+  profiles,
+  registos,
+  turnos,
+  manobras,
+  cursos_historico,
+  auditoria: [],
+  operacional_manobra: [],
+  teleferico_externos: [],
+};
+window.calls = [];
+window.cacheLimit = 1000;
+window.failed = "";
+function table(t) {
+  let cond = [],
+    lo = 0,
+    hi = 1e9,
+    one = false,
+    cols = "",
+    sorts = [],
+    up = null,
+    ins = null;
+  const q = {
+    select(c) {
+      cols = c;
+      return q;
+    },
+    eq(k, v) {
+      cond.push((r) => r[k] == v);
+      return q;
+    },
+    gte(k, v) {
+      cond.push((r) => r[k] >= v);
+      return q;
+    },
+    lt(k, v) {
+      cond.push((r) => r[k] < v);
+      return q;
+    },
+    lte(k, v) {
+      cond.push((r) => r[k] <= v);
+      return q;
+    },
+    in(k, a) {
+      cond.push((r) => a.includes(r[k]));
+      return q;
+    },
+    not(k) {
+      cond.push((r) => r[k] != null);
+      return q;
+    },
+    order(k, o) {
+      sorts.push([k, o?.ascending === false ? -1 : 1]);
+      return q;
+    },
+    range(a, b) {
+      lo = a;
+      hi = b + 1;
+      return q;
+    },
+    limit(n) {
+      hi = n;
+      return q;
+    },
+    maybeSingle() {
+      one = true;
+      return q;
+    },
+    upsert(a) {
+      up = a;
+      return q;
+    },
+    insert(a) {
+      ins = a;
+      return q;
+    },
+    then(resolve, reject) {
+      window.calls.push([t, cols, lo, hi]);
+      let rows = window.tables[t] || [];
+      if (t === window.failed || (window.failed === "tele" && cols === "user_id,posicao,realizado_em"))
+        return resolve({ data: null, error: { message: "Interrupção simulada" } });
+      if (t === "v_ultimo_registo" && !window.tables[t]) {
+        let group = new Map();
+        window.tables.registos.forEach((r) => {
+          let k = r.user_id + "_" + r.manobra_id;
+          if ((group.get(k)?.realizado_em || "") < r.realizado_em) group.set(k, r);
+        });
+        rows = [...group.values()];
+      }
+      if (up || ins) {
+        const arr = up || ins;
+        let result = [];
+        for (const r of Array.isArray(arr) ? arr : [arr]) {
+          if (
+            t === "registos" &&
+            !rows.some((x) =>
+              ["user_id", "manobra_id", "realizado_em", "posicao"].every((k) => x[k] === r[k]),
+            )
+          ) {
+            let m = { ...r, id: rows.length + 1 };
+            rows.push(m);
+            result.push(m);
+          }
+        }
+        return resolve({ data: result, error: null });
+      }
+      rows = rows.filter((x) => cond.every((f) => f(x)));
+      for (const [k, d] of sorts.reverse()) rows.sort((a, b) => (a[k] < b[k] ? -d : a[k] > b[k] ? d : 0));
+      const count = rows.length;
+      rows = rows
+        .slice(lo, Math.min(hi, lo + window.cacheLimit))
+        .map((r) => ({
+          ...r,
+          manobras: cols?.includes("manobras(") ? manobras.find((x) => x.id === r.manobra_id) : undefined,
+        }));
+      return resolve({ data: one ? rows[0] || null : rows, count, error: null });
+    },
+  };
+  return q;
+}
+
+window.pending = {};
+async function rpc(name, args = {}) {
+  calls.push([name, args.p_acao]);
+  if (name === window.failed) return { error: { message: "Falha simulada." } };
+  if (name === "cid_convite") {
+    if (args.p_acao === "preparar")
+      window.pending = { email: args.p_email, nome: args.p_nome, aceite: false };
+    if (args.p_acao === "cancelar") window.pending = {};
+    return { data: window.pending };
+  }
+  if (name === "cid_equipa")
+    return {
+      data: profiles
+        .filter((p) => p.turno_id === 1)
+        .map(({ curso_rt, email, curso_ru, ...p }) => ({ ...p, tem_rt: !!curso_rt })),
+    };
+  if (name === "cid_estado") return { data: tables.registos };
+  if (name === "cid_backup")
+    return {
+      data: {
+        ...tables,
+        meta: {
+          versao: 2,
+          gerado_em: "2026-12-28",
+          contagens: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])),
+        },
+      },
+    };
+  throw Error("RPC desconhecida " + name);
+}
+export function createClient() {
+  return {
+    from: table,
+    rpc,
+    auth: {
+      getSession: async () => ({ data: { session: role === "login" ? null : { user } } }),
+      getUser: async () => ({ data: { user } }),
+      onAuthStateChange() {},
+      signOut: async () => ({ error: null }),
+      signInWithPassword: async () => ({ data: { user }, error: null }),
+      resetPasswordForEmail: async () => ({ error: { message: "Simulado" } }),
+      signUp: async () => ({ data: { user: { id: "fake" } } }),
+    },
+  };
+}

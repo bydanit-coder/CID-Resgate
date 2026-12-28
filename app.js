@@ -425,8 +425,8 @@ $("au").addEventListener("click", async (e) => {
       invalidateMoves(); invalidatePeople(); invalidateAllRegs();
       const html = await buildCommandReport(inputs[0].value, inputs[1].value, Number(inputs[2].value));
       if (out.isConnected && isCordas()) { out.innerHTML = html; print.classList.remove("hide"); }
-    } catch {
-      out.textContent="Relatório indisponível. Confirma a ligação e tenta novamente.";
+    } catch (e) {
+      out.textContent = e instanceof RangeError ? e.message : "Relatório indisponível. Confirma a ligação e tenta novamente.";
     } finally {
       inputs.forEach(el => el.disabled = false);
       setBtnBusy(btn, false);
@@ -470,34 +470,6 @@ $("au").addEventListener("click", async (e) => {
   });
 
   $("tu").addEventListener("change", async (e) => {
-    const ce = e.target.closest(".curso-edit");
-    if (ce) {
-      const p = state.people.find(x => String(x.id) === String(state.fichaUser));
-      if (!p) return;
-      const novo = ce.value || null;
-      if (novo === (p[ce.dataset.c] || null)) return;
-      const ok = await openConfirm({ title: "Confirmar data", message: `Guardar ${ce.dataset.c.toUpperCase()} = ${novo || "(vazio)"}?`, confirmLabel: "Guardar" });
-      if (!ok) { await renderOperacionalFicha(p.id); return; }
-      const { error } = await db.from("profiles").update({ [ce.dataset.c]: novo }).eq("id", p.id).select("id").single();
-      if (error) return M("tum", error.message);
-      // Regra: RT com data → resgatador de teleférico automático; RT vazio → perde a atribuição
-      if (ce.dataset.c === "curso_rt") {
-        const teleCheck = document.querySelector(".ficha-telef-check") || document.createElement("input");
-        if (ce.value && !state.specialAssignments.has(String(p.id))) {
-          await setTelefericoAssignment(p.id, true, teleCheck);
-        } else if (!ce.value && state.specialAssignments.has(String(p.id))) {
-          const onlyT = document.querySelector(".ficha-only-t-check");
-          if (onlyT && onlyT.checked) { onlyT.checked = false; await setOnlyTeleferico(p.id, false, onlyT); }
-          await setTelefericoAssignment(p.id, false, teleCheck);
-        }
-      }
-      invalidatePeople();
-      await renderOperacionalFicha(p.id);
-      M("tum", (ce.dataset.c === "curso_rt" && ce.value)
-        ? "Curso RT registado — operacional atribuído ao teleférico."
-        : "Curso atualizado.", "ok");
-      return;
-    }
     if (e.target.matches(".ficha-telef-check")) {
       await setTelefericoAssignment(state.fichaUser, e.target.checked, e.target);
       const onlyT = document.querySelector(".ficha-only-t-check");
@@ -528,7 +500,7 @@ $("users").addEventListener("click", async (e) => {
 });
   $("teams").addEventListener("click", (e) => {
     const toggle = e.target.closest(".team-toggle");
-    if (toggle) toggle.closest(".team-card").classList.toggle("open");
+    if (toggle) toggle.setAttribute("aria-expanded", String(toggle.closest(".team-card").classList.toggle("open")));
   });
 
   $("clearTeamFilter").onclick = () => {
@@ -573,7 +545,7 @@ $("users").addEventListener("click", async (e) => {
     const tchip = e.target.closest(".tele-chip");
     if (tchip) { state.overviewTele = false; switchTab("tu"); renderOperacionalFicha(tchip.dataset.u); return; }
     const tog = e.target.closest(".team-toggle");
-    if (tog) { tog.closest(".team-card").classList.toggle("open"); return; }
+    if (tog) { tog.setAttribute("aria-expanded",String(tog.closest(".team-card").classList.toggle("open"))); return; }
     const card = e.target.closest(".turno-card");
     if (card) { state.overviewTurno = Number(card.dataset.t); showOverview(); }
   });
@@ -792,8 +764,7 @@ const bindAudit = () => {
   const gen = $("auditGen");
   const csv = $("auditCsv");
   if (!monthInput || !gen) return;
-  const now = new Date();
-  monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  monthInput.value = localDateKey().slice(0,7);
   gen.onclick = () => renderAuditReport(monthInput.value);
   if (csv) csv.onclick = () => exportAuditCSV();
 };
@@ -945,64 +916,6 @@ const openTextModal = (title, current) => new Promise(resolve => {
   modal.classList.remove("hide");
   setTimeout(() => input.focus(), 50);
 });
-
-const openCursoModal = (key, current, opts = {}) => new Promise(resolve => {
-  const modal = $("cursoModal"); const input = $("cursoModalInput");
-  $("cursoModalTitle").textContent = "Curso " + key.replace("curso_", "").toUpperCase();
-  input.value = current || "";
-  input.min = opts.min || "";
-  input.max = opts.max || "";
-  const done = (v) => { modal.classList.add("hide"); resolve(v); };
-  $("cursoModalOk").onclick = () => done(input.value);
-  $("cursoModalClose").onclick = () => done(undefined);
-  modal.onclick = (e) => { if (e.target === modal) done(undefined); };
-  modal.classList.remove("hide");
-  setTimeout(() => input.focus(), 50);
-});
-
-const handleCursoEdit = async (btn) => {
-  const p = personF(state.fichaUser);
-  if (!p) return;
-  const key = btn.dataset.c;
-  // Limites no seletor: RA/RT nunca antes do RU; RU nunca depois de RA/RT
-  const opts = {};
-  if (key !== "curso_ru" && p.curso_ru) opts.min = p.curso_ru;
-  if (key === "curso_ru") {
-    const limites = [p.curso_ra, p.curso_rt].filter(Boolean).sort();
-    if (limites.length) opts.max = limites[0];
-  }
-  const val = await openCursoModal(key, p[key] || null, opts);
-  if (val === undefined) return;
-  const novo = val || null;
-  if (novo === (p[key] || null)) return;
-  // REGRA 1: RA/RT só se definem pela primeira vez com RU preenchido
-  if (novo && key !== "curso_ru" && !p.curso_ru && !p[key]) {
-    return M("tum", "Regista primeiro o curso RU — RA e RT exigem RU.", "e");
-  }
-  // REGRA 2: datas de RA/RT nunca podem ser anteriores ao RU
-  if (novo && key !== "curso_ru" && p.curso_ru && novo < p.curso_ru) {
-    return M("tum", `A data não pode ser anterior ao RU (${formatDate(p.curso_ru)}).`, "e");
-  }
-  // REGRA 3: o RU não pode ficar posterior a RA/RT já existentes
-  if (novo && key === "curso_ru") {
-    const atrasados = [];
-    if (p.curso_ra && p.curso_ra < novo) atrasados.push("RA");
-    if (p.curso_rt && p.curso_rt < novo) atrasados.push("RT");
-    if (atrasados.length) {
-      return M("tum", `O RU não pode ficar posterior a ${atrasados.join(" e ")}. Atualiza primeiro ${atrasados.join(" e ")}.`, "e");
-    }
-  }
-  const { error } = await updatePerson(p.id, { [key]: novo });
-  if (error) return M("tum", error.message);
-  if (key === "curso_rt") {
-  await loadSpecialAssignments(true);
-}
-  invalidatePeople();
-  await renderOperacionalFicha(p.id);
-  M("tum", (key === "curso_rt" && novo)
-    ? (p.externo ? "Curso RT registado." : "Curso RT registado — operacional atribuído ao teleférico.")
-    : "Curso atualizado.", "ok");
-};
 
 const openNumModal = (current) => new Promise(resolve => {
   const modal = $("numModal"); const input = $("numModalInput");

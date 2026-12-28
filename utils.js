@@ -1,3 +1,4 @@
+import { hoje, civil, diaSeguinte, mesesCompletos } from "./datas.js";
 /**
  * @module utils
  * Helpers puros: formatação, datas, escape, retry
@@ -23,10 +24,7 @@ export const escape = (x) => String(x ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
 }[c]));
 
-const pad = (n) => String(n).padStart(2, "0");
-
-export const localDateKey = (d = new Date()) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const localDateKey = hoje;
 
 export const toDateKey = (value) => {
   if (value === null || value === undefined) return "";
@@ -48,31 +46,17 @@ export const parseDateKey = (key) => {
 /** true se a data do registo é futura (inválida) */
 export const isFutureRecord = (dt) => !!dt && toDateKey(dt) > localDateKey();
 
-export const daysSince = (value) => {
-  const dt = parseDateKey(value);
-  if (isNaN(dt)) return NaN;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.max(0, Math.round((today - dt) / 86400000));
+export const daysSince = (value, ref = hoje()) => {
+  const data = toDateKey(value);
+  return civil(data) ? Math.max(0,(Date.parse(ref) - Date.parse(data)) / 86400000) : NaN;
 };
 
-export const monthsSince = (value) => {
-  const dt = parseDateKey(value);
-  if (isNaN(dt)) return NO_RECORD_MONTHS;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (dt > today) return 0;
-  let months = (today.getFullYear() - dt.getFullYear()) * 12 + (today.getMonth() - dt.getMonth());
-  if (today.getDate() < dt.getDate()) months--;
-  return Math.max(0, months);
+export const monthsSince = (value, ref = hoje()) => {
+  const data = toDateKey(value);
+  return civil(data) ? mesesCompletos(data, ref) : NO_RECORD_MONTHS;
 };
 
-export const nextDateKey = (value) => {
-  const dt = parseDateKey(value);
-  if (isNaN(dt)) return "";
-  dt.setDate(dt.getDate() + 1);
-  return localDateKey(dt);
-};
+export const nextDateKey = value => civil(value) ? diaSeguinte(value) : "";
 
 export const formatDate = (value) => {
   const k = toDateKey(value);
@@ -167,7 +151,7 @@ export const vibrate = (pattern = 10) => {
 };
 
 export const isSpecialMove = (m) =>
-  m && String(m.nome || "").trim().toLowerCase() === TELEFERICO_NAME.trim().toLowerCase();
+  !!m && (m.especial === true || String(m.nome || "").trim().toLowerCase() === TELEFERICO_NAME.toLowerCase());
 
 /* ===== Histórico de cursos ===== */
 export const cursoLabel = (tipo) => tipo === "ra" ? "RA" : tipo === "ru" ? "RU" : "RT";

@@ -69,10 +69,13 @@ select pg_temp.verificar(not exists(select from public.profiles),'externo');
 select pg_temp.rejeitar('select public.cid_equipa()');
 select pg_temp.sessao(1);
 select pg_temp.verificar((select count(*)=8 from public.profiles),'acesso global');
+-- O curso inicial do RU é anterior ao RT de origem da ficha.
+select public.cid_curso(pg_temp.pessoa(6),'ru',current_date-400);
 select public.cid_curso(pg_temp.pessoa(6),'rt',current_date-4);
 update public.profiles set so_teleferico=true where id=pg_temp.pessoa(6);
 select public.cid_curso(pg_temp.pessoa(6),'rt',p_del=>true);
 select pg_temp.verificar((select not so_teleferico and curso_rt is null from public.profiles where id=pg_temp.pessoa(6)),'fim da exclusividade RT');
+select public.cid_curso(pg_temp.pessoa(6),'ru',p_del=>true);
 select public.cid_curso(pg_temp.pessoa(6),'ru',current_date-4);
 select pg_temp.verificar((select curso_ru=current_date-4 from public.profiles where id=pg_temp.pessoa(6)),'curso sincronizado');
 select public.cid_curso(pg_temp.pessoa(6),'ru',p_del=>true);

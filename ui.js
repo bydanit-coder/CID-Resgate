@@ -1,3 +1,7 @@
+import { hoje, validadeCurso, limitesCurso, periodo, inicioLisboa, iso } from "./datas.js";
+import { aplicavel, selecionar, interno, prontidao, percentagem, corIndice, teleferico,
+  criarEstado, acumular, media, resultado } from "./prontidao.js";
+import { historico, relatorio } from "./historico.js";
 /**
  * @module ui
  * Renderização, modais, feedback, skeletons, anel de prontidão
@@ -7,9 +11,9 @@ import { sqlRestauro, verificarCopia } from "./backup.js";
 import { db, fetchAllPages, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, loadMyData, loadExternos, visibleTurnoId } from "./api.js";
 import {
   escape, isSpecialMove, byName, formatDate, localDateKey, nextDateKey,
-  monthsSince, daysSince, estadoFromMonths, estadoFromDays, statusOrder,
-  NO_RECORD_MONTHS, pairKey, FIND_PAGE, MINE_PAGE,
-  estadoFromRecord, daysForRecord, monthsForRecord, isFutureRecord,
+  daysSince, statusOrder,
+  pairKey, FIND_PAGE, MINE_PAGE,
+  estadoFromRecord, daysForRecord, isFutureRecord,
   ordenaHistorico, cursoAtivo
 } from "./utils.js";
 
@@ -71,7 +75,7 @@ export const updateOnlineStatus = () => {
 };
 
 export const applyLegend = () => {
-  const INFO_LEGEND = `<div class="info-wrap"><button class="info-btn" type="button" aria-label="Legenda do código de cores" aria-expanded="false">i</button><div class="info-pop hide"><div class="info-item"><i class="dot dg"></i><span>Verde: até 2 meses</span></div><div class="info-item"><i class="dot dy"></i><span>Amarelo: até 5 meses</span></div><div class="info-item"><i class="dot dr"></i><span>Vermelho: até 8 meses</span></div><div class="info-item"><i class="dot dk"></i><span>Preto: mais de 8 meses</span></div></div></div>`;
+  const INFO_LEGEND = `<div class="info-wrap"><button class="info-btn" type="button" aria-label="Legenda do código de cores" aria-expanded="false">i</button><div class="info-pop hide"><div class="info-item"><i class="dot dg"></i><span>Verde: até 2 meses</span></div><div class="info-item"><i class="dot dy"></i><span>Amarelo: até 5 meses</span></div><div class="info-item"><i class="dot dr"></i><span>Vermelho: até 8 meses</span></div><div class="info-item"><i class="dot dk"></i><span>Preto · mais de 8 meses ou sem registo</span></div><div style="font-size:.74rem;margin-top:6px">Índices de prontidão<br>Verde ≥ 75% · Amarelo ≥ 50%<br>Vermelho ≥ 25% · Preto &lt; 25%</div></div></div>`;
   document.querySelectorAll(".legend-slot").forEach(el => el.innerHTML = INFO_LEGEND);
 };
 
@@ -83,11 +87,15 @@ export const skStatus = () => skList(4, 44);
 
 /* ================= ANEL DE PRONTIDÃO + CONTADOR ================= */
 const RING_C = 326.7;
+const animacoes = new WeakMap();
 export const animateCount = (el, from, to, suffix = "", dur = 800) => {
   if (!el) return;
   const t0 = performance.now();
+  const id = Symbol();
+  animacoes.set(el, id);
   const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur);
+    if (animacoes.get(el) !== id || !el.isConnected) return;
+    const k = Math.max(0, Math.min(1, (t - t0) / dur));
     const v = Math.round(from + (to - from) * k);
     el.textContent = v + suffix;
     if (k < 1) requestAnimationFrame(step);
@@ -101,10 +109,13 @@ export const renderReadiness = (pct, metrics) => {
     fg.style.strokeDashoffset = String(RING_C * (1 - target / 100));
     fg.style.stroke = target >= 75 ? "var(--green)" : target >= 50 ? "var(--yellow)" : target >= 25 ? "var(--red)" : "var(--black)";
   }
-  animateCount(pctEl, 0, target, "%");
+  if (pct == null) {
+    animacoes.delete(pctEl);
+    pctEl.textContent = "—";
+  } else animateCount(pctEl, 0, target, "%");
   if (legend) legend.textContent = metrics && metrics.total
-    ? `Verde: ${metrics.g} · Amarelo: ${metrics.y} · Vermelho: ${metrics.r} · Preto: ${metrics.k}`
-    : "Sem dados de prontidão.";
+    ? `${elegiveis(metrics)} · Verde: ${metrics.g} · Amarelo: ${metrics.y} · Vermelho: ${metrics.r} · Preto: ${metrics.k}`
+    : "Sem elegíveis.";
 };
 
 /* ================= MODAL DE CONFIRMAÇÃO ================= */
@@ -153,19 +164,16 @@ export const panelVisible = (name) => $(name)?.classList.contains("on");
 export const userIsTeleferico = (uid) => state.specialAssignments.has(String(uid));
 export const isSpecialMoveId = (id) => state.specialMove && String(state.specialMove.id) === String(id);
 
-const pairScore = (s, hasRecord) => {
-  if (s === "g") return 100;
-  if (s === "y") return 75;
-  if (s === "r") return 50;
-  return hasRecord ? 25 : 0;
-};
+const elegiveis = m => m.elegiveis ? (m.elegiveis === 1 ? "1 elegível" : m.elegiveis + " elegíveis") : "Sem elegíveis";
+const metricsForPeople = (people, moves = state.moves) => prontidao(people,moves,state);
+const dadosRT = id => teleferico(id,state.telePosData);
+const resumoRT = rt => percentagem(rt.valor) + (rt.emFalta.length
+  ? " · Sem registo em " + rt.emFalta.map(posLabel).join(", ") : " · 4 posições com registo");
 
-export const applicableMovesForUser = (uid) => {
-  const person = state.people.find(p => String(p.id) === String(uid));
-  // ✅ "só teleférico": não conta nas manobras normais
-  const normal = person?.so_teleferico ? [] : state.moves.filter(m => !isSpecialMove(m)).sort(byName);
-  const special = state.moves.filter(m => isSpecialMove(m) && userIsTeleferico(uid)).sort(byName);
-  return [...normal, ...special];
+export const applicableMovesForUser = uid => {
+  const p = state.people.find(p => String(p.id) === String(uid));
+  if (!p) return [];
+  return state.moves.filter(m => aplicavel(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
 };
 
 export const renderMoveSelect = () => {
@@ -208,7 +216,17 @@ const renderMineDom = () => {
     ? pageRows.map(x => `<div class="mine-row"><strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · " + escape(posLabel(x.posicao)) : ""}</strong><small>${formatDate(x.realizado_em)}</small></div>`).join("")
     : '<p class="empty">Ainda não tens registos.</p>';
   const applicable = applicableMovesForUser(state.user?.id);
+  const ref = localDateKey(), meus = criarEstado();
+  for (const r of state.myRows) acumular(meus, { ...r, user_id:state.user.id }, ref);
   $("myStatus").innerHTML = applicable.map(m => {
+    if (isSpecialMove(m)) {
+      const rt = teleferico(state.user.id, meus.telePosData, ref);
+      const ultima = meus.latestAll.get(pairKey(state.user.id,m.id));
+      return `<article class="mini rt-pessoal status-${rt.cor}" style="grid-column:1/-1">
+        <strong>${escape(m.nome)} · ${percentagem(rt.valor)}</strong>
+        <span>${telePosChips(state.user.id,false,meus.telePosData)}</span>
+        <small>Última prática em qualquer posição · ${formatDate(ultima)}</small></article>`;
+    }
     const dt = state.latestMine.get(String(m.id));
     const [s, dot] = estadoFromRecord(dt);
     const days = daysForRecord(dt);
@@ -228,7 +246,7 @@ const renderTeamUserFilter = () => {
   const container = $("teamUserFilter");
   if (!container) return;
   if (!state.people.length) { container.innerHTML = '<p class="empty">Sem operacionais.</p>'; return; }
-  container.innerHTML = state.people.filter(p => p.ativo !== false).map(p => {
+  container.innerHTML = selecionar(state.people).map(p => {
     const uid = String(p.id);
     const checked = state.selectedTeamUsers.has(uid) ? " checked" : "";
     const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.55rem;font-weight:800;color:#1261a0">${bd.t}</i>` : ""}</label>`;
@@ -236,13 +254,14 @@ const renderTeamUserFilter = () => {
 };
 
 const ringSVG = (pct, size = 76, sw = 8, delay = 0) => {
+  if (pct == null) return `<div class="ring" data-empty="true" aria-label="Sem elegíveis" style="--p:0;--col:var(--line);--sw:${sw}px;width:${size}px;height:${size}px"><strong style="z-index:1">—</strong></div>`;
   const col = pct >= 75 ? "var(--green)" : pct >= 50 ? "var(--yellow)" : pct >= 25 ? "var(--red)" : "var(--black)";
   return `<div class="ring" data-p="${pct}" style="--p:0;--col:${col};--sw:${sw}px;width:${size}px;height:${size}px;transition-delay:${delay}ms"><span class="ring-txt" data-pct="${pct}" style="font-size:${size/4.4}px">0%</span></div>`;
 };
 const startRings = (root) => {
   if (!root) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    root.querySelectorAll(".ring").forEach(r => { r.style.setProperty("--p", r.dataset.p); });
+    root.querySelectorAll(".ring[data-p]").forEach(r => { r.style.setProperty("--p", r.dataset.p); });
   }));
   root.querySelectorAll(".ring-txt").forEach(txt => animateCount(txt, 0, Number(txt.dataset.pct) || 0, "%", 900));
 };
@@ -251,13 +270,7 @@ const ringWithBadge = (pct, size, sw, label) => `<div style="position:relative;d
 
 const CORES = { g: { bg: "#e7f2ec", bd: "#177245" }, y: { bg: "#f7f0e0", bd: "#9b6700" }, r: { bg: "#f9e9eb", bd: "#c62032" }, k: { bg: "#ededed", bd: "#111" } };
 
-const cursoCor = (d) => {
-  const resta = 4 * 365 - (new Date() - new Date(d)) / 86400000;
-  if (resta < 0) return { bd: "#111", bg: "#ededed" };        // caducado
-  if (resta <= 365) return { bd: "#c62032", bg: "#f9e9eb" };  // ≤ 1 ano
-  if (resta <= 730) return { bd: "#9b6700", bg: "#f7f0e0" };  // ≤ 2 anos
-  return { bd: "#177245", bg: "#e7f2ec" };                    // resto
-};
+const cursoCor = d => CORES[validadeCurso(d).cor];
 
 const extTag = (p) => {
   const q = String(p.quartel || "").trim();
@@ -289,25 +302,8 @@ const valChip = (c) => {
 
 const valGrid = (title, items) => items.length ? `<div style="border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:12px;padding:12px;margin-bottom:14px;background:var(--white);box-shadow:var(--shadow-soft)">
   <h3 style="margin:0 0 8px">${title}</h3>
-  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${items.map(valChip).join("")}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,91px),1fr));gap:6px">${items.map(valChip).join("")}</div>
 </div>` : "";
-
-const telePersonScore = (uid) => {
-  const W = { 1: 0.5, 2: 0.5 / 3, 3: 0.5 / 3, 4: 0.5 / 3 };
-  let s = 0;
-  [1, 2, 3, 4].forEach(pos => {
-    const dt = state.telePosData?.get(`${uid}-${pos}`);
-    const [st] = estadoFromRecord(dt);
-    s += W[pos] * pairScore(st, !!dt && !isFutureRecord(dt));
-  });
-  return s;
-};
-
-const teleOverallMonths = (uid) => {
-  const W = { 1: 0.5, 2: 0.5 / 3, 3: 0.5 / 3, 4: 0.5 / 3 };
-  let s = 0; [1, 2, 3, 4].forEach(pos => { const dt = state.telePosData?.get(`${uid}-${pos}`); s += W[pos] * monthsForRecord(dt); });
-  return s;
-};
 
 const telePosReg = (p) => [1, 2, 3, 4].map(pos => {
   const dt = state.telePosData?.get(`${p.id}-${pos}`);
@@ -320,8 +316,8 @@ const telePosReg = (p) => [1, 2, 3, 4].map(pos => {
   </button>`;
 }).join("");
 
-const telePosChips = (uid, clickable = false) => [1, 2, 3, 4].map(pos => {
-  const dt = state.telePosData?.get(`${uid}-${pos}`);
+const telePosChips = (uid, clickable = false, registos = state.telePosData) => [1, 2, 3, 4].map(pos => {
+  const dt = registos.get(`${uid}-${pos}`);
   const days = dt ? daysSince(dt) : null;
   const col = CORES[estadoFromRecord(dt)[0]];
   const label = pos === 3 ? "T" : pos === 4 ? "VE" : String(pos);
@@ -332,9 +328,10 @@ const telePosChips = (uid, clickable = false) => [1, 2, 3, 4].map(pos => {
     <div style="font-size:.5rem;color:var(--muted)">${days === null ? "—" : days + "d"}</div>
   </${tag}>`;
 }).join("");
-const teleCard = (p) => `<div style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--white)">
+const teleCard = (p) => `<div class="tele-card" data-user="${p.id}" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--white)">
   <div style="font-size:.8rem;font-weight:800;color:var(--navy);min-width:34px;text-align:center">${escape(p.numero_operacional || "—")}</div>
   <div style="display:flex;gap:4px;margin-left:auto">${telePosChips(p.id)}</div>
+  <small style="flex-basis:100%;text-align:left;color:var(--muted)">${resumoRT(dadosRT(p.id))}</small>
 </div>`;
 
 export const nomeFromEmail = (email) => {
@@ -359,22 +356,6 @@ const teleBadge = (p) => {
   return null;
 };
 
-const applicableMovesFor = (person) => {
-  const normal = person?.so_teleferico ? [] : state.moves.filter(m => !isSpecialMove(m));
-  const special = state.moves.filter(m => isSpecialMove(m) && state.specialAssignments.has(String(person.id)));
-  return [...normal, ...special];
-};
-
-const metricsForPeople = (people) => {
-  const m = { g: 0, y: 0, r: 0, k: 0, total: 0, sum: 0 };
-  people.forEach(p => applicableMovesFor(p).forEach(mv => {
-    const dt = state.latestAll.get(pairKey(p.id, mv.id));
-    const [s] = estadoFromRecord(dt);
-    m[s]++; m.total++; m.sum += pairScore(s, !!dt && !isFutureRecord(dt));
-  }));
-  return { ...m, pct: m.total ? Math.round(m.sum / m.total) : 0 };
-};
-
 export const renderOverview = async () => {
   const box = $("ov");
   box.innerHTML = skList(3, 80);
@@ -393,25 +374,21 @@ export const renderOverview = async () => {
     return;
   }
 
-  const per = turnos.map(t => {
-  const people = state.people.filter(p => p.ativo !== false && p.turno_id === t.id && p.role !== "chefe_cordas");
-  return { t, people, m: metricsForPeople(people) };
-  });
-  const company = Math.round(per.reduce((s, x) => s + x.m.pct, 0) / (per.length || 1));
-  const teleMove = state.moves.find(m => isSpecialMove(m));
-  const telePeople = state.people.filter(p => p.ativo && state.specialAssignments.has(String(p.id)));
-  const telePct = telePeople.length ? Math.round(telePeople.reduce((t, p) => t + telePersonScore(p.id), 0) / telePeople.length) : 0;
+  const ops = selecionar(state.people).filter(p => turnos.some(t => t.id === p.turno_id));
+  const per = turnos.map(t => ({ t, m:metricsForPeople(ops.filter(p => p.turno_id === t.id)) }));
+  const company = metricsForPeople(ops);
+  const tele = metricsForPeople(ops,state.moves.filter(isSpecialMove));
 
   box.innerHTML = `
         <div style="display:flex;justify-content:flex-end"><div class="legend-slot"></div></div>
     <div style="display:flex;gap:26px;justify-content:center;align-items:flex-end;flex-wrap:wrap;margin:6px 0 16px">
-      <div class="ov-company" style="gap:6px">${ringSVG(company, 150, 13, 700)}<strong style="font-size:1.05rem;font-weight:800;color:var(--navy)">Companhia</strong></div>
-      <button id="ovTele" type="button" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;background:none;border:none;padding:0">${ringSVG(telePct, 92, 9)}<strong style="font-size:.9rem;font-weight:800;color:var(--navy)">Teleférico</strong></button>
+      <div class="ov-company" style="gap:6px">${ringSVG(company.pct, 150, 13, 700)}<strong style="font-size:1.05rem;font-weight:800;color:var(--navy)">Companhia</strong><small>${elegiveis(company)}</small></div>
+      <button id="ovTele" type="button" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;background:none;border:none;padding:0">${ringSVG(tele.pct, 92, 9)}<strong style="font-size:.9rem;font-weight:800;color:var(--navy)">Teleférico</strong><small>${elegiveis(tele)}</small></button>
     </div>
     <div class="ov-grid">
       ${per.map(x => `
       <div class="turno-card" data-t="${x.t.id}" style="cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;flex-direction:column;align-items:center;gap:6px">
-        ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}
+        ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}<small>${elegiveis(x.m)}</small>
       </div>`).join("")}
     </div>`;  
     applyLegend();
@@ -423,17 +400,17 @@ applyLegend();
 const renderTelefericoDetail = (turnos) => {
   const teleMove = state.moves.find(m => isSpecialMove(m));
   if (!teleMove) { $("ov").innerHTML = `<button id="ovBack" class="secondary">← Voltar</button><p>Manobra de teleférico não encontrada.</p>`; return; }
-  const assigned = state.people.filter(p => p.ativo && state.specialAssignments.has(String(p.id)));
+  const assigned = state.people.filter(p => p.ativo && aplicavel(p,teleMove));
   const perTurno = turnos.map(t => {
-    const list = assigned.filter(p => p.turno_id === t.id);
-    return { t, list, pct: list.length ? Math.round(list.reduce((a, p) => a + telePersonScore(p.id), 0) / list.length) : 0 };
+    const list = assigned.filter(p => interno(p) && p.turno_id === t.id);
+    return { t, list, m:metricsForPeople(list,[teleMove]) };
   });
   const personCard = (p, ext = false) => `<div style="border:1px solid var(--line);border-radius:8px;padding:6px 4px;background:var(--white);display:flex;flex-direction:column;align-items:center;gap:4px">
     <div style="font-size:.78rem;font-weight:800;color:var(--navy);line-height:1">${escape(p.numero_operacional || "—")}</div>
     ${ext ? `<div style="font-size:.55rem;font-weight:800;color:#1261a0;line-height:1">${extTag(p)}</div>` : ""}
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div><small>${percentagem(dadosRT(p.id).valor)}</small>
   </div>`;
-  const extList = assigned.filter(p => !p.turno_id);
+  const extList = assigned.filter(p => p.role === "externo");
   const rtVal = assigned.filter(p => p.curso_rt).map(p => ({ p, lab: "RT", d: p.curso_rt }));
   rtVal.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   $("ov").innerHTML = `<div style="position:relative;display:flex;align-items:center;margin:0 0 14px">
@@ -442,14 +419,14 @@ const renderTelefericoDetail = (turnos) => {
     </div>
     <div style="display:grid;gap:12px">
       ${perTurno.map(x => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px">
-          <div style="display:flex;align-items:center;justify-content:center;min-height:64px">${ringWithBadge(x.pct, 56, 6, x.t.nome)}</div>
-          ${x.list.map(p => personCard(p)).join("") || '<p class="empty" style="grid-column:1/-1">Sem operacionais.</p>'}
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px">
+          <div style="display:flex;align-items:center;justify-content:center;min-height:64px">${ringWithBadge(x.m.pct, 56, 6, x.t.nome)}</div>
+          ${x.list.map(p => personCard(p)).join("")}<small style="grid-column:1/-1">${elegiveis(x.m)}</small>
         </div>
       </div>`).join("")}
       ${extList.length ? `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-        <h3 style="margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--navy)">Externos</h3>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px">${extList.map(p => personCard(p, true)).join("")}</div>
+        <h3 style="margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--navy)">Externos · fora da média</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px">${extList.map(p => personCard(p, true)).join("")}</div>
       </div>` : ""}
     </div>
     ${valGrid("Validade do RT (16 mais antigos)", rtVal.slice(0, 16))}`;
@@ -460,41 +437,17 @@ applyLegend();
 
 const renderTurnoDetail = (turnos) => {
   const t = turnos.find(x => x.id === state.overviewTurno);
-  const people = state.people.filter(p => p.ativo && p.turno_id === t.id && p.role !== "chefe_cordas");
+  const people = state.people.filter(p => interno(p) && p.turno_id === t.id);
   const tm = metricsForPeople(people);
 
-  const items = state.moves.filter(m => !isSpecialMove(m)).map(m => {
-    const subset = people.filter(p => !p.so_teleferico);
-    const elementos = subset.map(p => {
-      const dt = state.latestAll.get(pairKey(p.id, m.id));
-      const [s, dot] = estadoFromRecord(dt);
-      const days = daysForRecord(dt);
-      const label = !dt ? "—" : (isFutureRecord(dt) ? "—" : `${days}d`);
-      return { p, s, dot, label, numero: p.numero_operacional || p.nome || "—" };
-    });
-    const counts = { g: 0, y: 0, r: 0, k: 0 };
-    elementos.forEach(x => counts[x.s]++);
-    let statusClass = "status-none";
-    if (elementos.length) {
-      const mediaMonths = Math.round(elementos.reduce((acc, x) => acc + monthsForRecord(state.latestAll.get(pairKey(x.p.id, m.id))), 0) / elementos.length);
-      statusClass = `status-${estadoFromMonths(mediaMonths)[0]}`;
-    }
-    const badge = [["r","dr"],["k","dk"],["y","dy"],["g","dg"]].filter(([k]) => counts[k] > 0)
-      .map(([k, c]) => `<span style="display:inline-flex;gap:3px;align-items:center"><i class="dot ${c}"></i>${counts[k]}</span>`).join("");
-    const els = elementos.map(x => `<div class="op-chip status-${x.s}"><span>${escape(x.numero)}</span><i class="dot ${x.dot}"></i><small style="color:var(--muted);font-weight:700">${x.label}</small></div>`).join("");
-    const html = `<article class="team-card ${statusClass}"><button class="team-toggle" type="button"><span class="team-name">${escape(m.nome)}</span><span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:.72rem;font-weight:700;color:var(--muted)">${badge}</span><span class="arrow">⌄</span></button><div class="details"><div class="details-inner"><div class="op-grid">${els || '<p class="empty">Sem dados.</p>'}</div></div></div></article>`;
-    return { html, bad: counts.r + counts.k, yel: counts.y, name: m.nome };
-  });
-  items.sort((a, b) => b.bad - a.bad || b.yel - a.yel || byName({ nome: a.name }, { nome: b.name }));
-  const cards = items.map(x => x.html).join("");
-
+  const cards = cartoesManobras(people);
   $("ov").innerHTML = `
     <button id="ovBack" class="secondary" type="button">← Voltar</button>
     <div style="display:flex;align-items:center;gap:14px;margin:14px 0 18px;flex-wrap:wrap">
       ${ringWithBadge(tm.pct, 110, 11, t?.nome || "Turno")}
       <div style="display:flex;flex-direction:column;gap:4px">
         <strong style="color:var(--navy);font-size:1.2rem;font-weight:800">${escape(t?.nome || "Turno")}</strong>
-        <small style="color:var(--muted);font-size:.85rem">${people.length} operacionais</small>
+        <small style="color:var(--muted);font-size:.85rem">${elegiveis(tm)}</small>
         <div style="display:flex;gap:10px;font-size:.78rem;font-weight:700;color:var(--muted)">
           <span style="display:inline-flex;gap:4px;align-items:center"><i class="dot dg"></i>${tm.g}</span>
           <span style="display:inline-flex;gap:4px;align-items:center"><i class="dot dy"></i>${tm.y}</span>
@@ -503,7 +456,7 @@ const renderTurnoDetail = (turnos) => {
         </div>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px">${cards}</div>`;
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px">${cards}</div>`;
   startRings($("ov"));
 };
 
@@ -571,9 +524,21 @@ let auditPage = 1;
 const AUDIT_PAGE = 200;
 let auditAlterRows = [];
 
-const monthStr = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+const monthStr = () => hoje().slice(0,7);
+
+// Usa o histórico de perfis e manobras exclusivamente na área do Chefe das Cordas.
+const carregarHistorico = async (turnos, referencia) => {
+  if (!isCordas()) throw new Error("Sem acesso.");
+  const sessao = state.user;
+  const [alteracoes, catalogo] = await Promise.all([
+    fetchAllPages((lo,hi) => db.from("auditoria")
+      .select("id,tabela,operacao,registo_id,dados_antigos,dados_novos,criado_em",{count:"exact"})
+      .in("tabela",["profiles","manobras","turnos"]).order("id").range(lo,hi)),
+    fetchAllPages((lo,hi) => db.from("manobras")
+      .select("id,nome,ativo,especial",{count:"exact"}).order("id").range(lo,hi))
+  ]);
+  if (alteracoes.error || catalogo.error || state.user !== sessao) throw new Error("Histórico indisponível.");
+  return historico({ people:state.people, moves:catalogo.data, turnos, eventos:alteracoes.data, referencia });
 };
 
 const loadAuditData = async () => {
@@ -589,18 +554,20 @@ const loadAuditData = async () => {
     .order("realizado_em", { ascending: false }).order("id").range(lo,hi));
   if (error) throw error;
   const pMap = new Map(state.people.map(p => [String(p.id), p]));
-  const mMap = new Map(state.moves.map(m => [String(m.id), m]));
-  const tMap = new Map(turnos.map(t => [t.id, t.nome]));
+  const hist = await carregarHistorico(turnos, hoje());
   auditRows = (data || []).map(r => {
-    const p = pMap.get(String(r.user_id));
-    const m = mMap.get(String(r.manobra_id));
-    const rd = r.criado_em ? new Date(r.criado_em) : null;
-    const regDate = rd && !isNaN(rd) ? `${rd.getFullYear()}-${String(rd.getMonth() + 1).padStart(2, "0")}-${String(rd.getDate()).padStart(2, "0")}` : "";
+    const pessoa = hist.consultar("profiles",r.user_id,r.realizado_em);
+    const manobra = hist.consultar("manobras",r.manobra_id,r.realizado_em);
+    const p = pessoa.valor || pMap.get(String(r.user_id));
+    const m = manobra.valor || state.moves.find(item => item.id === r.manobra_id);
+    const turno = p?.turno_id == null ? null : hist.consultar("turnos",p.turno_id,r.realizado_em);
+    const estimado = pessoa.estimado || manobra.estimado || turno?.estimado || !pessoa.valor || !manobra.valor;
+    const regDate = r.criado_em ? hoje(new Date(r.criado_em)) : "";
     return {
       id: r.id,
       data: r.realizado_em,
       regDate,
-      turno: p?.turno_id ? tMap.get(p.turno_id) || "" : "",
+      estimado, turno: turno?.valor?.nome || (p?.turno_id ? "T"+p.turno_id : ""),
       turno_id: p?.turno_id || null,
       num: p?.numero_operacional || "—",
       manobra: m?.nome || "—",
@@ -614,10 +581,9 @@ const loadAuditData = async () => {
 const loadAuditAlterations = async () => {
   const from = auditFilters.from || `${monthStr()}-01`;
   const to = auditFilters.to || localDateKey();
-  const start = new Date(from + "T00:00:00");
-  const end = new Date(nextDateKey(to) + "T00:00:00");
+  const start = inicioLisboa(from), end = inicioLisboa(nextDateKey(to));
   const { data, error } = await fetchAllPages((lo,hi) => db.from("auditoria").select("*", { count: "exact" })
-    .gte("criado_em", start.toISOString()).lt("criado_em", end.toISOString())
+    .gte("criado_em",start).lt("criado_em",end)
     .order("criado_em", { ascending: false }).order("id").range(lo,hi));
   if (error) throw error;
   auditAlterRows = data;
@@ -692,7 +658,7 @@ const buildAuditCombined = (mode) => {
     data: r.data,
     reg: r.regDate || "",
     late: !!r.regDate && r.regDate !== r.data,
-    num: r.num,
+    num: r.num, turno:r.turno, estimado:r.estimado,
     descRaw: r.manobra + (r.posicao ? " [" + posLabel(r.posicao) + "]" : ""),
     descHtml: escape(r.manobra) + (r.posicao ? auditPosBadge(r) : ""),
     por: r.criador,
@@ -702,7 +668,7 @@ const buildAuditCombined = (mode) => {
   if (mode === "alteracoes") filteredAlter().forEach(a => {
     const p = pById(String(alterPersonId(a)));
     const d = new Date(a.criado_em);
-    const dateStr = isNaN(d) ? "—" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dateStr = isNaN(d) ? "—" : hoje(d);
     const desc = describeAlter(a);
     const isDeact = a.tabela === "profiles" && a.dados_novos && a.dados_novos.ativo === false;
     out.push({
@@ -734,15 +700,18 @@ const renderAuditTable = () => {
   const mode = auditFilters.mode || "manobras";
   const rows = buildAuditCombined(mode);
   const turnoOpts = state.turnos_cache || [];
-  const moveOpts = state.moves || [];
+  const moveOpts = [...(state.moves || [])];
+  for (const r of auditRows) {
+    if (!moveOpts.some(m => m.id === r.manobra_id)) moveOpts.push({ id:r.manobra_id, nome:r.manobra });
+  }
   const pages = Math.max(1, Math.ceil(rows.length / AUDIT_PAGE));
   if (auditPage > pages) auditPage = pages;
   const pageRows = rows.slice((auditPage - 1) * AUDIT_PAGE, auditPage * AUDIT_PAGE);
   $("au").innerHTML = `<h2>Relatório</h2>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <select id="rpMode"><option value="mensal">Mensal</option><option value="anual">Anual</option></select>
-      <input type="month" id="rpMonth" value="${monthStr()}">
-      <input type="number" id="rpYear" class="hide" min="2000" max="2100" value="${new Date().getFullYear()}">
+      <input type="month" id="rpMonth" min="2000-01" max="${monthStr()}" value="${monthStr()}">
+      <input type="number" id="rpYear" class="hide" min="2000" max="${hoje().slice(0,4)}" value="${hoje().slice(0,4)}">
       <button id="rpGen" class="primary" type="button">Gerar</button>
       <button id="rpPrint" class="secondary hide" type="button">Imprimir / PDF</button>
     </div>
@@ -767,6 +736,7 @@ const renderAuditTable = () => {
       <button id="auCsv" class="secondary" type="button" style="align-self:flex-end">⬇ CSV</button>
     </div>
     <p class="muted">${rows.length} registo${rows.length === 1 ? "" : "s"} no período.</p>
+    ${rows.some(r => r.estimado) ? '<small>* Identificação estimada com os dados disponíveis. O histórico está incompleto.</small>' : ""}
     <div style="max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
       <table style="width:100%;border-collapse:collapse;font-size:.82rem">
         <thead style="position:sticky;top:0;background:var(--navy);color:#fff">
@@ -776,7 +746,7 @@ const renderAuditTable = () => {
           ${pageRows.map(r => `<tr style="border-top:1px solid var(--line)">
             <td style="padding:6px 8px">${r.data}</td>
             <td style="padding:6px 8px">${r.reg ? (r.late ? `<span style="color:#9b6700;font-weight:700" title="Registo tardio">${r.reg} ⚠</span>` : r.reg) : "—"}</td>
-            <td style="padding:6px 8px">${escape(r.num)}</td>
+            <td style="padding:6px 8px">${escape(r.num)}${r.turno ? " · "+escape(r.turno) : ""}${r.estimado ? " *" : ""}</td>
             <td style="padding:6px 8px">${r.descHtml}</td>
             <td style="padding:6px 8px">${escape(r.por)}</td>
             <td style="padding:6px 8px;text-align:center;white-space:nowrap">
@@ -823,8 +793,8 @@ export const renderCordasAuditoria = async () => {
 
 export const exportCordasAuditCSV = () => {
   const rows = buildAuditCombined(auditFilters.mode || "tudo");
-  const L = [["Data", "Registado", "Numero", "Descricao", "Por"].map(v => `"${v}"`).join(",")];
-  rows.forEach(r => L.push([r.data, r.reg || "", r.num, r.descRaw, r.por].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(",")));
+  const L = [["Data", "Registado", "Numero", "Turno", "Identificação", "Descricao", "Por"].map(v => `"${v}"`).join(",")];
+  rows.forEach(r => L.push([r.data, r.reg || "", r.num, r.turno, r.estimado == null ? "" : r.estimado ? "Estimada" : "À data", r.descRaw, r.por].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(",")));
   const blob = new Blob(["\uFEFF" + L.join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -888,21 +858,14 @@ export const printReport = () => {
   setTimeout(() => { if (out) out.style.display = saved; pa.innerHTML = ""; }, 500);
 };
 
-const fetchAllRegistos = async () => {
-  const {data,error} = await fetchAllPages((lo,hi) => db.from("registos")
-    .select("user_id,manobra_id,realizado_em", { count: "exact" }).order("id").range(lo,hi));
+const fetchAllRegistos = async fim => {
+  const { data,error } = await fetchAllPages((lo,hi) => db.from("registos")
+    .select("user_id,manobra_id,realizado_em,posicao", { count:"exact" })
+    .lte("realizado_em",fim).order("id").range(lo,hi));
   if (error) throw error;
   return data;
 };
-const ymOf = (k) => [Number(k.slice(0, 4)), Number(k.slice(5, 7))];
-const statusAt = (dateKey, cutKey) => {
-  const [y, m] = ymOf(dateKey), [cy, cm] = ymOf(cutKey);
-  const dd = Number(dateKey.slice(8, 10)), cd = Number(cutKey.slice(8, 10));
-  let d = (cy - y) * 12 + (cm - m);
-  if (cd < dd) d--;
-  return d <= 2 ? "g" : d <= 5 ? "y" : d <= 8 ? "r" : "k";
-};
-const colorOf = (pct) => pct >= 75 ? "g" : pct >= 50 ? "y" : pct >= 25 ? "r" : "k";
+
 const TURNOS_COLORS = ["#1261a0", "#177245", "#9b6700", "#c62032"];
 
 const lineChart = (series, labels) => {
@@ -913,142 +876,73 @@ const lineChart = (series, labels) => {
   [0, 25, 50, 75, 100].forEach(g => { grid += `<line x1="${P}" y1="${y(g)}" x2="${W-P}" y2="${y(g)}" stroke="#eee"/><text x="${P-6}" y="${y(g)+3}" font-size="9" fill="#999" text-anchor="end">${g}</text>`; });
   const step = Math.ceil(n / 6);
   const xlab = labels.map((l, i) => i % step === 0 ? `<text x="${x(i)}" y="${H-8}" font-size="9" fill="#999" text-anchor="middle">${l}</text>` : "").join("");
-  const lines = series.map(s => `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>`).join("");
+  if (!series.length) return '<p>Sem elegíveis durante o período.</p>';
+  const lines = series.map(s => {
+    let path = "", circles = "";
+    s.values.forEach((v,i) => {
+      if (v == null) return;
+      path += (s.values[i-1] == null ? "M" : "L") + x(i) + " " + y(v) + " ";
+      circles += `<circle cx="${x(i)}" cy="${y(v)}" r="2.4" fill="${s.color}"><title>${escape(s.name)} · ${labels[i]} · ${v}%</title></circle>`;
+    });
+    return `<path fill="none" stroke="${s.color}" stroke-width="2" d="${path}"/>${circles}`;
+  }).join("");
   const legend = series.map(s => `<span style="margin-right:10px"><i style="display:inline-block;width:10px;height:10px;background:${s.color};border-radius:2px"></i> ${escape(s.name)}</span>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grid}${lines}${xlab}</svg><div style="font-size:.75rem">${legend}</div>`;
 };
 
 export const buildCommandReport = async (mode, month, year) => {
-  await loadMoves();
-  await Promise.all([loadPeople(), loadLatestAll(), loadSpecialAssignments()]);
-  const turnos = await loadTurnos();
-  const ops = state.people.filter(p => p.ativo && p.role !== "chefe_cordas");
-  const normMoves = state.moves.filter(m => !isSpecialMove(m));
-  const teleMove = state.moves.find(m => isSpecialMove(m));
-  const allRegs = await fetchAllRegistos();
-
-  // VARP = nº de operacionais pela cor da sua média individual
-  const per = turnos.map(t => {
-    const people = ops.filter(p => p.turno_id === t.id);
-    const varp = { g: 0, y: 0, r: 0, k: 0 };
-    people.forEach(p => varp[colorOf(metricsForPeople([p]).pct)]++);
-    return { t, people, m: metricsForPeople(people), varp };
-  });
-  const company = Math.round(per.reduce((s, x) => s + x.m.pct, 0) / (per.length || 1));
-  const tot = per.reduce((a, x) => ({ g: a.g + x.m.g, total: a.total + x.m.total }), { g: 0, total: 0 });
-  const pctGreen = tot.total ? Math.round(tot.g / tot.total * 100) : 0;
-
-  const from = mode === "mensal" ? `${month}-01` : `${year}-01-01`;
-  const to = mode === "mensal" ? `${month}-31` : `${year}-12-31`;
-  const turnoOf = {}; ops.forEach(p => turnoOf[p.id] = p.turno_id);
-  const actByTurno = {}; turnos.forEach(t => actByTurno[t.id] = 0);
-  const inPeriod = allRegs.filter(r => r.realizado_em >= from && r.realizado_em <= to);
-  inPeriod.forEach(r => { if (actByTurno[turnoOf[r.user_id]] != null) actByTurno[turnoOf[r.user_id]]++; });
-  const totalAct = inPeriod.filter(r => turnoOf[r.user_id] != null).length;
-
-  const risk = normMoves.map(m => {
-    let bad = 0;
-    ops.filter(p => !p.so_teleferico).forEach(p => {
-      const [s] = estadoFromRecord(state.latestAll.get(pairKey(p.id, m.id)));
-      if (s === "r" || s === "k") bad++;
-    });
-    return { m, bad };
-  }).filter(x => x.bad > 0).sort((a, b) => b.bad - a.bad).slice(0, 5);
-
-  // Operacionais em risco (média individual vermelha/preta)
-  const risco = ops.map(p => ({ p, pct: metricsForPeople([p]).pct }))
-    .filter(x => x.pct < 50).sort((a, b) => a.pct - b.pct);
-
-  const telePer = turnos.map(t => {
-    const tp = ops.filter(p => p.turno_id === t.id && state.specialAssignments.has(String(p.id)));
-    const varp = { g: 0, y: 0, r: 0, k: 0 }; let sum = 0, n = 0;
-    if (teleMove) tp.forEach(p => {
-      const dt = state.latestAll.get(pairKey(p.id, teleMove.id));
-      const [s] = estadoFromRecord(dt);
-      varp[s]++; n++; sum += pairScore(s, !!dt && !isFutureRecord(dt));
-    });
-    return { t, count: tp.length, pct: n ? Math.round(sum / n) : 0, varp };
-  });
-
-  // Histórico para o gráfico de tendência
-  const pairDates = new Map();
-  allRegs.forEach(r => {
-    const k = pairKey(r.user_id, r.manobra_id);
-    if (!pairDates.has(k)) pairDates.set(k, []);
-    pairDates.get(k).push(r.realizado_em);
-  });
-  pairDates.forEach(a => a.sort());
-  const readinessAt = (cut) => {
-    const acc = {}; turnos.forEach(t => acc[t.id] = { s: 0, n: 0 });
-    ops.forEach(p => {
-      const b = acc[p.turno_id]; if (!b) return;
-      applicableMovesFor(p).forEach(mv => {
-        const ds = pairDates.get(pairKey(p.id, mv.id));
-        let last = null;
-        if (ds) for (let i = ds.length - 1; i >= 0; i--) { if (ds[i] <= cut) { last = ds[i]; break; } }
-        b.n++; b.s += last ? { g: 100, y: 75, r: 50, k: 25 }[statusAt(last, cut)] : 0;
-      });
-    });
-    const out = {}; turnos.forEach(t => out[t.id] = acc[t.id].n ? Math.round(acc[t.id].s / acc[t.id].n) : 0);
-    return out;
-  };
-  const cutoffs = [];
-  if (mode === "mensal") {
-    const [sy, sm] = month.split("-").map(Number);
-    for (let k = 11; k >= 0; k--) {
-      let mm = sm - k, yy = sy; while (mm < 1) { mm += 12; yy--; }
-      const ld = new Date(yy, mm, 0).getDate();
-      cutoffs.push({ key: `${yy}-${String(mm).padStart(2, "0")}-${String(ld).padStart(2, "0")}`, label: `${String(mm).padStart(2, "0")}/${String(yy).slice(2)}` });
-    }
-  } else {
-    for (let k = 4; k >= 0; k--) { const yy = year - k; cutoffs.push({ key: `${yy}-12-31`, label: String(yy) }); }
-  }
-  const hist = cutoffs.map(c => readinessAt(c.key));
-  const series = turnos.map((t, i) => ({ name: t.nome, color: TURNOS_COLORS[i % 4], values: hist.map(h => h[t.id]) }));
-
-  const periodLabel = mode === "mensal" ? `Mês ${month}` : `Ano ${year}`;
-  const chefe = (state.profile?.nome || "").trim() || ("nº " + (state.profile?.numero_operacional || ""));
-  const kpi = (l, v) => `<div style="flex:1;border:1px solid #ddd;border-radius:8px;padding:10px;text-align:center"><strong style="font-size:20px">${v}</strong><br><small>${l}</small></div>`;
-  const varpCells = v => `<td style="text-align:center;color:#177245">${v.g}</td><td style="text-align:center;color:#9b6700">${v.y}</td><td style="text-align:center;color:#c62032">${v.r}</td><td style="text-align:center;color:#111">${v.k}</td>`;
-  const riscoCol = { r: "#c62032", k: "#111" };
-
-  lastReportHTML = `
-  <div style="font-family:system-ui;color:#111;padding:8px">
+  lastReportHTML = "";
+  const referencia = hoje(), sessao = state.user;
+  const intervalo = periodo(mode,month,year,referencia);
+  const [turnos] = await Promise.all([loadTurnos(),loadPeople()]);
+  const [hist, treinos] = await Promise.all([
+    carregarHistorico(turnos,referencia),fetchAllRegistos(intervalo.fim)
+  ]);
+  if (!isCordas() || state.user !== sessao) throw new Error("Sessão alterada.");
+  const r = relatorio(hist,treinos,intervalo);
+  const series = r.series.map((s,i) => ({...s,color:TURNOS_COLORS[i % TURNOS_COLORS.length]}));
+  const chefe = state.profile?.nome || state.profile?.numero_operacional || "—";
+  const kpi = (l,v) => `<div><strong>${v}</strong><small>${l}</small></div>`;
+  const tabela = campo => `<table class="indices" data-quadro="${campo}">
+    <thead><tr><th>Turno</th><th>Índice</th><th>Elegíveis</th><th>V</th><th>A</th><th>R</th><th>P</th></tr></thead>
+    <tbody>${r.per.map(linha => {
+      const m = linha[campo];
+      return `<tr><th>${escape(linha.t.nome)}</th><td>${percentagem(m.valor)}</td><td>${m.elegiveis}</td>
+        ${["g","y","r","k"].map(c => `<td style="color:${CORES[c].bd}">${m.varp[c]}</td>`).join("")}</tr>`;
+    }).join("")}</tbody></table>`;
+  const cabecalho = `${formatDate(intervalo.inicio)} a ${formatDate(intervalo.fim)}`;
+  lastReportHTML = `<div class="relatorio">
     <div style="background:#0b2540;color:#fff;padding:14px;border-radius:8px">
-      <strong style="font-size:16px">Relatório de Prontidão — Resgate por Cordas</strong><br>
-      <small>${periodLabel} · Emitido em ${new Date().toLocaleDateString("pt-PT")} · Chefe das Cordas: ${escape(chefe)}</small>
+      <strong>Relatório de Prontidão — Resgate por Cordas</strong><br>
+      <small>${cabecalho} · Emitido em ${formatDate(referencia)} · Chefe das Cordas · ${escape(chefe)}</small>
     </div>
-    <div style="display:flex;gap:10px;margin:12px 0">${kpi("Prontidão", company + "%")}${kpi("Operacionais", ops.length)}${kpi("Manobras no período", totalAct)}${kpi("Em verde", pctGreen + "%")}</div>
-
-    <h3>Prontidão por turno</h3>
-    <table style="width:100%;border-collapse:collapse" border="0">
-      <tr style="background:#eef2f7"><th style="text-align:left;padding:6px">Turno</th><th>Prontidão</th><th>Operacionais</th><th>V</th><th>A</th><th>R</th><th>P</th></tr>
-      ${per.map(x => `<tr><td style="padding:6px;border-top:1px solid #eee">${escape(x.t.nome)}</td><td style="text-align:center">${x.m.pct}%</td><td style="text-align:center">${x.people.length}</td>${varpCells(x.varp)}</tr>`).join("")}
-    </table>
-    <small style="color:#666">V/A/R/P = nº de operacionais pela cor da sua média individual.</small>
-
-    <h3>Tendência de prontidão (${mode === "mensal" ? "últimos 12 meses" : "últimos 5 anos"})</h3>
-    ${lineChart(series, cutoffs.map(c => c.label))}
-
-    <h3>Manobras em risco (top 5)</h3>
-    ${risk.map(x => `<div style="margin:4px 0"><div style="display:flex;justify-content:space-between"><span>${escape(x.m.nome)}</span><strong>${x.bad}</strong></div><div style="height:6px;background:#eee;border-radius:3px"><div style="height:6px;width:${Math.min(100, x.bad * 10)}%;background:#c62032;border-radius:3px"></div></div></div>`).join("") || '<p>Sem manobras em risco.</p>'}
-
-    <h3>Operacionais em risco</h3>
-    <p>${risco.map(x => `<span style="display:inline-block;border:1px solid ${riscoCol[colorOf(x.pct)]};color:${riscoCol[colorOf(x.pct)]};border-radius:12px;padding:2px 8px;margin:2px">${escape(x.p.numero_operacional)} · ${x.p.externo ? "EXT" : "T" + x.p.turno_id}</span>`).join("") || "Nenhum."}</p>
-
-    <h3>Prontidão Teleférico</h3>
-    <table style="width:100%;border-collapse:collapse" border="0">
-      <tr style="background:#eef2f7"><th style="text-align:left;padding:6px">Turno</th><th>Prontidão</th><th>Op. Teleférico</th><th>V</th><th>A</th><th>R</th><th>P</th></tr>
-      ${telePer.map(x => `<tr><td style="padding:6px;border-top:1px solid #eee">${escape(x.t.nome)}</td><td style="text-align:center">${x.pct}%</td><td style="text-align:center">${x.count}</td>${varpCells(x.varp)}</tr>`).join("")}
-    </table>
-    <small style="color:#666">V/A/R/P = nº de operacionais de teleférico em cada cor.</small>
-
-    <h3>Atividade no período (por turno)</h3>
-    <p>${turnos.map(t => `${escape(t.nome)}: <strong>${actByTurno[t.id]}</strong>`).join(" · ")}</p>
-
-    <h3>Observações</h3>
-    <div style="border:1px solid #ddd;border-radius:8px;min-height:60px;padding:8px"></div>
-    <p style="margin-top:30px">_____________________________<br>O Chefe das Cordas</p>
+    <div class="indicadores">
+      ${kpi("Companhia",percentagem(r.geral.valor))}${kpi("Elegíveis",r.geral.elegiveis)}
+      ${kpi("Registos no período",r.totalAct)}${kpi("Teleférico",percentagem(r.rt.valor))}
+    </div>
+    <p>Prontidão em ${formatDate(intervalo.fim)}. ${r.geral.total ? percentagem(100*r.geral.g/r.geral.total) + " das avaliações de manobra a verde." : "Sem elegíveis."} Cada operacional elegível tem o mesmo peso. Externos excluídos. O traço indica que não há elegíveis.</p>
+    ${r.estimado ? '<p class="nota-historico">Histórico parcial. Quando falta o histórico de uma ficha, de um turno ou de uma manobra, usa-se a informação disponível. Os valores desses períodos são estimativas.</p>' : ""}
+    <section><h3>Prontidão por turno</h3>${tabela("m")}
+      <small>V, A, R e P indicam o número de operacionais em verde, amarelo, vermelho e preto, respetivamente.</small>
+    </section>
+    <section><h3>Prontidão no Teleférico · ${elegiveis(r.rt)}</h3>${tabela("rt")}
+      <small>A posição 1 vale 50%. As posições 2, T e VE dividem o restante em partes iguais.</small>
+    </section>
+    <section><h3>Tendência de prontidão · ${mode === "mensal" ? "12 meses" : "5 anos"}</h3>
+      ${lineChart(series, intervalo.cortes.map(c => c.label))}
+    </section>
+    <section><h3>Manobras com mais operacionais a vermelho ou preto</h3>
+    ${r.risk.map(x => `<div style="margin:5px 0">${escape(x.m.nome)} · <strong>${x.bad} de ${x.n}</strong>
+      <div style="height:5px;background:#eee"><div style="height:5px;width:${100*x.bad/x.n}%;background:#c62032"></div></div></div>`).join("") || '<p>Sem ocorrências.</p>'}</section>
+    <h3>Operacionais com prontidão inferior a 50%</h3>
+    <p>${r.risco.map(x => `<span style="display:inline-block;color:${CORES[corIndice(x.valor)].bd};margin:2px 6px">N.º ${escape(x.p.numero_operacional)} · T${escape(x.p.turno_id)} · ${x.pct}%</span>`).join("") || "Nenhum."}</p>
+    <section><h3>Atividade no período</h3>
+    <p>${r.atividade.map(t => `${escape(t.nome)} · <strong>${t.n}</strong>`).join(" &nbsp; ")} </p>
+    <small>Cada posição registada conta uma vez no turno do dia do treino. A análise usa os registos de treino existentes na data de emissão.</small>
+    ${r.semVinculo ? `<p>Registos excluídos por falta de vínculo identificável · ${r.semVinculo}</p>` : ""}
+    </section><section><h3>Observações</h3>
+    <div style="border:1px solid #ddd;border-radius:8px;min-height:60px"></div>
+    <p style="margin-top:30px">_____________________________<br>O Chefe das Cordas</p></section>
   </div>`;
   return lastReportHTML;
 };
@@ -1089,24 +983,23 @@ export const renderCordasTurnos = async () => {
 
   // ====== HTML principal ======
   box.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px">
       ${turnos.map(t => {
-        const people = state.people.filter(p => p.ativo && p.turno_id === t.id && p.role !== "chefe_cordas")
+        const people = state.people.filter(p => interno(p) && p.turno_id === t.id)
           .sort((a, b) => (a.numero_operacional || "").localeCompare(b.numero_operacional || "", undefined, { numeric: true }));
         const m = metricsForPeople(people);
         return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
           <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 72px">
-            ${ringWithBadge(m.pct, 56, 6, t.nome)}
+            ${ringWithBadge(m.pct, 56, 6, t.nome)}<small>${elegiveis(m)}</small>
           </div>
           <div style="flex:1;min-width:200px;display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;align-content:start">
             ${people.map(p => {
-              const app = applicableMovesFor(p);
-              const mediaMonths = app.length ? Math.round(app.reduce((acc, mv) => acc + monthsForRecord(state.latestAll.get(pairKey(p.id, mv.id))), 0) / app.length) : NO_RECORD_MONTHS;
-              const st = estadoFromMonths(mediaMonths)[0];
-              const cs = { g: { bg: "#e7f2ec", bd: "#177245" }, y: { bg: "#f7f0e0", bd: "#9b6700" }, r: { bg: "#f9e9eb", bd: "#c62032" }, k: { bg: "#ededed", bd: "#111" } }[st];
+              const individual = metricsForPeople([p]);
+              const cs = CORES[corIndice(individual.valor)] || { bd:"#617383",bg:"var(--white)" };
               const bd = teleBadge(p);
-              return `<button class="ficha-btn" data-u="${p.id}" type="button" style="position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;min-height:40px;padding:6px 2px;border-radius:8px;border:1px solid ${cs.bd};background:${cs.bg};color:${cs.bd};font-weight:800;font-size:.85rem;line-height:1;box-shadow:none">
+              return `<button class="ficha-btn" data-u="${p.id}" type="button" title="Prontidão · ${percentagem(individual.valor)}" style="position:relative;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;min-height:40px;padding:6px 2px;border-radius:8px;border:1px solid ${cs.bd};background:${cs.bg};color:${cs.bd};font-weight:800;font-size:.85rem;line-height:1;box-shadow:none">
                 <span>${escape(p.numero_operacional || "—")}</span>
+                <small>${percentagem(individual.valor)}</small>
                 ${p.role === "chefe_turno" ? `<span style="position:absolute;top:2px;left:4px;color:#d4a017;font-size:.62rem;line-height:1" title="Chefe de turno">★</span>` : ""}
                 ${bd ? `<span style="position:absolute;top:2px;right:4px;color:#1261a0;font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
               </button>`;
@@ -1136,7 +1029,7 @@ export const renderCordasTurnos = async () => {
       <p style="margin:0 0 10px;font-size:.78rem;color:var(--muted);font-weight:700">
         16 mais antigos · <span style="color:#111">■</span> caducado · <span style="color:#c62032">■</span> ≤1 ano · <span style="color:#9b6700">■</span> ≤2 anos · <span style="color:#177245">■</span> &gt;2 anos
       </p>
-      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,91px),1fr));gap:6px">
         ${val.slice(0, 16).map(valChip).join("")}
       </div>
     </div>
@@ -1167,13 +1060,16 @@ const renderCursoHistModal = () => {
   const tipo = state.fichaCursoKey.replace("curso_", "");
   const hist = ordenaHistorico(state.cursosHist?.get(String(uid))?.filter(h => h.tipo === tipo) || []);
   const ativo = cursoAtivo(hist);
-  $("cursoHistAtivoData").textContent = ativo ? formatDate(ativo) : "— sem data —";
+  const semHistorico = !ativo && state.people.some(p => String(p.id) === String(uid) && p["curso_"+tipo]);
+  $("cursoHistAtivoData").textContent = ativo ? formatDate(ativo) :
+    (semHistorico ? "Ficha com data sem histórico. Confirma o curso inicial." : "— sem data —");
   const col = ativo ? cursoCor(ativo) : { bg: "#ededed", bd: "#617383" };
   $("cursoHistAtivo").style.background = col.bg;
   $("cursoHistAtivo").style.borderColor = col.bd;
-  const estado = ativo ? (4*365 - (new Date() - new Date(ativo))/86400000) : null;
-  const estadoTxt = estado === null ? "" : estado < 0 ? "caducado" : estado <= 365 ? "caduca em ≤1 ano" : estado <= 730 ? "caduca em ≤2 anos" : "válido";
-  $("cursoHistAtivoEstado").innerHTML = ativo ? `<span style="color:${col.bd}">${estadoTxt}</span>` : "";
+  const validade = validadeCurso(ativo);
+  $("cursoHistAtivoEstado").textContent = ativo
+    ? (validade.cor === "k" ? "Caducado" : validade.texto) + " · Último dia " + formatDate(validade.fim) : "";
+  $("cursoHistAtivoEstado").style.color = col.bd;
   $("cursoHistEdit").disabled = !ativo;
   $("cursoHistDel").disabled = !ativo;
   $("cursoHistList").innerHTML = hist.length
@@ -1193,10 +1089,10 @@ const renderCursoHistModal = () => {
 
 export const loadCursoHist = async (uid) => {
   if (!state.cursosHist) state.cursosHist = new Map();
-  const { data, error } = await db.from("cursos_historico")
-    .select("id,tipo,data,nota,criado_em")
+  const { data, error } = await fetchAllPages((lo,hi) => db.from("cursos_historico")
+    .select("id,tipo,data,nota,criado_em", {count:"exact"})
     .eq("user_id", uid)
-    .order("data", { ascending: false });
+    .order("data", { ascending: false }).order("id", { ascending:false }).range(lo,hi));
   if (error) throw error;
   state.cursosHist.set(String(uid), data || []);
 };
@@ -1230,24 +1126,8 @@ export const openCursoHist = async (uid, key) => {
   document.body.style.overflow = "hidden";
 };
 
-const cursoLimites = (uid, tipo, mode) => {
-  const all = state.cursosHist?.get(String(uid)) || [];
-  const hist = ordenaHistorico(all.filter(h => h.tipo === tipo));
-  const ativo = hist[0]?.data || null;
-  const anterior = hist[1]?.data || null;
-  const de = (t) => cursoAtivo(all.filter(h => h.tipo === t));
-  const ru = de("ru");
-  const caps = [de("ra"), de("rt")].filter(Boolean).sort();
-  let min, max;
-  if (tipo === "ru") {
-    min = mode === "add" ? ativo : anterior;
-    max = caps.length ? caps[0] : null;
-  } else {
-    min = mode === "add" ? (ativo || ru) : (anterior || ru);
-    max = null;
-  }
-  return { min, max };
-};
+const cursoLimites = (uid, tipo, modo) =>
+  limitesCurso(state.cursosHist?.get(String(uid)) || [], tipo, modo);
 
 export const bindCursoHistModal = () => {
   const close = () => { $("cursoHistModal").classList.add("hide"); document.body.style.overflow = ""; };
@@ -1258,19 +1138,11 @@ export const bindCursoHistModal = () => {
   const ativoDe = (uid, tipo) => cursoAtivo(histDe(uid, tipo));
 
   const validaData = (tipo, data, uid) => {
-    const p = state.people.find(x => String(x.id) === String(uid));
-    const ru = ativoDe(uid, "ru"), ra = ativoDe(uid, "ra"), rt = ativoDe(uid, "rt");
-    if (tipo === "ru") {
-      if (ra && data > ra) return `O RU não pode ficar posterior ao RA (${formatDate(ra)}).`;
-      if (rt && data > rt) return `O RU não pode ficar posterior ao RT (${formatDate(rt)}).`;
-    } else {
-      if (!p?.curso_ru && !histDe(uid, tipo).length) return "Regista primeiro o curso RU — RA e RT exigem RU.";
-      if (ru && data < ru) return `A data não pode ser anterior ao RU (${formatDate(ru)}).`;
-    }
+    const lim = cursoLimites(uid,tipo,"add");
+    if (lim.faltaRU) return "Regista primeiro o curso inicial de RU no histórico.";
     if (data > localDateKey()) return "A data não pode ser futura.";
-    const ativo = ativoDe(uid, tipo);
-    if (ativo && data === ativo) return "Já existe uma revalidação nesta data — usa Editar para a corrigir.";
-    if (ativo && data < ativo) return `A data não pode ser anterior à última revalidação (${formatDate(ativo)}).`;
+    if (data > lim.max) return "O RU inicial tem de ser anterior ou igual ao primeiro RA ou RT.";
+    if (lim.min && data < lim.min) return "Escolhe uma data a partir de " + formatDate(lim.min) + ".";
     return null;
   };
 
@@ -1338,8 +1210,8 @@ export const bindCursoHistModal = () => {
     const uid = state.fichaCursoUid, tipo = state.fichaCursoKey.replace("curso_", "");
     const hist = histDe(uid, tipo);
     if (!hist.length) return;
-    if (tipo === "ru" && (ativoDe(uid, "ra") || ativoDe(uid, "rt")))
-      return toast("O RU não pode ser eliminado enquanto existir RA ou RT.", "err");
+    if (tipo === "ru" && hist.length === 1 && (ativoDe(uid, "ra") || ativoDe(uid, "rt")))
+      return toast("Mantém o RU inicial enquanto existir RA ou RT.", "err");
     const msg = hist.length > 1
       ? `Eliminar a revalidação de ${formatDate(hist[0].data)}? A data ${formatDate(hist[1].data)} volta a ficar ativa.`
       : `Eliminar a data ${formatDate(hist[0].data)}? O curso ficará sem data.`;
@@ -1377,22 +1249,24 @@ const rows = moves.map(m => {
 }).join("");
 const curso = (label, key, raPreenchido, requerRU) => {
   const hist = state.cursosHist?.get(String(state.fichaUser))?.filter(h => h.tipo === key.replace("curso_", "")) || [];
-  const d = cursoAtivo(hist);
+  const d = cursoAtivo(hist) || p[key];
   const col = cursoCor(d || "1900-01-01").bd;
   const raProtege = label === "RU" && raPreenchido;
-  const finalCol = raProtege ? "#177245" : (d ? col : "#617383");
+  const finalCol = d ? col : "#617383";
   const count = hist.length;
   return `<button type="button" class="curso-btn" data-c="${key}" style="border:1px solid ${finalCol};border-radius:10px;padding:8px;text-align:center;background:var(--white);cursor:pointer;min-height:0;position:relative">
     <strong>${label}</strong>
     ${count > 1 ? `<span style="position:absolute;top:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--muted);background:var(--blue-pale);padding:1px 5px;border-radius:6px">${count}</span>` : ""}
     <div style="font-size:.75rem;color:${finalCol};font-weight:700;margin-top:6px">${d ? formatDate(d) : "— · tocar para definir"}</div>
+    ${raProtege ? '<small>RA em destaque na lista</small>' : ""}
     ${requerRU ? '<div style="font-size:.62rem;color:#9b6700;font-weight:700;margin-top:4px">Requer RU</div>' : ""}
   </button>`;
 };
 const isExterno = p.role === "externo";
 const extAtivo = isExterno && !p.turno_id;
-const isTelef = state.specialAssignments.has(String(p.id));
-const teleCol = CORES[estadoFromMonths(teleOverallMonths(p.id))[0]];
+const isTelef = !!teleMove && state.specialAssignments.has(String(p.id));
+const rt = dadosRT(p.id);
+const teleCol = CORES[rt.cor];
 const soTelef = !!p.so_teleferico;
 const mi = 'class="secondary" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700"';
 box.innerHTML = `
@@ -1442,81 +1316,61 @@ box.innerHTML = `
   + curso("RU", "curso_ru", !!p.curso_ra, false)
   + curso("RT", "curso_rt", !!p.curso_ra, !p.curso_ru && !p.curso_rt)}
 </div>
-${extAtivo ? "" : `<h3>Manobras</h3>
+${extAtivo ? "" : `<h3>Manobras · Prontidão ${percentagem(metricsForPeople([p]).valor)}</h3>
 <div class="my-status">${rows || '<p class="empty">Sem manobras.</p>'}</div>`}
 ${isTelef ? `
   <div style="margin-top:10px;border:1px solid ${teleCol.bd};border-left:4px solid ${teleCol.bd};border-radius:8px;background:${teleCol.bg};padding:8px">
-    <strong style="display:block;color:${teleCol.bd};font-size:.8rem;margin-bottom:6px">Resgate em Teleférico</strong>
+    <strong style="display:block;color:${teleCol.bd};font-size:.8rem;margin-bottom:6px">Resgate em Teleférico · ${resumoRT(rt)}</strong>
     <div style="display:flex;gap:6px;justify-content:center">${telePosChips(p.id, false)}</div>
   </div>
 ` : ""}
 <div id="tum" class="msg" role="alert"></div>`;
 };
 
+const cartoesManobras = people => {
+  const ref = localDateKey();
+  return [...state.moves].map(m => {
+    const special = isSpecialMove(m);
+    const elementos = people.filter(p => aplicavel(p,m)).map(p => {
+      const r = resultado(p,m,state,ref);
+      return { p, ...r, numero:p.numero_operacional || p.nome || "—" };
+    });
+    elementos.sort((a,b) => statusOrder(a.cor)-statusOrder(b.cor) ||
+      String(a.numero).localeCompare(String(b.numero),"pt",{numeric:true}));
+    const valor = media(elementos.map(x => x.valor));
+    const detalhe = elementos.map(x => special ? teleCard(x.p) :
+      `<div class="op-chip status-${x.cor}"><i class="dot d${x.cor}"></i><span>${escape(x.numero)}</span>
+       <small>${x.data ? daysSince(x.data,ref) + "d" : "—"}</small></div>`).join("");
+    const contador = elementos.length ? percentagem(valor) + " · " + elementos.length +
+      (elementos.length === 1 ? " elegível" : " elegíveis") : "Sem elegíveis";
+    const grelha = special ? 'style="grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))"' : "";
+    const html = `<article class="team-card status-${corIndice(valor)}${special ? " team-card-tall" : ""}"${special ? ' style="grid-column:1/-1"' : ""}>
+      <button class="team-toggle" type="button" aria-expanded="false">
+        <span class="team-text"><span class="team-name">${escape(m.nome)}</span><small>${contador}</small></span>
+        <span class="arrow">⌄</span>
+      </button>
+      <div class="details"><div class="details-inner"><div class="op-grid" ${grelha}>${detalhe || '<p class="empty">Sem elegíveis.</p>'}</div></div></div></article>`;
+    return { html, special, valor, nome:m.nome };
+  }).sort((a,b) => Number(a.special)-Number(b.special) ||
+    (a.valor ?? 101)-(b.valor ?? 101) || byName(a,b)).map(x => x.html).join("");
+};
+
 export const renderTeam = async () => {
   const token = ++tokens.team;
   $("teams").innerHTML = skTeam();
   try {
-    await loadMoves();
-    await Promise.all([loadPeople(), loadLatestAll(), loadSpecialAssignments()]);
+    await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
     if (token !== tokens.team) return;
-    await loadExternos();
+    const people = selecionar(state.people,state.selectedTeamUsers);
+    const metrics = metricsForPeople(people);
     renderTeamUserFilter();
-
-    const teleMove = state.moves.find(m => isSpecialMove(m));
-    if (teleMove) await loadTelePosData(teleMove.id);
-
-    const metrics = { g: 0, y: 0, r: 0, k: 0, total: 0, sum: 0 };
-    const buildItem = (m, special) => {
-      let pessoas;
-      if (special) {
-        pessoas = state.people.filter(p => p.ativo !== false && userIsTeleferico(p.id));
-      } else {
-        const base = state.selectedTeamUsers.size
-        ? state.people.filter(p => p.ativo !== false && state.selectedTeamUsers.has(String(p.id)))
-        : state.people.filter(p => p.ativo !== false);
-        pessoas = base.filter(p => !p.so_teleferico);
-      }
-      const elementos = pessoas.map(p => {
-        const dt = state.latestAll.get(pairKey(p.id, m.id));
-        const days = daysForRecord(dt);
-        const months = monthsForRecord(dt);
-        const [s, dot] = estadoFromRecord(dt);
-        const hasRecord = !!dt && !isFutureRecord(dt);
-        return { p, days, months, hasRecord, s, dot, order: statusOrder(s), numero: p.numero_operacional || p.nome || "—" };
-      });
-      elementos.sort((a, b) => a.order - b.order || String(a.numero).localeCompare(String(b.numero)));
-      elementos.forEach(e => { metrics[e.s]++; metrics.total++; metrics.sum += pairScore(e.s, e.hasRecord); });
-      let statusClass = "status-none";
-      if (elementos.length) {
-        const mediaMonths = Math.round(elementos.reduce((t, x) => t + x.months, 0) / elementos.length);
-        statusClass = `status-${estadoFromMonths(mediaMonths)[0]}`;
-      }
-      const chips = !elementos.length
-        ? '<p class="empty">Sem operacionais.</p>'
-        : special
-          ? `<div class="op-grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${elementos.map(x => teleCard(x.p)).join("")}</div>`
-          : `<div class="op-grid">${elementos.map(x => `<div class="op-chip status-${x.s}"><i class="dot ${x.dot}"></i><span>${escape(x.numero)}</span></div>`).join("")}</div>`;
-      return {
-        mediaDays: elementos.length ? Math.round(elementos.reduce((t, x) => t + x.days, 0) / elementos.length) : 0,
-        name: m.nome,
-        special,
-        html: `<article class="team-card ${statusClass}${special ? " team-card-tall" : ""}"${special ? ' style="grid-column:1/-1"' : ''}><button class="team-toggle" type="button"><span class="team-text"><span class="team-name">${escape(m.nome)}</span></span><span class="arrow">⌄</span></button><div class="details"><div class="details-inner">${chips}</div></div></article>`
-      };
-    };
-    const normalItems = state.moves.filter(m => !isSpecialMove(m)).map(m => buildItem(m, false)).sort((a, b) => b.mediaDays - a.mediaDays || byName({ nome: a.name }, { nome: b.name }));
-    const specialItems = state.moves.filter(m => isSpecialMove(m)).map(m => buildItem(m, true));
-    const items = [...normalItems, ...specialItems];
-    $("teams").innerHTML = items.map(x => x.html).join("") || '<p class="empty">Sem manobras.</p>';
-    const pct = metrics.total ? Math.round(metrics.sum / metrics.total) : 0;
-    renderReadiness(pct, metrics);
-  } catch (_) {
-    if (token === tokens.team) {
-      $("teams").innerHTML = '<p class="empty">Não foi possível carregar a equipa.</p>';
-      $("ringPct").textContent = "—";
-      $("teamReadiness").textContent = "Dados indisponíveis.";
-      $("ringFg").style.strokeDashoffset = String(RING_C);
-    }
+    $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
+    renderReadiness(metrics.pct,metrics);
+  } catch {
+    if (token !== tokens.team) return;
+    $("teams").innerHTML = '<p class="empty">Não foi possível carregar a equipa.</p>';
+    renderReadiness(null,null);
+    $("teamReadiness").textContent = "Dados indisponíveis.";
   }
 };
 
@@ -1621,17 +1475,18 @@ const renderUsers = () => {
       const dt = state.latestAll.get(pairKey(p.id, m.id));
       const [s, dot] = estadoFromRecord(dt);
       const days = daysForRecord(dt);
-      const months = monthsForRecord(dt);
+
       const label = !dt ? "-" : (isFutureRecord(dt) ? "—" : `${days}d`);
-      return { days, months, html: `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>` };
+      return { html: `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>` };
     });
-    const isTelef = state.specialAssignments.has(String(p.id));
-    const teleHtml = isTelef ? `<article class="mini" style="grid-column:1/-1;flex-direction:column;align-items:stretch;gap:6px;padding:8px"><strong style="color:var(--navy)">Resgate em Teleférico</strong><div style="display:flex;gap:6px;justify-content:center">${telePosChips(p.id)}</div></article>` : "";
-    const mediaDays = userMoves.length ? Math.round(userMoves.reduce((t, x) => t + x.days, 0) / userMoves.length) : 365;
-    const mediaMonths = userMoves.length ? Math.round(userMoves.reduce((t, x) => t + x.months, 0) / userMoves.length) : NO_RECORD_MONTHS;
-    const [cor] = estadoFromMonths(mediaMonths);
+    const isTelef = state.moves.some(isSpecialMove) && state.specialAssignments.has(String(p.id));
+    const teleHtml = isTelef ? `<article class="mini" style="grid-column:1/-1;flex-direction:column;align-items:stretch;gap:6px;padding:8px">
+      <strong>Resgate em Teleférico · ${resumoRT(dadosRT(p.id))}</strong>
+      <div style="display:flex;gap:4px;justify-content:center">${telePosChips(p.id)}</div></article>` : "";
+    const m = metricsForPeople([p]);
+    const cor = corIndice(m.valor);
     const badge = p.so_teleferico ? " · só teleférico" : "";
-    const mediaLabel = userMoves.length ? `média: ${mediaDays} dias` : "sem manobras";
+    const mediaLabel = "Prontidão " + percentagem(m.valor);
     const roleLabel = p.role === "chefe_cordas" ? "Chefe das cordas" : p.role === "chefe_turno" ? "Chefe de turno" : p.role === "externo" ? "Externo" : "Operacional";
     const inner = userMoves.map(x => x.html).join("") + teleHtml;
     return `<article class="user-box status-${cor}"><button class="user-toggle" type="button" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong>nº ${escape(p.numero_operacional || "—")}${nome ? " · " + escape(nome) : ""}</strong>${starGold(p)}${starGestor(p)}</span><small>${roleLabel} · ${mediaLabel}${badge}</small></span><span class="arrow">⌄</span></button><div class="details"><div class="details-inner"><div class="my-status">${inner || '<p class="empty">Sem manobras.</p>'}</div></div></div>${isChefeTurno() && p.id !== state.user.id && p.role !== "externo" ? `<button class="deact-btn corner del" data-u="${p.id}" data-n="${escape(p.nome || p.numero_operacional)}" type="button" aria-label="Desativar" title="Desativar">${POWER}</button>` : ""}</article>`;
@@ -1865,7 +1720,7 @@ let lastAuditMonth = "";
 const fmtTs = (ts) => {
   const d = new Date(ts);
   if (isNaN(d)) return "—";
-  return d.toLocaleDateString("pt-PT") + " " + d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  return formatDate(hoje(d)) + " " + d.toLocaleTimeString("pt-PT", { timeZone:"Europe/Lisbon", hour: "2-digit", minute: "2-digit" });
 };
 const personLabel = (id) => {
   const p = state.people.find(p => p.id === id);
@@ -1895,11 +1750,10 @@ export const renderAuditReport = async (monthKey) => {
   box.innerHTML = '<div class="mine-list">' + skList(5, 40) + '</div>';
   const [y, m] = String(monthKey).split("-").map(Number);
   if (!y || !m) { box.innerHTML = '<p class="empty">Escolhe um mês.</p>'; return; }
-  const start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0));
-  const end = new Date(Date.UTC(y, m, 1, 0, 0, 0));
-  const { data, error } = await db.from("auditoria").select("*")
-    .gte("criado_em", start.toISOString()).lt("criado_em", end.toISOString())
-    .order("criado_em", { ascending: true });
+  const start = inicioLisboa(iso(y,m,1)), end = inicioLisboa(iso(y,m+1,1));
+  const { data, error } = await fetchAllPages((lo,hi) => db.from("auditoria").select("*",{count:"exact"})
+    .gte("criado_em", start).lt("criado_em", end)
+    .order("criado_em", { ascending:true }).order("id").range(lo,hi));
   if (error) { box.innerHTML = `<p class="empty">Erro: ${escape(error.message)}</p>`; return; }
   const rows = data || [];
   lastAuditRows = rows; lastAuditMonth = monthKey;

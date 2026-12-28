@@ -339,7 +339,36 @@ h1{font-size:1.95rem}
   top: -9999px;
 }
 
+/* Indicadores de prontidão e relatório mensal/anual */
+.relatorio{color:#10233b;font-size:.86rem;line-height:1.45;overflow-wrap:anywhere;min-width:0}
+.relatorio .indicadores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
+.relatorio .indicadores>div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+.relatorio .indicadores strong,.relatorio .indicadores small{display:block}
+.relatorio .indicadores strong{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.relatorio section{break-inside:avoid}
+.relatorio .indices{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.relatorio .indices :is(th,td){text-align:center;padding:6px 3px;border-bottom:1px solid #dfe5ec}
+.relatorio .indices th:first-child{text-align:left}
+.relatorio .indices thead{background:#edf2f8;display:table-header-group}
+.relatorio .nota-historico{border-left:3px solid #9b6700;background:#fff8df;padding:8px}
+.relatorio h3{margin:18px 0 7px;font-size:1rem}
+.relatorio small,.team-text small{color:#485b6d}
+.relatorio>div:first-child small{color:white}
+.team-text small{display:block;margin-top:4px;font-size:.74rem;font-weight:600}
+.team-card .op-chip{flex-wrap:wrap}
+.my-status .mini.rt-pessoal{flex-direction:column;align-items:stretch}
+.my-status .mini.rt-pessoal span{justify-content:center}
+.my-status .mini.rt-pessoal strong{flex:auto}
+@media screen and (max-width:560px){
+  .relatorio .indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .relatorio .indices{font-size:.74rem}
+  .relatorio .indices :is(th,td){padding:5px 2px}
+}
 @media print {
+  .relatorio{font-size:9pt}
+  .relatorio tr,.relatorio h3{break-inside:avoid}
+  .relatorio h3{break-after:avoid}
+
   body > * { display: none !important; }
   #printArea {
     display: block !important;
@@ -461,7 +490,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   </form>
   <p id="fam" class="msg" role="alert"></p>
 </div>  
-<small>Versão 1 · Segurança e integridade · ensaio</small>
+<small>Fase 2 · Lógica e prontidão · ensaio</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
@@ -541,9 +570,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
 <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
 </svg>
-<div class="ring-center"><span id="ringPct">0%</span><small>Prontidão</small></div>
+<div class="ring-center"><span id="ringPct">—</span><small>Prontidão</small></div>
 </div>
-<div id="teamReadiness" class="readiness-legend"></div>
+<div id="teamReadiness" aria-live="polite" class="readiness-legend"></div>
 </div>
 <div id="teams" class="list"></div>
 </section>
@@ -637,7 +666,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>O anel grande é a prontidão da <strong>Companhia</strong>; ao lado, o anel do <strong>Teleférico</strong>.</li>
 <li>Cada turno aparece num cartão com o anel e o distintivo <strong>T1…T4</strong> no canto. Toca num turno para ver o detalhe das manobras desse turno.</li>
 <li>Toca no anel do <strong>Teleférico</strong> para ver as posições 1/2/T/VE de cada operacional.</li>
-<li>A média do teleférico é ponderada: <strong>Posição 1 = 50%</strong>; as restantes dividem os outros 50%.</li>
+<li>Cada operacional conta uma vez para a Companhia, independentemente do tamanho do turno. A sua prontidão é a média das manobras aplicáveis. Os externos ficam à parte.</li>
+<li>O Teleférico conta como uma manobra. A <strong>posição 1 vale 50%</strong>. As posições 2, T e VE dividem os outros 50% em partes iguais.</li>
+<li>O traço no anel indica ausência de elegíveis. Um índice de 0% indica ausência de prática registada nas manobras aplicáveis.</li>
 <li>O <strong>i</strong> no canto mostra a legenda do código de cores.</li>
 </ul>
 <h4>3. Turnos</h4>
@@ -652,7 +683,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <h4>4. Ficha do operacional</h4>
 <ul>
 <li><strong>Cursos RA / RU / RT</strong>: toca num curso para abrir o histórico — vês a data ativa (a que conta para a validade), todas as revalidações anteriores e podes <strong>adicionar nova revalidação</strong>, <strong>editar</strong> ou <strong>eliminar</strong> (todas as ações exigem palavra-passe).</li>
-<li>Regras: RA e RT só se definem pela primeira vez com RU preenchido; datas de RA/RT nunca podem ser anteriores ao RU; revalidações e limpezas são sempre permitidas (validade 4 anos).</li>
+<li>O primeiro RU é obrigatório antes ou na data do primeiro RA ou RT. Cada renovação é posterior à data anterior do mesmo curso. Podes renovar o RU depois de obter RA ou RT e retirar uma renovação sem apagar o RU inicial.</li>
 <li><strong>RT com data</strong> atribui automaticamente ao teleférico; <strong>RT vazio</strong> retira.</li>
 <li>Menu <strong>☰</strong>: trocar de turno, alterar número (com verificação de disponibilidade), reenviar link, ★ tornar chefe de turno, tornar externo e desativar. Em externos: turno de origem, importar para a CID e remover da CID.</li>
 <li>A desativação mantém o histórico; **só o Chefe das Cordas** pode reativar (Auditoria ↺ ou ficha).</li>
@@ -664,7 +695,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>6. Relatórios e Auditoria</h4>
 <ul>
-<li><strong>Relatório</strong> mensal ou anual com tendência de prontidão, manobras em risco e operacionais em risco; <strong>Imprimir / PDF</strong>.</li>
+<li>O relatório mensal ou anual calcula a prontidão no último dia do período, até hoje. A atividade é atribuída ao turno no dia do treino. A auditoria permite recuperar alterações de turno, número e manobra. As estimativas ficam assinaladas.</li>
+<li>Usa <strong>Imprimir / PDF</strong> depois de gerar o relatório.</li>
 <li><strong>Auditoria</strong> em dois modos: <em>Manobras</em> (registos efetuados) e <em>Outros Registos</em> (criações, desativações, mudanças de número ou turno, eliminações). Filtros por período, turno, manobra e número.</li>
 <li>Registos introduzidos com data anterior aparecem com <strong>⚠</strong> na coluna <em>Registado</em>; a coluna <em>Por</em> indica quem efetuou cada ação.</li>
 <li>Podes <strong>eliminar registos</strong> e <strong>reativar operacionais</strong> diretamente da auditoria.</li>
@@ -696,7 +728,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </tbody>
 </table>
 <ul>
-<li>Cursos com validade de 4 anos; o RA substitui o RU quando preenchido.</li>
+<li>O curso mantém-se válido até ao fim do dia do quarto aniversário em Lisboa. Se faltar o dia 29 de fevereiro, vale o último dia desse mês. O RA substitui o RU na lista de validades.</li>
 <li>Nos blocos de validade de curso: preto = caducado, vermelho = ≤ 1 ano, amarelo = ≤ 2 anos, verde = > 2 anos.</li>
 </ul>
 <h4>10. Teleférico</h4>
