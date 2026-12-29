@@ -1,5 +1,5 @@
-const CACHE_NAME = "cid-resgate-f3-01";
-const CORE = ["./index.html","./api.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const CACHE_NAME = "cid-resgate-f4-01";
+const CORE = ["./index.html","./api.js","./experiencia.css","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const paths = new Set(CORE.map(p => new URL(p, self.location).href));
 
 self.addEventListener("install", e => {

@@ -41,8 +41,7 @@ def tab(p, t):
     p.wait_for_timeout(120)
 
 def pos(p):
-    p.select_option('#move', '2')
-    p.click('#rf button')
+    p.click('#myStatus [data-manobra="2"]')
     p.wait_for_selector('#posModal:visible')
 
 def pwok(p):
@@ -132,6 +131,12 @@ with sync_playwright() as pw:
         vista(tele, 'treinos')
         assert 'Progressão' not in tele.inner_text()
         measure('tele')
+        p.click('#ov .tele-chip[data-u="u1"]')
+        p.wait_for_selector('#fichaBack')
+        assert 'Teleférico' in p.inner_text('#fichaBack')
+        p.click('#fichaBack')
+        p.wait_for_selector('#planoTele .ip')
+        assert p.locator('#tabs [aria-current=page]').get_attribute('data-x') == 'ov'
         p.click('#ovBack')
         p.click('.turno-card[data-t="1"]')
         p.locator('#ov .team-card-tall .team-toggle').click()
@@ -142,7 +147,15 @@ with sync_playwright() as pw:
         measure('detalhe')
         tab(p, 'tu')
         measure('turnos')
-        p.locator('.ficha-btn[data-u="u1"]').first.click()
+        p.fill('#procurarFicha', '9999')
+        assert 'Nenhum' in p.inner_text('#resultadosFicha')
+        p.fill('#procurarFicha', '9101')
+        assert p.locator('#resultadosFicha .ficha-btn').count() == 1
+        p.locator('#resultadosFicha .ficha-btn').click()
+        p.click('#fichaBack')
+        p.wait_for_selector('#procurarFicha')
+        assert p.input_value('#procurarFicha') == '9101'
+        p.locator('#resultadosFicha .ficha-btn').click()
         p.wait_for_selector('#fichaMenuBtn')
         assert '50%' in p.inner_text('#tu') and '75%' in p.inner_text('#tu')
         ficha = abrir(p, 'Ficha')
@@ -205,10 +218,17 @@ with sync_playwright() as pw:
         assert p.evaluate("calls.filter(c=>c[0]==='registos').length") == leituras
         assert not p.evaluate("calls.some(c=>c[0]==='auditoria')")
         measure('equipa')
+        p.locator('#filtroEquipa > summary').click()
+        p.wait_for_timeout(330)
+        assert not p.locator('#filtroEquipa[open]').count()
+        assert '9101' in p.inner_text('#teamSelection')
         p.click('#clearTeamFilter')
         p.wait_for_timeout(1100)
         assert p.inner_text('#ringPct') == '63%'
         assert '7 prioridades' in p.inner_text('#planoEquipa')
+        assert 'Todo o turno' in p.inner_text('#teamSelection')
+        p.locator('#filtroEquipa > summary').click()
+        p.wait_for_timeout(330)
         p.evaluate('tables.registos.push(...[2,3,4].map(posicao=>({...tables.registos[0],posicao})));st.allDirty=true')
         p.locator('.team-user-check[data-u="u1"]').check()
         p.wait_for_timeout(1150)
@@ -216,6 +236,51 @@ with sync_playwright() as pw:
         assert 'Todas as práticas a verde' in p.inner_text('#planoEquipa')
         p.close()
         print('Aprovado', width)
+    # Registo pessoal em dois toques. O primeiro só abre a confirmação.
+    p = init('operacional', 320)
+    assert p.locator('[data-manobra="1"]').is_disabled()
+    p.evaluate("""() => {
+        tables.manobras.push(...[3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].map(id=>({
+          id, nome: id===3 ? 'Elevação em corda' : 'Teste ' + id, ativo:true
+        })))
+        st.movesDirty=true
+    }""")
+    tab(p,'reg')
+    p.fill('#procurarManobra','inexistente')
+    assert p.locator('#semManobra').is_visible()
+    p.fill('#procurarManobra','elevacao')
+    assert p.locator('.reg-cartao:visible').count() == 1
+    for acao in ['Escape','Cancel','Ok']:
+        p.click('[data-manobra="3"]')
+        assert p.evaluate('tables.registos.length') == 3
+        assert 'Elevação' in p.inner_text('#confirmMsg') and '28/12/2026' in p.inner_text('#confirmMsg')
+        if acao == 'Escape':
+            p.keyboard.press('Escape')
+        else:
+            p.click('#confirm' + acao)
+        p.wait_for_timeout(140)
+    assert p.evaluate('tables.registos.length') == 4
+    assert p.locator('[data-manobra="3"]').is_disabled()
+    assert p.inner_text('#totalHoje') == '3 registos'
+    p.click('#totalHoje')
+    assert p.locator('#historicoMeu[open]').is_visible() and 'Elevação em corda' in p.inner_text('#mine')
+    p.locator('#historicoMeu summary').click()
+    p.wait_for_timeout(330)
+    p.fill('#procurarManobra','')
+    p.evaluate('window.scrollTo(0,480)')
+    p.wait_for_timeout(240)
+    assert p.locator('#tabs').bounding_box()['y'] < 2
+    p.click('[data-manobra="4"]')
+    p.evaluate("failed='registos'")
+    p.click('#confirmOk')
+    p.wait_for_selector('#reg [data-repetir-painel]')
+    assert 'por confirmar' in p.inner_text('#rm')
+    p.evaluate("failed=''")
+    p.click('#reg [data-repetir-painel]')
+    p.wait_for_selector('[data-manobra="4"]')
+    assert p.evaluate('tables.registos.length') == 4
+    print('Pesquisa, navegação e confirmação OK')
+    p.close()
     # O relógio de Lisboa avança com o ecrã sempre aberto e uma pessoa selecionada.
     p = init('chefe_cordas', relogio=True)
     painel = abrir(p, 'Companhia')
@@ -272,6 +337,33 @@ with sync_playwright() as pw:
             p.click('#confirmOk')
             p.wait_for_timeout(240)
             assert '1 duplicado' in p.locator('#gm').text_content(), p.locator('#gm').text_content()
+            p.evaluate("tables.profiles[0].so_teleferico = true; tables.profiles[1].curso_rt = null")
+            tab(p, 'manage')
+            for el in p.locator('#cf details').all():
+                if el.get_attribute('open') is None:
+                    el.locator('summary').click()
+                    p.wait_for_timeout(330)
+            for box in p.locator('.batch-user,.batch-move').all():
+                box.check()
+            assert 'Rever 2 registos' == p.inner_text('#batchSubmit')
+            assert 'Sem RT · 1' in p.inner_text('#batchPreview') and 'Só Teleférico · 1' in p.inner_text('#batchPreview')
+            p.check('#customDateToggle')
+            p.fill('#customDate','2026-12-27')
+            p.click('#batchSubmit')
+            p.wait_for_selector('#posModal:visible')
+            assert '9101' in p.inner_text('#posModal')
+            p.click('#posModalClose')
+            assert p.evaluate('tables.registos.length') == 3
+            for acao in ['Cancel','Ok']:
+                p.click('#batchSubmit')
+                p.click('#posModal [data-pos="3"]')
+                p.wait_for_selector('#confirmModal:visible')
+                msg = p.inner_text('#confirmMsg')
+                assert '27/12/2026' in msg and '9101 (T)' in msg and 'Progressão em corda · 9102' in msg, msg
+                p.click('#confirm' + acao)
+                p.wait_for_timeout(230)
+                assert p.evaluate('tables.registos.length') == (3 if acao=='Cancel' else 5)
+            assert p.evaluate('tables.registos.slice(-2).every(r=>r.realizado_em==="2026-12-27")')
         if role == 'operacional':
             assert p.locator('.tab:visible').count() == 2
             meu = abrir(p, 'Meu')
@@ -293,19 +385,24 @@ with sync_playwright() as pw:
                 else:
                     p.keyboard.press('Escape')
                 p.wait_for_timeout(120)
-                assert p.locator('#rf button').is_enabled()
+                assert p.locator('#myStatus [data-manobra="2"]').is_enabled()
                 assert p.evaluate('tables.registos.length') == 3
-            for ix in [0, 1]:
-                pos(p)
-                p.locator('.pos-option[data-pos="2"]').click()
-                p.wait_for_timeout(160)
-                assert p.evaluate('tables.registos.length') == 4
+            pos(p)
+            assert p.locator('.pos-option[data-pos="1"]').is_disabled()
+            p.locator('.pos-option[data-pos="2"]').click()
+            p.wait_for_selector('#rm.ok')
+            assert p.evaluate('tables.registos.length') == 4
+            pos(p)
+            assert p.locator('.pos-option[data-pos="2"]').is_disabled()
+            p.keyboard.press('Escape')
+            assert p.evaluate('tables.registos.length') == 4
             assert '· 2' in p.locator('#mine').text_content()
             p.evaluate("failed='cid_estado'")
             tab(p, 'team')
             assert 'indisponíveis' in p.inner_text('#teamReadiness')
             p.evaluate("failed=''")
-            tab(p, 'team')
+            p.click('#team [data-repetir-painel]')
+            p.wait_for_selector('#teams .team-toggle')
             assert 'Verde' in p.inner_text('#teamReadiness')
             assert p.evaluate("st.people.every(x=>!('email' in x)&&!('curso_rt' in x))")
         if role == 'chefe_cordas':

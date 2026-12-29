@@ -387,25 +387,6 @@ h1{font-size:1.95rem}
    .ficha-telef-check,.ficha-only-t-check{width:16px;min-width:16px;height:16px;min-height:16px;padding:0;margin:0;accent-color:var(--red);cursor:pointer;flex:none}
   label:has(.ficha-telef-check),label:has(.ficha-only-t-check){display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);white-space:nowrap;cursor:pointer}
 
-/* ===== Indicador dinâmico dos separadores ===== */
-.tabs { position: relative; }
-#tabGlide {
-  position: absolute;
-  top: -20px;              /* 20px (margem do .head) + 2px (centrar o traço de 4px) */
-  left: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--red);
-  pointer-events: none;
-  z-index: 5;
-  box-shadow: 0 0 8px rgba(198,32,50,.35);
-  transition: left .45s cubic-bezier(.3, 1.4, .4, 1), width .45s cubic-bezier(.3, 1.4, .4, 1);
-}
-@media (prefers-reduced-motion: reduce) { #tabGlide { transition: none; } }
-
-/* Esconde o risquinho vermelho antigo do cabeçalho */
-.head::after { display: none !important; }
-
 /* ===== Desativar vermelho, consistente em toda a app ===== */
 .deact-btn {
   color: var(--red) !important;
@@ -457,6 +438,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   /* Confirmações (palavra-passe / confirmar) sempre por cima de qualquer modal */
   #passModal, #confirmModal { z-index: 1300; }
 </style>
+<link rel="stylesheet" href="./experiencia.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">⚠️ Sem ligação à internet. Algumas ações podem falhar.</div>
@@ -491,7 +473,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   </form>
   <p id="fam" class="msg" role="alert"></p>
 </div>  
-<small>Fase 3 · Planeamento da instrução · ensaio</small>
+<small>Fase 4 · Experiência de utilização · ensaio</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
@@ -499,22 +481,22 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div class="card">
 <div class="head">
   <div>
-    <p id="who" class="num">—</p>
+    <button id="who" class="num" type="button" disabled>—</button>
     <p id="role" class="role"></p>
   </div>
-  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+  <div class="conta-acoes">
+    <button id="manualBtn" class="manual-btn" type="button" aria-label="Abrir manual" title="Manual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg></button>
     <button id="out" class="logout" type="button">Sair</button>
-    <button id="manualBtn" class="manual-btn" type="button" aria-label="Abrir manual" title="Manual">📖</button>
   </div>
 </div>
-<nav id="tabs" class="tabs">
+<nav id="tabs" class="tabs" aria-label="Navegação principal">
 <button class="tab on" data-x="reg" type="button">Registar</button>
 <button class="tab" data-x="team" type="button">Equipa</button>
 <button id="mt" class="tab hide" data-x="manage" type="button">Gestão</button>
 <button id="ct-ov" class="tab cordas-tab tab-wide hide" data-x="ov">Visão Geral</button>
 <button id="ct-mv" class="tab cordas-tab hide" data-x="tu">Turnos</button>
 <button id="ct-tu" class="tab cordas-tab hide" data-x="mv">Manobras</button>
-<button id="ct-au" class="tab cordas-tab hide" data-x="au">Relatórios e Auditoria</button>
+<button id="ct-au" class="tab cordas-tab hide" data-x="au" aria-label="Relatórios e Auditoria">Relatórios<span class="nome-longo"> e Auditoria</span></button>
 </nav>
 
 <section id="ov" class="panel"></section>
@@ -522,19 +504,16 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <section id="tu" class="panel"></section>
 <section id="au" class="panel"></section>
 <section id="reg" class="panel on">
-<h2>Registar manobra</h2>
-<form id="rf">
-<div class="field"><select id="move" required aria-label="Manobra efetuada"></select></div>
-<button class="primary" type="submit">+ Registar manobra</button>
-</form>
-<div id="rm" class="msg" role="status"></div>
-<div id="planoMeu"></div>
-<div class="status-head">
-<h3 class="status-title">Estado das manobras</h3>
-<div class="legend-slot"></div>
+<div class="panel-head"><h2>Registar manobra</h2><div class="legend-slot"></div></div>
+<div class="resumo-dia"><time id="diaRegisto"></time><button type="button" id="totalHoje" aria-controls="historicoMeu" disabled></button></div>
+<div id="rm" class="msg" role="status" tabindex="-1"></div>
+<div id="rf">
+  <div id="pesquisaManobras" class="pesquisa hide"><input type="search" id="procurarManobra" autocomplete="off" placeholder="Pesquisar manobra" aria-label="Pesquisar manobra"></div>
+  <div id="myStatus" aria-label="Manobras disponíveis"></div>
+  <p id="semManobra" class="empty hide" role="status">Nenhuma manobra encontrada.</p>
 </div>
-<div id="myStatus" class="my-status"></div>
-<details class="manage-group mine-group">
+<div id="planoMeu"></div>
+<details class="manage-group mine-group" id="historicoMeu">
 <summary>
 <div class="batch-summary-text">
 <h3>Os meus registos</h3>
@@ -553,18 +532,15 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </section>
 
 <section id="team" class="panel">
-<details class="manage-group" style="margin-top:0">
-<summary><h3>Filtrar operacionais</h3></summary>
-<div class="manage-content" style="padding:10px 12px">
-<div id="teamUserFilter" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px"></div>
-<div style="display:flex;justify-content:flex-end;margin-top:10px">
-<button id="clearTeamFilter" class="secondary" type="button" style="min-height:36px;padding:7px 12px;font-size:.72rem">Limpar seleção</button>
-</div>
+<div class="panel-head"><h2>Equipa</h2><div class="legend-slot"></div></div>
+<div class="filtros-equipa">
+<details id="filtroEquipa" class="manage-group">
+<summary><div class="batch-summary-text"><h3>Filtrar operacionais</h3><small id="teamSelection"></small></div></summary>
+<div class="manage-content">
+<div id="teamUserFilter"></div>
 </div>
 </details>
-<div class="panel-head" style="margin-top:18px">
-<h2>Equipa</h2>
-<div class="legend-slot"></div>
+<button id="clearTeamFilter" class="secondary hide" type="button">Limpar seleção</button>
 </div>
 <div class="readiness">
 <div class="ring">
@@ -581,7 +557,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </section>
 
 <section id="manage" class="panel">
-<h3>Adicionar registos</h3>
+<h2>Registo em lote</h2>
 <form id="cf">
 <details class="manage-group batch-group">
 <summary>
@@ -603,6 +579,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </details>
 <label class="date-toggle"><input id="customDateToggle" type="checkbox"><span>Escolher data do registo</span></label>
 <div id="customDateWrap" class="field custom-date hide"><label>Data do registo<input id="customDate" type="date"></label></div>
+<p class="nota-lote hide" id="batchPreview" aria-live="polite"></p>
 <button id="batchSubmit" class="primary" type="submit" disabled>Seleciona operacionais e manobras</button>
 </form>
 <div id="gm" class="msg" role="status"></div>
@@ -681,7 +658,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <p>O painel não marca manobras como executadas e não altera as habilitações.</p>
 <h4>3. Turnos</h4>
 <ul>
-<li>Cada turno é uma faixa com o anel à esquerda e os cartões dos operacionais à direita.</li>
+<li>Pesquisa pelo número operacional ou abre a ficha a partir do cartão do turno. Ao voltar à lista, a pesquisa mantém-se.</li>
+<li>Na vista do Teleférico, toca no número para consultar a ficha. O botão de regresso volta ao Teleférico.</li>
 <li><strong>★</strong> no canto = chefe de turno; <strong>T</strong> = curso de teleférico; <strong>ST</strong> = só teleférico.</li>
 <li>Toca num operacional para abrir a <strong>ficha</strong> (cursos, teleférico e ações no menu <strong>☰</strong>).</li>
 <li>O bloco <strong>Externos</strong> lista operacionais fora da equipa (outros quartéis ou CID): por defeito mostra os que têm RT; <em>Mostrar todos</em> revela os restantes. Cada cartão indica as 3 letras do quartel e o turno de origem.</li>
@@ -694,7 +672,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>O primeiro RU é obrigatório antes ou na data do primeiro RA ou RT. Cada renovação é posterior à data anterior do mesmo curso. Podes renovar o RU depois de obter RA ou RT e retirar uma renovação sem apagar o RU inicial.</li>
 <li><strong>RT com data</strong> atribui automaticamente ao teleférico; <strong>RT vazio</strong> retira.</li>
 <li>Menu <strong>☰</strong>: trocar de turno, alterar número (com verificação de disponibilidade), reenviar link, ★ tornar chefe de turno, tornar externo e desativar. Em externos: turno de origem, importar para a CID e remover da CID.</li>
-<li>A desativação mantém o histórico; **só o Chefe das Cordas** pode reativar (Auditoria ↺ ou ficha).</li>
+<li>A desativação mantém o histórico; <strong>só o Chefe das Cordas</strong> pode reativar (Auditoria ↺ ou ficha).</li>
 </ul>
 <h4>5. Manobras</h4>
 <ul>
@@ -765,7 +743,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
 
-<div id="confirmModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" data-simple-modal>
+<div id="confirmModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
 <div class="modal-content">
 <div class="modal-header">
 <h3 id="confirmTitle">Confirmar</h3>
@@ -795,16 +773,14 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li><strong>Primeiro acesso:</strong>o Chefe das Cordas cria a tua conta e envia-te um link por e-mail para definires a palavra-passe. </li>
 <li><strong>Entrar:</strong> usar e-mail e palavra-passe.</li>
 <li><strong>Sair:</strong> tocar em “Sair” no topo da aplicação.</li>
-<li><strong>Manual:</strong> tocar no botão 📖 por baixo de Sair.</li>
+<li><strong>Manual:</strong> tocar no botão com o livro, junto a Sair.</li>
 </ul>
 <h4>3. Registar manobra</h4>
 <ol>
-<li>No separador <strong>Registar</strong>, escolhe a manobra.</li>
-<li>Se for <strong>Resgate em Teleférico</strong>, escolhe a posição (1, 2, T ou VE).</li>
-<li>Toca em <strong>+ Registar manobra</strong>.</li>
-<li>A aplicação regista a manobra com a data do dia.</li>
+<li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
+<li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
+<li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
-<div class="note">A mesma manobra só pode ser registada uma vez por dia pelo mesmo operacional.</div>
 <h4>4. Código de cores</h4>
 <table>
 <thead><tr><th>Cor</th><th>Significado</th></tr></thead>
@@ -816,7 +792,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </tbody>
 </table>
 <h4>5. Os meus registos</h4>
-<p>Na secção <strong>Os meus registos</strong> podes consultar o histórico das manobras que registaste.</p>
+<p>Toca na contagem junto à data para abrir <strong>Os meus registos</strong>. A contagem indica apenas os registos de hoje e o histórico mostra todos os dias.</p>
 <h4>Planeamento da instrução</h4>
 <p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
 <p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
@@ -859,9 +835,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>2. Registar</h4>
 <ol>
-<li>No separador <strong>Registar</strong>, escolhe a manobra e toca em <strong>+ Registar manobra</strong>.</li>
-<li>Se fores resgatador de teleférico (curso RT), a manobra <strong>Resgate em Teleférico</strong> aparece e pede a posição (1, 2, T ou VE).</li>
-<li>A mesma manobra só pode ser registada uma vez por dia pelo mesmo operacional.</li>
+<li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
+<li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
+<li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
 <h4>Planeamento da instrução</h4>
 <p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
@@ -873,8 +849,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>4. Gestão</h4>
 <ul>
-<li><strong>Adicionar registos</strong>: seleciona operacionais e manobras do teu turno e confirma o total. Opcionalmente, <strong>Escolher data do registo</strong> para repor uma data anterior — esses registos ficam marcados com ⚠ na auditoria.</li>
-<li><strong>Utilizadores</strong>: toca num utilizador para ver o estado das manobras; o botão vermelho desativa (o histórico mantém-se; **só o Chefe das Cordas** pode reativar); a <strong>★</strong> concede ou retira acesso à Gestão a operacionais do teu turno.</li>
+<li>Em <strong>Registo em lote</strong>, seleciona operacionais e manobras. Revê os pares aplicáveis, indica as posições se necessário e confirma a data e o resumo antes de guardar. Opcionalmente, <strong>Escolher data do registo</strong> para repor uma data anterior — esses registos ficam marcados com ⚠ na auditoria.</li>
+<li>Em <strong>Utilizadores</strong>, toca num número para consultar as manobras. Como chefe de turno, usa a estrela para gerir o acesso à Gestão ou o botão vermelho para desativar. O histórico mantém-se. Só o Chefe das Cordas pode reativar a conta.</li>
 <li><strong>Localizar registo</strong>: pesquisa por operacional, manobra e data dentro da tua equipa; podes selecionar registos e eliminá-los com palavra-passe.</li>
 </ul>
 <div class="note">A criação e renomeação de manobras, os relatórios de comando, a auditoria global, o backup e a alteração de números operacionais são exclusivos do Chefe das Cordas.</div>
@@ -942,16 +918,16 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
 
-<div id="posModal" class="modal-overlay hide" role="dialog" aria-modal="true">
+<div id="posModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="posTitulo" aria-describedby="posModalLabel">
 <div class="modal-content" style="max-width:380px">
-<div class="modal-header"><h3>Posição no teleférico</h3><button id="posModalClose" class="modal-close" type="button" aria-label="Fechar">×</button></div>
+<div class="modal-header"><h3 id="posTitulo">Posição no teleférico</h3><button id="posModalClose" class="modal-close" type="button" aria-label="Fechar">×</button></div>
 <div class="modal-body">
-<p id="posModalLabel" style="margin:0 0 12px">Seleciona a posição em que treinaste:</p>
-<div style="display:flex;gap:8px">
-<button class="pos-option primary" data-pos="1" type="button" style="flex:1">Posição 1</button>
-<button class="pos-option primary" data-pos="2" type="button" style="flex:1">Posição 2</button>
-<button class="pos-option secondary" data-pos="3" type="button" style="flex:1">Terra</button>
-<button class="pos-option secondary" data-pos="4" type="button" style="flex:1">VE</button>  
+<p id="posModalLabel"></p>
+<div class="pos-escolhas">
+<button class="pos-option secondary" data-pos="1" type="button">Posição 1</button>
+<button class="pos-option secondary" data-pos="2" type="button">Posição 2</button>
+<button class="pos-option secondary" data-pos="3" type="button">T · Terra</button>
+<button class="pos-option secondary" data-pos="4" type="button">VE</button>
 </div>
 </div>
 </div>

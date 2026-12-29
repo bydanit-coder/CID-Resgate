@@ -1,0 +1,118 @@
+/* A navegação fica acessível quando se percorrem listas longas. */
+body:has(#app:not(.hide)) header{padding:10px 18px;border-bottom-width:3px}
+.header-content{align-items:center}
+body:has(#app:not(.hide)) .rsb-emblema{width:64px;height:64px}
+body:has(#app:not(.hide)) h1{font-size:1.75rem;line-height:1}
+body:has(#app:not(.hide)) header p{max-width:none;margin-top:5px;font-size:.79rem;letter-spacing:.025em;line-height:1.25}
+#app .head{margin-bottom:10px;padding-bottom:0;border-bottom:0}
+#app .head::after{display:none}
+.head>div:first-child{min-width:0}
+#who{padding:0;text-align:left;background:none;min-height:0;line-height:1.25;overflow-wrap:anywhere;letter-spacing:-.02em;color:var(--navy);font-size:1.12rem}
+#who:disabled{opacity:1;cursor:default}
+.conta-acoes{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.conta-acoes button{padding:0 10px;min-height:44px;border-radius:9px;text-decoration:none;font-size:.86rem}
+.conta-acoes .manual-btn{width:44px;background:var(--blue-pale);color:var(--navy2);border:0}
+.conta-acoes svg{width:21px;height:21px}
+#tabs{position:sticky;top:0;z-index:30;background:#eff4f9;box-shadow:0 -6px 0 white,0 6px 0 white;margin-bottom:18px}
+#tabs.comando{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tabs .tab-wide{grid-column:auto}
+#tabs .tab{min-width:0;min-height:44px;font-size:.84rem;line-height:1.2}
+#app :is(button,input,select,summary,[tabindex]){scroll-margin-block:86px 12px}
+#app button:focus-visible,summary:focus-visible,.modal-overlay button:focus-visible{outline:3px solid #1979bb;outline-offset:2px}
+#app .panel h2{font-size:1.3rem;line-height:1.25}
+#reg .panel-head,#team .panel-head{min-height:40px}
+#app .info-btn{width:34px;height:34px;min-height:34px}
+#app .ip-opcoes button,#app .ip-mais,#app .ficha-btn,#app .team-filter-chip{min-height:44px}
+#app .ip-resumo small,#app .ip-nota{font-size:.84rem}
+#ov .ov-grid button.turno-card{color:var(--navy);font-weight:500;min-width:0}
+#ov .turno-card:hover,#ovTele:hover{outline:2px solid var(--blue);outline-offset:1px}
+#ov .tele-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+#ov .tele-topo h2{position:static!important;transform:none!important}
+.tele-chip{background:var(--blue-pale);color:var(--blue);width:100%;min-height:44px;padding:4px}
+#ov .tele-pos-reg{min-height:44px}
+@media(min-width:660px){#ov .ov-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#app .pesquisa{position:relative;margin:8px 0 14px}
+.pesquisa input{min-height:46px;padding-left:40px;font-size:1rem}
+.pesquisa:before,.pesquisa:after{content:"";position:absolute;pointer-events:none}
+.pesquisa:before{top:14px;left:15px;width:10px;height:10px;border:2px solid #61778c;border-radius:50%}
+.pesquisa:after{top:28px;left:26px;height:2px;width:7px;transform:rotate(45deg);background:#61778c}
+#resultadosFicha{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+#resultadosFicha button{display:flex;gap:8px;justify-content:space-between;align-items:center;border:1px solid var(--line);color:var(--navy);background:#fff;font-size:.95rem}
+#resultadosFicha span{font-size:.84rem;color:var(--blue)}
+#resultadosFicha b{margin-left:8px;font-size:1.2rem}
+.novo-op{margin-top:18px}
+.novo-op summary{padding:12px;border:1px solid var(--line);background:var(--blue-pale);color:var(--navy);font-size:.92rem;font-weight:800;border-radius:9px;min-height:46px;cursor:pointer}
+.novo-op[open] summary{margin-bottom:10px}
+body{min-height:100vh}
+#totalHoje{min-height:40px;padding:4px 2px;background:transparent;color:var(--blue);font-size:.84rem;text-decoration:underline;text-underline-offset:3px}
+#totalHoje:disabled{color:var(--muted);text-decoration:none}
+#batchMovesCount,#batchUsersCount{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.resumo-dia{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#415a72;font-size:.85rem;font-weight:600;margin:-2px 0 6px;flex-wrap:wrap}
+#rm{margin:0 0 12px;overflow-wrap:anywhere}
+#myStatus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#myStatus>.reg-tele,#myStatus>.repetir,#myStatus>.empty,#myStatus>.reg-cartao:only-child,#myStatus>.reg-cartao:nth-last-child(2):nth-child(odd):has(+ .reg-tele){grid-column:1/-1}
+.reg-cartao{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:72px;padding:13px;border:1px solid #cedbe7;background:#fff;color:var(--navy);text-align:left;box-shadow:0 2px 4px #0e345009}
+.reg-cartao:enabled:hover,#resultadosFicha button:hover,.tele-chip:hover,.pos-escolhas button:enabled:hover{border-color:var(--blue);background:#f1f7fc}
+.reg-cartao:disabled{background:#f5f9fb;box-shadow:none;opacity:1;cursor:default}
+.reg-texto{display:grid;gap:5px;line-height:1.28;overflow-wrap:anywhere}
+.reg-texto strong{font-size:.94rem;font-weight:750}
+.reg-texto small{display:flex;gap:6px;align-items:center;color:#455e74;font-size:.79rem;font-weight:550}
+.reg-acao{display:flex;gap:6px;align-items:center;font-size:.81rem;color:#085ea4}
+.reg-acao>span{font-size:1.3rem;line-height:1}
+.reg-cartao:disabled .reg-acao{color:#176442}
+.reg-cartao:disabled .reg-acao>span{font-size:.9rem}
+.reg-posicoes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;grid-column:1/-1}
+.reg-posicoes span{display:flex;gap:6px;align-items:center;justify-content:center;line-height:1.1;min-width:0;font-size:.76rem;padding:8px 3px;border-radius:6px;background:#edf1f5;color:#465564;font-weight:500}
+.reg-posicoes .status-g{background:#e5f4ed;color:#115c36}
+.reg-posicoes .status-r{background:#fcebed;color:#8f1524}
+.reg-posicoes .status-y{background:#fff3d4;color:#79510c}
+.reg-posicoes b{font-weight:800}
+#myStatus[aria-busy=true]{pointer-events:none}
+#confirmMsg,#posModalLabel{white-space:pre-line;overflow-wrap:anywhere;color:var(--navy);font-size:.96rem!important;line-height:1.5;margin:0}
+#posModal .modal-content{max-width:410px}
+.pos-escolhas{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}
+.pos-escolhas button{min-height:56px;padding:10px 5px}
+.pos-escolhas button:disabled{opacity:1;color:#176442;background:#edf8f2;border-color:#bcdfcd}
+.pos-escolhas button:disabled::after{display:block;content:"✓ Registada";font-size:.73rem;font-weight:600;margin-top:3px}
+.repetir{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-size:.9rem;line-height:1.4;padding:12px;background:#fff3f3;border-radius:10px;color:#8c1522}
+.repetir button{font-size:.85rem}
+#teamUserFilter{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}
+#team .filtros-equipa{display:flex;align-items:flex-start;gap:6px;margin:6px 0 12px}
+#team .manage-group{margin:0;flex:1;min-width:0}
+#teamSelection{white-space:normal;overflow-wrap:anywhere;color:#405b73;line-height:1.4}
+#team .filtros-equipa:has(details[open]){flex-direction:column}
+#team .filtros-equipa:has(details[open]) details{width:100%}
+#clearTeamFilter{padding:8px;align-self:flex-end;font-size:.81rem;max-width:94px}
+#team .filtros-equipa:has(details[open]) #clearTeamFilter{max-width:none}
+#team .readiness{margin:8px 0 15px}
+#teamReadiness{font-size:.84rem}
+#teams>.team-card:only-child,#teams>.team-card:nth-last-child(2):nth-child(odd):has(+ .team-card-tall){grid-column:1/-1}
+#teams .team-card-tall,#teams .team-toggle{min-height:70px}
+.nota-lote{font-size:.86rem;color:#344d65;line-height:1.4}
+@media(max-width:640px){
+  #tabs .nome-longo{display:none}
+  #myStatus{grid-template-columns:minmax(0,1fr)}
+  #tabs .tab{padding:6px 2px;font-size:.8rem}
+  #tabs.comando{gap:2px}
+  #tabs.comando .tab{font-size:.75rem}
+  #app .card{padding-top:10px}
+  #app .panel h2{font-size:1.21rem}
+  #app .head{margin-bottom:8px}
+  body:has(#app:not(.hide)) header{padding:8px 14px}
+  body:has(#app:not(.hide)) .rsb-emblema{width:56px;height:56px}
+  body:has(#app:not(.hide)) header p{font-size:.74rem;letter-spacing:0}
+  body:has(#app:not(.hide)) main{padding-top:10px}
+  .reg-cartao{padding:12px 10px}
+  #app .ip-resumo small{font-size:.8rem}
+}
+@media(max-width:376px){
+  #tabs.comando{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #app:has(.comando) :is(button,input,select,summary){scroll-margin-top:118px}
+  .reg-posicoes span{flex-direction:column;gap:4px}
+  .reg-acao{font-size:.75rem}
+  .reg-texto strong{font-size:.88rem}
+  #team .filtros-equipa{flex-direction:column}
+  #team .manage-group{width:100%}
+  #clearTeamFilter{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

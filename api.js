@@ -119,7 +119,6 @@ rows.forEach(r => {
 /** Carregar manobras ativas */
 export const loadMoves = async (force = false) => {
   const { isSpecialMove } = await import("./utils.js");
-  const { renderMoveSelect } = await import("./ui.js");
 
   if (!force && !state.movesDirty && state.moves.length) return state.moves;
   if (state.promises.moves && !force) return state.promises.moves;
@@ -147,7 +146,6 @@ export const loadMoves = async (force = false) => {
       state.moves.find(isSpecialMove) ||
       null;
 
-    renderMoveSelect();
 
     return state.moves;
   })();

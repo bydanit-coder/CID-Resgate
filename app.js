@@ -2,12 +2,14 @@
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
  */
+import { contagem, situacaoHoje, prepararLote, resumoLote } from "./registo.js";
+import { nomePosicao } from "./instrucao.js";
 import { diaSeguinte, inicioLisboa } from "./datas.js";
 import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
 import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
   M, setBtnBusy, toast, applyLegend,
-  isChief, isCordas, isChefeTurno, panelVisible, userIsTeleferico, isSpecialMoveId,
+  isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, filtrarManobras, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
   renderMine, renderTeam, initManage, refreshManage, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
   syncCustomDate, setTelefericoAssignment,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
@@ -20,7 +22,7 @@ import {
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
 import {
-  localDateKey, isSpecialMove, normalizeId, escape, vibrate, formatDate, MINE_PAGE, FIND_PAGE
+  localDateKey, isSpecialMove, escape, vibrate, formatDate, MINE_PAGE, FIND_PAGE
 } from "./utils.js";
 
 const $ = (id) => document.getElementById(id);
@@ -101,6 +103,8 @@ const startSession = async () => {
       ? (nomeFromEmail(state.profile.email) || state.profile.nome || "Chefe das Cordas")
       : (state.profile.nome || state.profile.numero_operacional || "—");
     const who = $("who");
+    who.disabled = !cordas;
+    $("tabs").classList.toggle("comando",cordas);
     if (cordas) {
       who.style.cursor = "pointer"; who.style.textDecoration = "underline";
       who.title = "Transferir Chefia"; who.onclick = openTransferModal;
@@ -109,7 +113,7 @@ const startSession = async () => {
     }
     $("role").textContent = cordas
       ? "Chefe das Cordas"
-      : (isChefeTurno() ? "Chefe de turno" : "Operacional") + (state.profile.turno_id ? " · T" + state.profile.turno_id : "");
+      : (isChefeTurno() ? "Chefe de turno" : state.profile.gestor ? "Gestor" : "Operacional");
       const tid = state.profile.turno_id;
     $("appTitle").textContent = cordas || !tid ? "CID" : "T" + tid;
     $("appSub").textContent = cordas || !tid ? "EQUIPAS DE RESGATE POR CORDAS" : "EQUIPA DE RESGATE POR CORDAS";
@@ -119,11 +123,11 @@ const startSession = async () => {
     $("mt").classList.toggle("hide", !(isChefeTurno() || !!state.profile?.gestor));
     $("tabs").classList.toggle("admin", isChief() || !!state.profile?.gestor);
     $("auth").classList.add("hide"); $("app").classList.remove("hide");
-    requestAnimationFrame(syncTabGlide);
     document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("on"));
     const defaultTab = cordas ? "ov" : "reg";
     document.querySelector(`[data-x="${defaultTab}"]`).classList.add("on");
     $(defaultTab).classList.add("on");
+    marcarSeparador();
     M("rm", ""); M("gm", ""); M("am", "");
     closeModals();
     await loadMoves(); await loadSpecialAssignments(); await loadPeople();
@@ -140,6 +144,21 @@ const startSession = async () => {
 const resetAuth = () => {
   state.user = null; state.profile = null; state.moves = []; state.people = [];
   state.latestAll = new Map(); state.latestMine = new Map(); state.myRows = []; state.myPage = 1;
+  state.pesquisaFicha=""; state.origemTele=false;
+  registoPendente=null;
+  $("myStatus").removeAttribute("aria-busy");
+  $("procurarManobra").value="";
+  $("teamSelection").textContent="";
+  $("clearTeamFilter").classList.add("hide");
+  $("cf").reset();
+  syncCustomDate();
+  setBtnBusy($("batchSubmit"),false);
+  $("filtroEquipa").open=false;
+  $("historicoMeu").open=false;
+  $("totalHoje").removeAttribute("aria-label");
+  for (const d of $("manage").querySelectorAll("details")) d.open=false;
+  M("rm",""); M("gm","");
+  $("batchPreview").textContent="";
   state.selected.clear(); state.selectedTeamUsers.clear(); state.find = { rows: [], total: 0, page: 1, status: "idle" };
   state.promises = {}; state.movesDirty = true; state.peopleDirty = true; state.allDirty = true;
   state.allLoaded = false; state.myDirty = true; state.myLoaded = false;
@@ -158,57 +177,57 @@ const resetAuth = () => {
   $("lf").reset(); closeModals();
   $("appTitle").textContent = "CID";
   $("appSub").textContent = "EQUIPAS DE RESGATE POR CORDAS";
-  requestAnimationFrame(syncTabGlide);
+  marcarSeparador();
 };
 
-/* ===== Indicador dinâmico dos separadores (magic line) ===== */
-const syncTabGlide = () => {
-  const tabs = $("tabs");
-  if (!tabs) return;
-  let g = $("tabGlide");
-  if (!g) {
-    g = document.createElement("div");
-    g.id = "tabGlide";
-    g.setAttribute("aria-hidden", "true");
-    tabs.appendChild(g);
+const marcarSeparador = () => {
+  for (const btn of $("tabs").querySelectorAll(".tab")) {
+    btn.setAttribute("aria-controls",btn.dataset.x);
+    if (btn.classList.contains("on")) btn.setAttribute("aria-current","page");
+    else btn.removeAttribute("aria-current");
   }
-  const active = tabs.querySelector(".tab.on") || tabs.querySelector("[data-x].on");
-  if (!active) { g.style.width = "0px"; return; }
-  const tr = tabs.getBoundingClientRect();
-  const ar = active.getBoundingClientRect();
-  const first = !g.dataset.ready;
-  if (first) g.style.transition = "none";   // 1ª vez: nasce no sítio, sem voar
-  g.style.left = (ar.left - tr.left) + "px";
-  g.style.width = ar.width + "px";
-  if (first) {
-    void g.offsetWidth;
-    requestAnimationFrame(() => { g.style.transition = ""; g.dataset.ready = "1"; });
+};
+
+const mostrarTurnos = async (uid=null) => {
+  try {
+    if (uid==null) await renderCordasTurnos();
+    else {
+      await renderOperacionalFicha(uid);
+      if (state.origemTele && $("fichaBack")) $("fichaBack").textContent="← Teleférico";
+    }
+  } catch {
+    $("tu").innerHTML = repetir("tu","Não foi possível carregar "+(uid==null?"os turnos.":"a ficha."));
+    return false;
   }
+  return true;
 };
 
 const showOverview = async () => {
-  try { await renderOverview(); }
+  try { await renderOverview(); return true; }
   catch {
-    $("ov").innerHTML = '<p role="alert">Dados de prontidão indisponíveis. Volta a abrir a Visão Geral para tentar de novo.</p>';
+    $("ov").innerHTML = repetir("ov","Dados de prontidão indisponíveis.");
+    return false;
   }
 };
-const switchTab = (name) => {
+const switchTab = (name,ficha=null) => {
   if (!state.user || !["reg","team","manage","ov","mv","tu","au"].includes(name)) return;
   if (document.querySelector('[data-x="' + name + '"]')?.classList.contains("hide")) return;
   invalidatePeople(); invalidateAllRegs();
   closeModals();
+  state.origemTele = name==="tu" && ficha!=null;
   if (name !== "ov") { state.overviewTurno = null; state.overviewTele = false; }
   document.querySelectorAll(".tab,.panel").forEach(x => x.classList.remove("on"));
   const tab = document.querySelector(`[data-x="${name}"]`);
   if (tab) tab.classList.add("on");
   const panel = $(name); if (panel) panel.classList.add("on");
-  requestAnimationFrame(syncTabGlide);
-  if (name === "reg") { invalidateMyRegs(); renderMine(); }
+  marcarSeparador();
+  if ($("tabs").getBoundingClientRect().top<=1) $("tabs").scrollIntoView({block:"start"});
+  if (name === "reg") { invalidateMyRegs(); M("rm",""); renderMine(); }
   if (name === "team") renderTeam();
   if (name === "manage") initManage();
   if (name === "ov") showOverview();
   if (name === "mv") renderCordasManobras();
-  if (name === "tu") renderCordasTurnos().catch(() => { $("tu").textContent = "Dados indisponíveis. Volta a abrir Turnos."; });
+  if (name === "tu") mostrarTurnos(ficha);
   if (name === "au") renderCordasAuditoria();
 };
 
@@ -250,111 +269,139 @@ const handleMvSetAtivo = async (btn, ativo) => {
   M("mvm", ativo ? "Manobra reativada." : "Manobra desativada.", "ok");
 };
 
-const bindForms = () => {
-  $("rf").onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = e.target.querySelector(".primary");
-    if (btn.disabled || btn.classList.contains("busy")) return;
-    const moveValue = $("move").value;
-    if (!moveValue) return M("rm", "Selecionar uma manobra.");
-    const manobraId = normalizeId(moveValue);
-    if (isSpecialMoveId(manobraId) && !userIsTeleferico(state.user?.id)) return M("rm", "Não tens autorização para registar esta manobra.");
-    const today = localDateKey();
-    setBtnBusy(btn, true, "A registar…");
-    let posicao = null;
-    if (isSpecialMoveId(manobraId)) {
-      posicao = await openPosModal(`nº ${state.profile?.numero_operacional || "—"}`);
-      if (!posicao) { setBtnBusy(btn, false); return M("rm", "Registo cancelado."); }
-    }
-    const result = await insertRecords([{ user_id: state.user.id, manobra_id: manobraId, realizado_em: today, posicao }]);
-    setBtnBusy(btn, false);
-    if (result.error) return M("rm", result.error.message);
-    if (!result.inserted) return M("rm", "Esta manobra já está registada para hoje.", "ok");
-    M("rm", "Manobra registada com sucesso.", "ok");
-    toast("Manobra registada", "ok", 2500);
-    vibrate(30);
-    e.target.reset();
-    invalidateMyRegs(); invalidateAllRegs();
-    await renderMine(true);
-    if (panelVisible("team")) renderTeam();
-    if (panelVisible("manage") && isChief()) refreshManage();
+let registoPendente = null;
+const registarHoje = async btn => {
+  const sessao = state.user;
+  if (!sessao || registoPendente || btn.disabled || !panelVisible("reg")) return;
+  const m = applicableMovesForUser(sessao.id).find(x=>String(x.id)===btn.dataset.manobra);
+  if (!m) return M("rm","A manobra já não está disponível. Atualiza a lista.");
+  const dia = localDateKey();
+  const atual = situacaoHoje(m,state.myRows,dia);
+  if (atual.feito) return;
+  registoPendente = sessao;
+  M("rm","");
+  const saida = (texto,tipo) => {
+    M("rm",texto,tipo);
+    if (panelVisible("reg")) $("rm").focus();
   };
-
-  $("cf").addEventListener("change", (e) => {
-    if (e.target.matches(".batch-user,.batch-move")) {
-      const users = [...document.querySelectorAll(".batch-user")];
-      const moves = [...document.querySelectorAll(".batch-move")];
-      const nU = users.filter(x => x.checked).length;
-      const nM = moves.filter(x => x.checked).length;
-      $("batchUsersCount").textContent = `${nU} selecionado${nU === 1 ? "" : "s"}`;
-      $("batchMovesCount").textContent = `${nM} selecionada${nM === 1 ? "" : "s"}`;
-      const btn = $("batchSubmit");
-      btn.disabled = !(nU && nM);
-      btn.textContent = nU && nM ? `+ Registar ${nU * nM} registo${nU * nM === 1 ? "" : "s"}` : "Seleciona operacionais e manobras";
+  try {
+    let posicao = null;
+    if (isSpecialMove(m)) {
+      posicao = await openPosModal(`${formatDate(dia)} · Escolhe a posição para registar a manobra.`,atual.posicoes);
+      if (!posicao || atual.posicoes.includes(posicao)) return;
+    } else {
+      const ok = await openConfirm({title:"Registar manobra",message:m.nome+"\nHoje · "+formatDate(dia),confirmLabel:"Registar hoje"});
+      if (!ok) return;
     }
-    if (e.target.id === "customDateToggle") syncCustomDate();
-  });
+    if (sessao!==state.user || !panelVisible("reg")) return;
+    if (dia!==localDateKey()) {
+      await renderMine(true);
+      return saida("O dia mudou. Escolhe novamente a manobra.");
+    }
+    if (!btn.isConnected) return saida("A lista foi atualizada. Confirma a manobra novamente.");
+    $("myStatus").setAttribute("aria-busy","true");
+    btn.disabled = true;
+    btn.querySelector(".reg-acao").textContent = "A registar…";
+    const result = await insertRecords([{user_id:sessao.id,manobra_id:m.id,realizado_em:dia,posicao}]);
+    if (sessao!==state.user) return;
+    const nome = m.nome+(posicao ? " · "+nomePosicao(posicao) : "");
+    invalidateMyRegs(); invalidateAllRegs();
+    if (panelVisible("reg")) await renderMine(true);
+    else if (panelVisible("team")) await renderTeam();
+    else if (panelVisible("manage")) await refreshManage();
+    if (sessao!==state.user) return;
+    if (result.error) {
+      const texto="Gravação por confirmar. Consulta «Os meus registos» antes de repetir.";
+      if (panelVisible("reg")) saida(texto); else toast(texto,"err");
+      return;
+    }
+    const texto = nome+" · "+(result.inserted ? "Registo guardado" : "Já registada")+" em "+formatDate(dia)+".";
+    if (panelVisible("reg")) saida(texto,"ok"); else toast(texto,"ok");
+    if (result.inserted) vibrate(30);
+  } catch {
+    if (sessao===state.user) {
+      await renderMine(true);
+      saida("Não foi possível confirmar o registo. Consulta o histórico antes de repetir.");
+    }
+  } finally {
+    if (registoPendente===sessao) {
+      registoPendente=null;
+      $("myStatus").removeAttribute("aria-busy");
+      if (btn.isConnected && !btn.disabled) btn.focus({preventScroll:true});
+    }
+  }
+};
 
-  $("cf").onsubmit = async (e) => {
+const bindForms = () => {
+  $("totalHoje").onclick = () => {
+    const detalhe = $("historicoMeu");
+    if (state.myPage!==1) { state.myPage=1; rerenderMinePage(); }
+    detalhe.open=true;
+    const titulo=detalhe.querySelector("summary");
+    titulo.focus({preventScroll:true});
+    titulo.scrollIntoView({block:"start"});
+  };
+  $("procurarManobra").oninput = filtrarManobras;
+  $("myStatus").onclick = e=>{
+    const btn=e.target.closest("[data-manobra]");
+    if (btn) registarHoje(btn);
+  };
+  $("cf").addEventListener("change", (e) => {
+    if (e.target.id==="customDateToggle") syncCustomDate();
+    syncBatch();
+  });
+  $("cf").onsubmit = async e => {
     e.preventDefault();
+    const sessao = state.user;
     const btn = $("batchSubmit");
-    if (btn.disabled || btn.classList.contains("busy")) return;
-    const userIds = [...document.querySelectorAll(".batch-user:checked")].map(x => x.value);
-    const moveIds = [...document.querySelectorAll(".batch-move:checked")].map(x => normalizeId(x.value));
-    const total = userIds.length * moveIds.length;
-    if (!total) return;
-    const customOn = $("customDateToggle").checked, customDateValue = $("customDate").value, today = localDateKey();
-    if (customOn && !customDateValue) return M("gm", "Escolhe o dia do registo.");
-    const day = customOn ? customDateValue : today;
-    if (day > today) return M("gm", "A data do registo não pode ser futura.");
-    const ok = await openConfirm({
-      title: "Registar em lote",
-      message: `Vais criar ${total} registo(s) para ${userIds.length} operacional(is). Confirmar?`,
-      confirmLabel: "Registar"
-    });
-    if (!ok) return;
-    setBtnBusy(btn, true, "A registar…");
+    if (!sessao || btn.disabled || btn.classList.contains("busy")) return;
+    const {pessoas,manobras} = selecaoLote();
+    const hoje = !$("customDateToggle").checked;
+    const dia = hoje ? localDateKey() : $("customDate").value;
+    if (!dia || dia>localDateKey()) return M("gm","Escolhe uma data até hoje.");
+    M("gm","");
+    setBtnBusy(btn,true,"A verificar…");
+    let enviado = false;
     try {
-    await loadSpecialAssignments(true);
-    await loadPeople();
-    const personById = (id) => state.people.find(p => String(p.id) === String(id));
-    const rows = []; let skippedSpecial = 0; let skippedSo = 0;
-    for (const uid of userIds) { for (const mid of moveIds) {
-      const special = isSpecialMoveId(mid);
-      if (special && !userIsTeleferico(uid)) { skippedSpecial++; continue; }
-      if (!special && personById(uid)?.so_teleferico) { skippedSo++; continue; }
-      let posicao = null;
-      if (special) {
-        posicao = await openPosModal(`nº ${personById(uid)?.numero_operacional || "—"}`);
-        if (!posicao) { setBtnBusy(btn, false); return M("gm", "Registo cancelado."); }
+      await Promise.all([loadSpecialAssignments(true),loadMoves(true)]);
+      if (sessao!==state.user || !panelVisible("manage")) return;
+      const lote = prepararLote(state.people,state.moves,pessoas,manobras);
+      if (lote.alterado || !lote.pares.length) return M("gm","A seleção já não é válida. Atualiza a Gestão e revê as escolhas.");
+      for (const par of lote.pares) {
+        if (!isSpecialMove(par.m)) continue;
+        par.posicao = await openPosModal(`N.º ${par.p.numero_operacional} · ${formatDate(dia)}. Escolhe a posição para incluir na revisão.`);
+        if (!par.posicao || sessao!==state.user) return;
       }
-      rows.push({ user_id: uid, manobra_id: mid, realizado_em: day, posicao });
-    } }
-    if (!rows.length) { setBtnBusy(btn, false); return M("gm", "Nenhum registo válido para criar. A manobra Resgate em Teleférico só pode ser registada em operacionais de teleférico."); }
-    const result = await insertRecords(rows);
-    setBtnBusy(btn, false);
-    if (result.error) return M("gm", result.error.message);
-    const added = result.inserted, ignored = result.ignored;
-    let message = ignored ? `${added} registo${added === 1 ? "" : "s"} adicionado${added === 1 ? "" : "s"}; ${ignored} duplicado${ignored === 1 ? "" : "s"} ignorado${ignored === 1 ? "" : "s"}.` : `${added} registo${added === 1 ? "" : "s"} adicionado${added === 1 ? "" : "s"}.`;
-    if (skippedSpecial) message += ` ${skippedSpecial} registo${skippedSpecial === 1 ? "" : "s"} de teleférico ignorado${skippedSpecial === 1 ? "" : "s"} por operacional não atribuído.`;
-    if (skippedSo) message += ` ${skippedSo} registo${skippedSo === 1 ? "" : "s"} ignorado${skippedSo === 1 ? "" : "s"}: operacional "só teleférico" não faz esta manobra.`;
-    M("gm", message, "ok");
-    toast(message, "ok", 4000);
-    e.target.reset();
-    syncCustomDate();
-    $("batchUsersCount").textContent = "0 selecionados";
-    $("batchMovesCount").textContent = "0 selecionadas";
-    $("batchSubmit").disabled = true;
-    $("batchSubmit").textContent = "Seleciona operacionais e manobras";
-    invalidateAllRegs(); invalidateMyRegs();
-    resetFind();
-    await loadLatestAll(true);
-    if (panelVisible("manage")) await refreshManage();
-    if (panelVisible("team")) renderTeam();
-    if (panelVisible("reg")) renderMine();
+      const ok = await openConfirm({title:"Rever registos", message:resumoLote(lote,dia),confirmLabel:"Registar"});
+      if (!ok || sessao!==state.user || !panelVisible("manage")) return;
+      if (hoje && dia!==localDateKey()) return M("gm","O dia mudou. Revê a data e confirma de novo.");
+      btn.textContent="A registar…";
+      enviado=true;
+      const rows = lote.pares.map(({p,m,posicao})=>({user_id:p.id,manobra_id:m.id,realizado_em:dia,posicao:posicao || null}));
+      const result = await insertRecords(rows);
+      if (sessao!==state.user) return;
+      invalidateAllRegs(); invalidateMyRegs();
+      if (result.error) return M("gm","Gravação por confirmar. Consulta «Localizar registo» antes de repetir.");
+      const {inserted,ignored} = result;
+      const texto = formatDate(dia)+" · "+contagem(inserted)+(inserted===1?" guardado.":" guardados.")+
+        (ignored ? ` ${ignored} duplicado${ignored===1?" ignorado.":"s ignorados."}` : "");
+      e.target.reset();
+      syncCustomDate();
+      resetFind();
+      if (panelVisible("manage")) {
+        const atualizado = await refreshManage();
+        if (atualizado && sessao===state.user) M("gm",texto,"ok");
+        else if (sessao===state.user) toast(texto,"ok");
+      } else {
+        toast(texto,"ok");
+        if (panelVisible("team")) await renderTeam();
+        if (panelVisible("reg")) await renderMine();
+      }
     } catch {
-      M("gm","Não foi possível atualizar os dados. Confirma o histórico antes de repetir.");
-    } finally { if (btn.classList.contains("busy")) setBtnBusy(btn,false); }
+      if (sessao===state.user) M("gm",enviado ? "Confirma a gravação em «Localizar registo» antes de repetir." : "A verificação falhou. Não foram enviados registos. Tenta novamente.");
+    } finally {
+      if (sessao===state.user) { setBtnBusy(btn,false); syncBatch(); }
+    }
   };
 
   $("mf").onsubmit = async (e) => {
@@ -451,8 +498,24 @@ $("au").addEventListener("click", async (e) => {
   if (openMenu && !openMenu.classList.contains("hide") && !e.target.closest("#fichaMenu")) openMenu.classList.add("hide");
   if (e.target.closest("#fichaMenu")) setTimeout(() => { const m = $("fichaMenu"); if (m) m.classList.add("hide"); }, 0);
   if (e.target.closest("#opAdd")) { await handleAddOperacional(); return; }
-  const chip = e.target.closest(".ficha-btn"); if (chip) { await renderOperacionalFicha(chip.dataset.u); return; }
-  if (e.target.closest("#fichaBack")) { await renderCordasTurnos(); return; }
+  const chip = e.target.closest(".ficha-btn");
+  if (chip) {
+    await mostrarTurnos(chip.dataset.u);
+    $("fichaBack")?.focus();
+    return;
+  }
+  if (e.target.closest("#fichaBack")) {
+    const uid = state.fichaUser;
+    if (state.origemTele) {
+      state.overviewTele=true;
+      switchTab("ov");
+    } else {
+      await mostrarTurnos();
+      const lista=state.pesquisaFicha ? $("resultadosFicha") : $("listaTurnos");
+      [...(lista?.querySelectorAll(".ficha-btn") || [])].find(x=>x.dataset.u===String(uid))?.focus();
+    }
+    return;
+  }
   if (e.target.closest("#fichaTurno")) { openTurnoModal(); return; }
   const cb = e.target.closest(".curso-btn"); if (cb) { await openCursoHist(state.fichaUser, cb.dataset.c); return; }
   if (e.target.closest("#fichaOrigem")) { await handleTurnoOrigem(); return; }
@@ -504,7 +567,14 @@ $("users").addEventListener("click", async (e) => {
     if (toggle) toggle.setAttribute("aria-expanded", String(toggle.closest(".team-card").classList.toggle("open")));
   });
 
+  $("app").addEventListener("click", async e=>{
+    const nome=e.target.closest("[data-repetir-painel]")?.dataset.repetirPainel;
+    if (!nome || !panelVisible(nome) || !state.user) return;
+    if (nome==="tu") await mostrarTurnos(state.fichaUser);
+    else switchTab(nome);
+  });
   $("clearTeamFilter").onclick = () => {
+  $("filtroEquipa").querySelector("summary").focus({preventScroll:true});
   state.selectedTeamUsers.clear();
   document.querySelectorAll(".team-user-check").forEach(c => { c.checked = false; });
   renderTeam();
@@ -539,16 +609,23 @@ $("users").addEventListener("click", async (e) => {
   });
 
   $("ov").addEventListener("click", async (e) => {
-    if (e.target.closest("#ovBack")) { state.overviewTurno = null; state.overviewTele = false; showOverview(); return; }
-    if (e.target.closest("#ovTele")) { state.overviewTele = true; showOverview(); return; }
+    if (e.target.closest("#ovBack")) {
+      const turno = state.overviewTurno;
+      state.overviewTurno=null; state.overviewTele=false;
+      await showOverview();
+      const origem=turno==null ? $("ovTele") : $("ov").querySelector(`[data-t="${turno}"]`);
+      origem?.focus();
+      return;
+    }
+    if (e.target.closest("#ovTele")) { state.overviewTele = true; await showOverview(); $("ovBack")?.focus(); return; }
     const treg = e.target.closest(".tele-pos-reg");
     if (treg) { await handleTelePosReg(treg); return; }
     const tchip = e.target.closest(".tele-chip");
-    if (tchip) { state.overviewTele = false; switchTab("tu"); renderOperacionalFicha(tchip.dataset.u); return; }
+    if (tchip) { switchTab("tu",tchip.dataset.u); return; }
     const tog = e.target.closest(".team-toggle");
     if (tog) { tog.setAttribute("aria-expanded",String(tog.closest(".team-card").classList.toggle("open"))); return; }
     const card = e.target.closest(".turno-card");
-    if (card) { state.overviewTurno = Number(card.dataset.t); showOverview(); }
+    if (card) { state.overviewTurno = Number(card.dataset.t); await showOverview(); $("ovBack")?.focus(); }
   });
 
   ["findUser", "findMove", "findDate"].forEach(id => {
@@ -722,11 +799,14 @@ const bindPasswordModal = () => {
 const bindKeyboardShortcuts = () => {
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, select, textarea")) return;
-    if (e.ctrlKey && e.key === "r") { e.preventDefault(); const moveEl = $("move"); if (moveEl) moveEl.focus(); }
-    if (e.key === "/" && !e.ctrlKey && !e.metaKey) {
+    if (e.key!=="/" || e.ctrlKey || e.metaKey || !state.user || document.querySelector(".modal-overlay:not(.hide)")) return;
+    const alvo = panelVisible("tu") ? $("procurarFicha") : panelVisible("reg") ? $("procurarManobra") : null;
+    if (alvo?.offsetParent) { e.preventDefault(); alvo.focus(); }
+    else if (isChefeTurno() || state.profile?.gestor) {
       e.preventDefault();
-      const findUser = $("findUser");
-      if (findUser) { switchTab("manage"); setTimeout(() => findUser.focus(), 100); }
+      switchTab("manage");
+      $("findUser").closest("details").open=true;
+      $("findUser").focus();
     }
   });
 };
@@ -743,13 +823,21 @@ const bindPullToRefresh = () => {
     const dy = (e.changedTouches[0]?.clientY || 0) - startY;
     pulling = false;
     if (dy > 80) {
+      const currentTab = document.querySelector(".tab.on")?.dataset.x;
+      // Evitar que um gesto apague um lote ou uma ficha em preparação.
+      if ((currentTab==="manage" && $("cf").querySelector("input:checked")) ||
+          (currentTab==="tu" && document.querySelector(".novo-op[open]")) ||
+          (currentTab==="mv" && $("mvNew")?.value) || currentTab==="au") return;
       toast("A atualizar…", "info", 1500);
       invalidateAllRegs(); invalidateMyRegs(); invalidateMoves(); invalidatePeople();
-      const currentTab = document.querySelector(".tab.on")?.dataset.x;
-      if (currentTab === "reg") await renderMine(true);
-      else if (currentTab === "team") await renderTeam();
-      else if (currentTab === "manage") await refreshManage();
-      toast("Atualizado", "ok", 1500);
+      let ok;
+      if (currentTab === "reg") ok = await renderMine(true);
+      else if (currentTab === "team") ok = await renderTeam();
+      else if (currentTab === "manage") ok = await refreshManage();
+      else if (currentTab === "ov") ok = await showOverview();
+      else if (currentTab === "tu") ok = await mostrarTurnos(state.fichaUser);
+      else if (currentTab === "mv") ok = await renderCordasManobras();
+      if (ok!==false && !document.querySelector(".panel.on [data-repetir-painel]")) toast("Atualizado","ok",1500);
     }
   }, { passive: true });
 };
@@ -873,7 +961,7 @@ const handleAddOperacional = async () => {
       `Criar o operacional nº ${numero}? Ele recebe por e-mail o link para definir a palavra-passe.`, "Criar");
     if (!ok) return;
     const { error, created } = await signupOperacional({ numero, email, turno, sendLink: true });
-    if (created) { invalidatePeople(); await renderCordasTurnos(); }
+    if (created && error) { invalidatePeople(); await renderCordasTurnos(); }
     if (error) return M("tum", error.message);
     msg = `Operacional nº ${numero} registado. Link de primeiro acesso enviado para ${email}.`;
   }
@@ -884,25 +972,34 @@ const handleAddOperacional = async () => {
   toast(msg, "ok", 6000);
 };
 
-const openPosModal = (label) => new Promise(resolve => {
-  const box = $("posModal");
-  $("posModalLabel").textContent = label ? "Posição de " + label + "?" : "Seleciona a posição em que treinaste.";
+const openPosModal = (label, feitas=[]) => new Promise(resolve => {
+  const box = $("posModal"), anterior = document.activeElement;
+  $("posModalLabel").textContent = label;
+  box.querySelectorAll(".pos-option").forEach(b=>{
+    b.disabled = feitas.includes(Number(b.dataset.pos));
+    b.setAttribute("aria-label",b.textContent+(b.disabled ? " · Já registada" : ""));
+  });
   const done = value => {
     box.classList.add("hide");
     box.removeEventListener("click", click);
     document.removeEventListener("keydown", key);
+    flags.cancelarPosicao=null;
+    updateModalOverflow();
+    anterior?.focus({preventScroll:true});
     resolve(value);
   };
-  const key = e => { if (e.key === "Escape") done(null); };
+  flags.cancelarPosicao=()=>done(null);
+  const key = e => { if (e.key === "Escape") done(null); else manterFoco(e,box); };
   const click = e => {
     const b = e.target.closest(".pos-option");
-    if (b) done(Number(b.dataset.pos));
+    if (b && !b.disabled) done(Number(b.dataset.pos));
     else if (e.target === box || e.target.closest("#posModalClose")) done(null);
   };
   box.addEventListener("click", click);
   document.addEventListener("keydown", key);
   box.classList.remove("hide");
-  box.querySelector(".pos-option").focus();
+  updateModalOverflow();
+  $("posModalClose").focus();
 });
 
 const openTextModal = (title, current) => new Promise(resolve => {
@@ -1338,7 +1435,6 @@ const init = async () => {
     }
   });
   registerSW();
-  window.addEventListener("resize", () => requestAnimationFrame(syncTabGlide));
 
   const findDate = $("findDate"), customDate = $("customDate");
   if (findDate) findDate.max = localDateKey();

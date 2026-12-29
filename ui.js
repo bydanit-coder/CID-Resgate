@@ -1,3 +1,5 @@
+import { normalizar, situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
+import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
 import { inicioJanela, frequencias } from "./instrucao.js";
 import { hoje, validadeCurso, limitesCurso, periodo, inicioLisboa, iso } from "./datas.js";
@@ -92,6 +94,11 @@ const RING_C = 326.7;
 const animacoes = new WeakMap();
 export const animateCount = (el, from, to, suffix = "", dur = 800) => {
   if (!el) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    animacoes.delete(el);
+    el.textContent = to + suffix;
+    return;
+  }
   const t0 = performance.now();
   const id = Symbol();
   animacoes.set(el, id);
@@ -120,19 +127,34 @@ export const renderReadiness = (pct, metrics) => {
     : "Sem elegíveis.";
 };
 
+export function manterFoco(e, modal) {
+  if (e.key !== "Tab") return;
+  const botoes = [...modal.querySelectorAll("button:not(:disabled)")];
+  const inicio = botoes[0], fim = botoes.at(-1);
+  if (!modal.contains(document.activeElement) || (e.shiftKey ? document.activeElement===inicio : document.activeElement===fim)) {
+    e.preventDefault();
+    (e.shiftKey ? fim : inicio)?.focus();
+  }
+}
+
+export const repetir = (id, texto) => `<div class="repetir" role="alert">
+  <span>${escape(texto)}</span><button type="button" class="secondary" data-repetir-painel="${id}">Tentar novamente</button></div>`;
+
 /* ================= MODAL DE CONFIRMAÇÃO ================= */
 export const openConfirm = ({ title = "Confirmar", message = "", confirmLabel = "Confirmar" } = {}) =>
   new Promise(resolve => {
     const modal = $("confirmModal");
     if (!modal) { resolve(confirm(message)); return; }
-    flags.confirmResolver = resolve;
+    if (flags.confirmResolver) return resolve(false);
+    const anterior = document.activeElement;
+    flags.confirmResolver = v => { anterior?.focus({preventScroll:true}); resolve(v); };
     $("confirmTitle").textContent = title;
     $("confirmMsg").textContent = message;
     $("confirmOk").textContent = confirmLabel;
     modal.classList.remove("hide");
     modal.style.zIndex = "1300";
     updateModalOverflow();
-    setTimeout(() => $("confirmOk").focus(), 50);
+    $("confirmCancel").focus();
   });
 
 export const bindConfirmModal = () => {
@@ -148,7 +170,9 @@ export const bindConfirmModal = () => {
   $("confirmClose").onclick = () => done(false);
   modal.onclick = (e) => { if (e.target === modal) done(false); };
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal.classList.contains("hide")) done(false);
+    if (modal.classList.contains("hide")) return;
+    if (e.key === "Escape") done(false);
+    else manterFoco(e,modal);
   });
 };
 
@@ -178,18 +202,52 @@ export const applicableMovesForUser = uid => {
   return state.moves.filter(m => aplicavel(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
 };
 
-export const renderMoveSelect = () => {
-  const sel = $("move");
-  if (!sel) return;
-  const current = sel.value;
-  const applicable = applicableMovesForUser(state.user?.id);
-  S("move", applicable, "Selecionar manobra");
-  if (applicable.some(m => String(m.id) === current)) sel.value = current;
+export function filtrarManobras() {
+  const filtro = normalizar($("procurarManobra").value);
+  let visiveis = 0;
+  for (const card of $("myStatus").querySelectorAll("[data-manobra]")) {
+    const visivel = normalizar(card.querySelector("strong").textContent).includes(filtro);
+    card.classList.toggle("hide",!visivel);
+    if (visivel) visiveis++;
+  }
+  $("semManobra").classList.toggle("hide",!filtro || !!visiveis);
+}
+
+const ultimaPratica = (dt,ref) => {
+  if (!dt) return "Sem registo";
+  const n = daysSince(dt,ref);
+  return n===0 ? "Hoje" : n===1 ? "Ontem" : formatDate(dt)+" · há "+n+" dias";
+};
+
+const cartaoRegisto = (m, meus, ref, atual) => {
+  const tele = isSpecialMove(m);
+  const dt = meus.latestAll.get(pairKey(state.user.id,m.id));
+  const rt = tele && teleferico(state.user.id,meus.telePosData,ref);
+  const cor = tele ? rt.cor : estadoFromRecord(dt)[0];
+  const subtitulo = tele ? percentagem(rt.valor)+" de prontidão" : ultimaPratica(dt,ref);
+  const acao = atual.feito ? "Registada" : tele ? "Posição" : "Registar";
+  const opcoes = tele ? `<span class="reg-posicoes">${rt.pos.map((item,i)=>{
+    const nome=nomePosicao(i+1);
+    const dias=item.data ? daysSince(item.data,ref) : null;
+    return `<span class="status-${item.cor}" title="${ultimaPratica(item.data,ref)}"><b>${nome}</b>${dias===null?"—":dias===0?"Hoje":dias+" d"}</span>`;
+  }).join("")}</span>` : "";
+  return `<button type="button" class="reg-cartao${tele?" reg-tele":""}" data-manobra="${escape(m.id)}"
+    ${atual.feito?"disabled":'aria-haspopup="dialog"'}>
+    <span class="reg-texto"><strong>${escape(m.nome)}</strong>
+      <small><i class="dot d${cor}"></i>${subtitulo}</small></span>
+    <span class="reg-acao">${acao}<span aria-hidden="true">${atual.feito?"✓":"›"}</span></span>
+    ${opcoes}</button>`;
 };
 
 export const renderMine = async (force = false) => {
   const token = ++tokens.mine;
   $("planoMeu").replaceChildren();
+  $("rf").setAttribute("aria-busy","true");
+  $("diaRegisto").textContent = "Hoje · "+formatDate(localDateKey());
+  $("totalHoje").disabled = true;
+  $("totalHoje").textContent = "A carregar…";
+  $("semManobra").classList.add("hide");
+  $("pesquisaManobras").classList.add("hide");
   $("myStatus").innerHTML = skStatus();
   $("mine").innerHTML = skList(3, 40);
   try {
@@ -197,15 +255,19 @@ export const renderMine = async (force = false) => {
     await loadMoves();
     await Promise.all([loadMyData(force), loadSpecialAssignments()]);
     if (token !== tokens.mine) return;
-    renderMoveSelect();
     renderMineDom();
   } catch (_) {
     if (token !== tokens.mine) return;
-    $("mineCount").textContent = "0 registos";
+    $("totalHoje").textContent = "";
+    $("mineCount").textContent = "Indisponível";
     $("mine").innerHTML = '<p class="empty">Não foi possível carregar.</p>';
-    $("myStatus").innerHTML = '<p class="empty">Não foi possível carregar o estado.</p>';
+    $("myStatus").innerHTML = repetir("reg","Não foi possível obter as tuas manobras. Verifica a ligação.");
     $("minePager").classList.add("hide");
+    return false;
+  } finally {
+    if (token === tokens.mine) $("rf").removeAttribute("aria-busy");
   }
+  return true;
 };
 
 const renderMineDom = () => {
@@ -224,21 +286,20 @@ const renderMineDom = () => {
   if (state.profile && interno(state.profile)) {
     painelInstrucao("planoMeu", [state.profile], { meu:true, estado:meus, ref });
   }
-  $("myStatus").innerHTML = applicable.map(m => {
-    if (isSpecialMove(m)) {
-      const rt = teleferico(state.user.id, meus.telePosData, ref);
-      const ultima = meus.latestAll.get(pairKey(state.user.id,m.id));
-      return `<article class="mini rt-pessoal status-${rt.cor}" style="grid-column:1/-1">
-        <strong>${escape(m.nome)} · ${percentagem(rt.valor)}</strong>
-        <span>${telePosChips(state.user.id,false,meus.telePosData)}</span>
-        <small>Última prática em qualquer posição · ${formatDate(ultima)}</small></article>`;
-    }
-    const dt = state.latestMine.get(String(m.id));
-    const [s, dot] = estadoFromRecord(dt);
-    const days = daysForRecord(dt);
-    const label = !dt ? "-" : (isFutureRecord(dt) ? "—" : `${days}d`);
-    return `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>`;
-  }).join("") || '<p class="empty">Sem manobras configuradas.</p>';
+  const diarias = state.myRows.filter(r=>r.realizado_em===ref);
+  $("diaRegisto").textContent = "Hoje · "+formatDate(ref);
+  $("diaRegisto").dateTime = ref;
+  $("totalHoje").disabled = false;
+  $("totalHoje").textContent = contagem(diarias.length);
+  $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
+  const pesquisa = applicable.length>6;
+  if (pesquisa) $("rf").before($("planoMeu"));
+  else $("rf").after($("planoMeu"));
+  $("pesquisaManobras").classList.toggle("hide",!pesquisa);
+  if (!pesquisa) $("procurarManobra").value="";
+  $("myStatus").innerHTML = applicable.map(m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref))).join("")
+    || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
+  filtrarManobras();
   const pager = $("minePager");
   pager.classList.toggle("hide", total <= MINE_PAGE);
   $("minePageInfo").textContent = `Página ${pages ? state.myPage : 1} de ${pages}`;
@@ -251,6 +312,12 @@ export const rerenderMinePage = () => renderMineDom();
 const renderTeamUserFilter = () => {
   const container = $("teamUserFilter");
   if (!container) return;
+  const n = state.selectedTeamUsers.size;
+  $("teamSelection").textContent = n ? [...state.selectedTeamUsers].map(id=>{
+    const p = state.people.find(p=>String(p.id)===id);
+    return p?.numero_operacional || p?.nome || "—";
+  }).join(" · ") : "Todo o turno";
+  $("clearTeamFilter").classList.toggle("hide", !n);
   if (!state.people.length) { container.innerHTML = '<p class="empty">Sem operacionais.</p>'; return; }
   container.innerHTML = selecionar(state.people).map(p => {
     const uid = String(p.id);
@@ -386,16 +453,16 @@ export const renderOverview = async () => {
   const tele = metricsForPeople(ops,state.moves.filter(isSpecialMove));
 
   box.innerHTML = `
-        <div style="display:flex;justify-content:flex-end"><div class="legend-slot"></div></div>
+        <div class="panel-head"><h2>Prontidão</h2><div class="legend-slot"></div></div>
     <div style="display:flex;gap:26px;justify-content:center;align-items:flex-end;flex-wrap:wrap;margin:6px 0 16px">
       <div class="ov-company" style="gap:6px">${ringSVG(company.pct, 150, 13, 700)}<strong style="font-size:1.05rem;font-weight:800;color:var(--navy)">Companhia</strong><small>${elegiveis(company)}</small></div>
       <button id="ovTele" type="button" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;background:none;border:none;padding:0">${ringSVG(tele.pct, 92, 9)}<strong style="font-size:.9rem;font-weight:800;color:var(--navy)">Teleférico</strong><small>${elegiveis(tele)}</small></button>
     </div>
     <div class="ov-grid">
       ${per.map(x => `
-      <div class="turno-card" data-t="${x.t.id}" style="cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;flex-direction:column;align-items:center;gap:6px">
+      <button type="button" class="turno-card" data-t="${x.t.id}" aria-label="Abrir ${escape(x.t.nome)} · ${percentagem(x.m.pct)}" style="cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;flex-direction:column;align-items:center;gap:6px">
         ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}<small>${elegiveis(x.m)}</small>
-      </div>`).join("")}
+      </button>`).join("")}
     </div>
     <div id="planoCompanhia"></div>`;
     painelInstrucao("planoCompanhia",ops,{turnos});
@@ -414,15 +481,15 @@ const renderTelefericoDetail = (turnos) => {
     return { t, list, m:metricsForPeople(list,[teleMove]) };
   });
   const personCard = (p, ext = false) => `<div style="border:1px solid var(--line);border-radius:8px;padding:6px 4px;background:var(--white);display:flex;flex-direction:column;align-items:center;gap:4px">
-    <div style="font-size:.78rem;font-weight:800;color:var(--navy);line-height:1">${escape(p.numero_operacional || "—")}</div>
+    <button type="button" class="tele-chip" data-u="${escape(p.id)}" aria-label="Abrir ficha ${escape(p.numero_operacional || "—")}">${escape(p.numero_operacional || "—")} ›</button>
     ${ext ? `<div style="font-size:.55rem;font-weight:800;color:#1261a0;line-height:1">${extTag(p)}</div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div><small>${percentagem(dadosRT(p.id).valor)}</small>
   </div>`;
   const extList = assigned.filter(p => p.role === "externo");
   const rtVal = assigned.filter(p => p.curso_rt).map(p => ({ p, lab: "RT", d: p.curso_rt }));
   rtVal.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-  $("ov").innerHTML = `<div style="position:relative;display:flex;align-items:center;margin:0 0 14px">
-      <button id="ovBack" class="secondary" type="button">← Voltar</button>
+  $("ov").innerHTML = `<div class="tele-topo">
+      <button id="ovBack" class="secondary" type="button">← Visão geral</button>
       <h2 style="margin:0;position:absolute;left:50%;transform:translateX(-50%);color:var(--navy);font-size:1.3rem;white-space:nowrap">Teleférico</h2>
     </div>
     <div id="planoTele"></div>
@@ -447,12 +514,13 @@ applyLegend();
 
 const renderTurnoDetail = (turnos) => {
   const t = turnos.find(x => x.id === state.overviewTurno);
+  if (!t) { state.overviewTurno=null; throw new Error("Turno indisponível."); }
   const people = state.people.filter(p => interno(p) && p.turno_id === t.id);
   const tm = metricsForPeople(people);
 
   const cards = cartoesManobras(people);
   $("ov").innerHTML = `
-    <button id="ovBack" class="secondary" type="button">← Voltar</button>
+    <button id="ovBack" class="secondary" type="button">← Visão geral</button>
     <div style="display:flex;align-items:center;gap:14px;margin:14px 0 18px;flex-wrap:wrap">
       ${ringWithBadge(tm.pct, 110, 11, t?.nome || "Turno")}
       <div style="display:flex;flex-direction:column;gap:4px">
@@ -476,7 +544,7 @@ export const renderCordasManobras = async () => {
   const box = $("mv");
   box.innerHTML = skList(3, 60);
   const { data, error } = await db.from("manobras").select("id,nome,ativo,especial").order("nome");
-  if (error) { box.innerHTML = `<p class="empty">${escape(error.message)}</p>`; return; }
+  if (error) { box.innerHTML = repetir("mv","Não foi possível obter as manobras."); return false; }
 
   const ativas = (data || []).filter(m => m.ativo && !m.especial);
   const especial = (data || []).find(m => m.especial && m.ativo);
@@ -799,7 +867,7 @@ export const renderCordasAuditoria = async () => {
     if (session === state.user) renderAuditTable();
   } catch {
     auditRows = []; auditAlterRows = [];
-    $("au").innerHTML = '<p role="alert">Auditoria indisponível. Volta a abrir o separador para tentar de novo.</p>';
+    $("au").innerHTML = repetir("au","Auditoria indisponível.");
   }
 };
 
@@ -853,7 +921,7 @@ export const applyAuditFilters = async (from, to, turno, move, num) => {
     renderAuditTable();
   } catch {
     auditRows = []; auditAlterRows = [];
-    $("au").innerHTML = '<p role="alert">Auditoria indisponível. Volta a abrir o separador para tentar de novo.</p>';
+    $("au").innerHTML = repetir("au","Auditoria indisponível.");
   }
 };
 export const auditPager = (delta) => { auditPage += delta; renderAuditTable(); };
@@ -1049,8 +1117,11 @@ export const renderCordasTurnos = async () => {
     </button>`;
   };
 
-  // ====== HTML principal ======
+  if (state.fichaUser!=null || !isCordas()) return;
   box.innerHTML = `
+    <div class="pesquisa"><input id="procurarFicha" type="search" inputmode="numeric" autocomplete="off" placeholder="Procurar por número operacional" aria-label="Procurar por número operacional"></div>
+    <div id="resultadosFicha" class="hide" aria-live="polite"></div>
+    <div id="listaTurnos">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px">
       ${turnos.map(t => {
         const people = state.people.filter(p => interno(p) && p.turno_id === t.id)
@@ -1077,13 +1148,13 @@ export const renderCordasTurnos = async () => {
       }).join("")}
     </div>
 
-       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 8px">
+    ${extAll.length ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 8px">
       <h3 style="margin:0">Externos</h3>
       ${extRest.length ? `<button id="extToggle" data-total="${extAll.length}" class="secondary" type="button" style="min-height:32px;padding:6px 12px;font-size:.72rem">Mostrar todos (${extAll.length})</button>` : ""}
     </div>
     <div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px">
-        ${extRT.map(extCard).join("") || '<p class="empty">Sem externos com RT.</p>'}
+        ${extRT.map(extCard).join("") || '<p class="empty" style="grid-column:1/-1">Sem externos com RT.</p>'}
       </div>
       ${extRest.length ? `
       <div id="extRest" class="hide" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px;margin-top:10px">
@@ -1091,6 +1162,7 @@ export const renderCordasTurnos = async () => {
       </div>` : ""}
     </div>
 
+    ` : ""}
     ${val.length ? `
     <h3 style="margin:22px 0 8px">Validade dos cursos RU · RA</h3>
     <div style="border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
@@ -1103,7 +1175,7 @@ export const renderCordasTurnos = async () => {
     </div>
     ` : ""}
 
-    <h3 style="margin:22px 0 8px">Adicionar operacional</h3>
+    <details class="novo-op"><summary>Adicionar operacional</summary>
     <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
       <div class="field"><label>Número operacional<input id="opNum" inputmode="numeric" maxlength="4"></label></div>
       <div class="field"><label>Turno</label>
@@ -1116,8 +1188,25 @@ export const renderCordasTurnos = async () => {
       <div class="field"><label>E-mail<input id="opEmail" type="email" placeholder="nome.sobrenome@cm-lisboa.pt"></label></div>
       <button id="opAdd" class="primary" type="button">+ Registar operacional</button>
     </div>
+    </details>
+    </div>
     <div id="tum" class="msg" role="alert"></div>`;
-
+  const pesquisa = $("procurarFicha"), resultados = $("resultadosFicha");
+  const membros = [...selecionar(state.people),...extAll];
+  pesquisa.value = state.pesquisaFicha || "";
+  pesquisa.oninput = () => {
+    const termo = pesquisa.value.trim();
+    state.pesquisaFicha=termo;
+    $("listaTurnos").classList.toggle("hide",!!termo);
+    resultados.classList.toggle("hide",!termo);
+    if (!termo) { resultados.replaceChildren(); return; }
+    const encontrados = membros.filter(p=>String(p.numero_operacional || "").includes(termo));
+    resultados.innerHTML = encontrados.map(p=>`<button type="button" class="ficha-btn" data-u="${escape(p.id)}">
+      <strong>N.º ${escape(p.numero_operacional)}</strong>
+      <span>${p.role==="externo"?"Externo":"T"+escape(p.turno_id)} <b aria-hidden="true">›</b></span></button>`).join("") ||
+      '<p class="empty">Nenhum operacional encontrado.</p>';
+  };
+  pesquisa.oninput();
   startRings(box);
 };
 
@@ -1306,6 +1395,7 @@ if (!p) return renderCordasTurnos();
 const teleMove = state.moves.find(m => isSpecialMove(m));
 if (teleMove) await loadTelePosData(teleMove.id);
 await loadCursoHist(uid);
+if (state.fichaUser!==uid || !isCordas()) return;
 const nome = nomeFromEmail(p.email) || p.nome || "";
 const moves = state.moves.filter(m => !isSpecialMove(m) && !p.so_teleferico);
 const rows = moves.map(m => {
@@ -1339,7 +1429,7 @@ const soTelef = !!p.so_teleferico;
 const mi = 'class="secondary" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700"';
 box.innerHTML = `
 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-  <button id="fichaBack" class="secondary" type="button">← Voltar</button>
+  <button id="fichaBack" class="secondary" type="button">← Turnos</button>
   <div style="position:relative">
     <button id="fichaMenuBtn" class="secondary" type="button" aria-label="Ações" title="Ações" style="width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center">${MENU}</button>
     <div id="fichaMenu" class="hide" style="position:absolute;right:0;top:calc(100% + 6px);z-index:1100;min-width:200px;background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-soft);padding:6px;display:flex;flex-direction:column;gap:4px">
@@ -1432,18 +1522,26 @@ export const renderTeam = async () => {
   try {
     await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
     if (token !== tokens.team) return;
+    const ativos = new Set(selecionar(state.people).map(p=>String(p.id)));
+    for (const id of state.selectedTeamUsers) if (!ativos.has(id)) state.selectedTeamUsers.delete(id);
     const people = selecionar(state.people,state.selectedTeamUsers);
     const metrics = metricsForPeople(people);
+    const emFoco = document.activeElement?.dataset.u;
     renderTeamUserFilter();
+    if (emFoco) [...$("teamUserFilter").querySelectorAll("input")].find(x=>x.dataset.u===emFoco)?.focus({preventScroll:true});
     $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
     renderReadiness(metrics.pct,metrics);
     painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
-    $("teams").innerHTML = '<p class="empty">Não foi possível carregar a equipa.</p>';
+    $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
+    $("teamUserFilter").replaceChildren();
+    $("teamSelection").textContent = "Indisponível";
     renderReadiness(null,null);
     $("teamReadiness").textContent = "Dados indisponíveis.";
+    return false;
   }
+  return true;
 };
 
 export const refreshManageData = async () => {
@@ -1453,48 +1551,69 @@ export const refreshManageData = async () => {
   if (teleMove) await loadTelePosData(teleMove.id);
 };
 
-export const initManage = async () => {
-  if (!isChief() && !state.profile?.gestor) return;
-  M("gm", "");
-  $("users").innerHTML = skList();
+export const initManage = () => refreshManage(true);
+export const refreshManage = async (inicio=false) => {
+  if (!isChief() && !state.profile?.gestor) return false;
+  const sessao = state.user, token = ++tokens.manage;
+  if (inicio) {
+    M("gm","");
+    $("users").innerHTML=skList();
+    $("batchSubmit").disabled=true;
+  }
   try {
     await refreshManageData();
+    if (sessao!==state.user || token!==tokens.manage) return false;
     renderBatch();
-    renderFindFilters(true);
+    renderFindFilters(inicio);
     renderUsers();
     renderMovesList();
-    resetFind();
-  } catch (_) { M("gm", "Não foi possível carregar a gestão."); }
-};
-
-export const refreshManage = async () => {
-  if (!isChief() && !state.profile?.gestor) return;
-  try {
-    await refreshManageData();
-    renderBatch();
-    renderFindFilters(false);
-    renderUsers();
-    renderMovesList();
-  } catch (_) { M("gm", "Não foi possível carregar a gestão."); }
+    if (inicio) resetFind();
+    return true;
+  } catch {
+    if (sessao!==state.user || token!==tokens.manage) return false;
+    for (const id of ["batchUsers","batchMoves","users"]) $(id).replaceChildren();
+    syncBatch();
+    $("gm").className = "msg e";
+    $("gm").innerHTML = repetir("manage","Não foi possível carregar a gestão.");
+    return false;
+  }
 };
 
 const renderBatch = () => {
   const batchMoves = [...state.moves].sort((a, b) => (isSpecialMove(a) ? 1 : 0) - (isSpecialMove(b) ? 1 : 0) || byName(a, b));
-  $("batchUsers").innerHTML = state.people.filter(p => p.ativo !== false).map(p => `<label class="batch-choice"><strong>nº ${escape(p.numero_operacional || "—")}${p.so_teleferico ? ' <small style="font-weight:600;color:var(--muted)">· só teleférico</small>' : ""}</strong><input class="batch-user" type="checkbox" value="${p.id}"></label>`).join("") || '<p class="empty">Sem operacionais.</p>';
+  $("batchUsers").innerHTML = state.people.filter(interno).map(p => `<label class="batch-choice"><strong>nº ${escape(p.numero_operacional || "—")}${p.so_teleferico ? ' <small style="font-weight:600;color:var(--muted)">· só teleférico</small>' : ""}</strong><input class="batch-user" type="checkbox" value="${p.id}"></label>`).join("") || '<p class="empty">Sem operacionais.</p>';
   $("batchMoves").innerHTML = batchMoves.map(m => `<label class="batch-choice"><strong>${escape(m.nome)}</strong><input class="batch-move" type="checkbox" value="${m.id}"></label>`).join("") || '<p class="empty">Sem manobras.</p>';
   syncBatch();
 };
 
-const syncBatch = () => {
-  const users = [...document.querySelectorAll(".batch-user")];
-  const moves = [...document.querySelectorAll(".batch-move")];
-  const nUsers = users.filter(x => x.checked).length;
-  const nMoves = moves.filter(x => x.checked).length;
-  $("batchUsersCount").textContent = `${nUsers} selecionado${nUsers === 1 ? "" : "s"}`;
-  $("batchMovesCount").textContent = `${nMoves} selecionada${nMoves === 1 ? "" : "s"}`;
+export const selecaoLote = () => {
+  const ids = cl => [...$("cf").querySelectorAll(cl+":checked")].map(x=>x.value);
+  const pessoas = ids(".batch-user"), manobras = ids(".batch-move");
+  return { pessoas, manobras, lote:prepararLote(state.people,state.moves,pessoas,manobras) };
+};
+
+export const syncBatch = () => {
+  const { pessoas,manobras,lote } = selecaoLote();
+  const n = pessoas.length, m = manobras.length, total = lote.pares.length;
+  const escolhas = (sel,elemento) => {
+    const lista = [...$("cf").querySelectorAll(sel)];
+    const nomes = lista.filter(x=>x.checked).map(x=>x.closest("label").querySelector("strong").textContent);
+    elemento.textContent = nomes.length
+      ? nomes.slice(0,2).join(" · ")+(nomes.length>2 ? " (+"+(nomes.length-2)+")" : "")
+      : "0 de "+lista.length;
+  };
+  escolhas(".batch-user",$("batchUsersCount"));
+  escolhas(".batch-move",$("batchMovesCount"));
   const btn = $("batchSubmit");
-  btn.disabled = !(nUsers && nMoves);
-  btn.textContent = nUsers && nMoves ? `+ Registar ${nUsers * nMoves} registo${nUsers * nMoves === 1 ? "" : "s"}` : "Seleciona operacionais e manobras";
+  const nota = $("batchPreview");
+  const dia = $("customDateToggle").checked ? $("customDate").value : localDateKey();
+  const aviso = excecoes(lote);
+  nota.classList.toggle("hide",!(n&&m));
+  nota.textContent = [dia ? formatDate(dia) : "Escolhe a data",aviso ? "Excluídos · "+aviso : "",
+    lote.alterado ? "Seleção desatualizada. Volta a abrir Gestão." : ""].filter(Boolean).join("  /  ");
+  if (btn.classList.contains("busy")) return;
+  btn.disabled = !total || lote.alterado || !dia || dia>localDateKey();
+  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : "Seleciona operacionais e manobras";
 };
 
 const renderMovesList = () => {
@@ -1571,7 +1690,6 @@ export const setTelefericoAssignment = async (userId, checked, checkbox) => {
   if (checkbox) checkbox.checked = state.specialAssignments.has(String(userId));
   if (panelVisible("manage")) renderUsers();
   if (panelVisible("team")) renderTeam();
-  renderMoveSelect();
   if (panelVisible("reg")) renderMine();
 };
 
@@ -1596,7 +1714,6 @@ export const setOnlyTeleferico = async (userId, checked, checkbox) => {
     if (p) p.so_teleferico = checked;
     if (panelVisible("manage")) renderUsers();
     if (panelVisible("team")) renderTeam();
-    renderMoveSelect();
     if (panelVisible("reg")) renderMine();
     toast(checked ? "Marcado como só teleférico." : "Marca removida.", "ok");
   } catch (_) {
@@ -1780,6 +1897,8 @@ export const closeSimpleModal = (id) => {
 };
 
 export const closeModals = () => {
+  if (flags.confirmResolver) $("confirmCancel").click();
+  if (flags.cancelarPosicao) flags.cancelarPosicao();
   closePasswordConfirm(false);
   document.querySelectorAll(".modal-overlay").forEach(m => m.classList.add("hide"));
   updateModalOverflow();
