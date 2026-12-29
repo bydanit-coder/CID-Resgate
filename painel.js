@@ -1,6 +1,6 @@
-import { escape as esc, formatDate } from "./utils.js";
+import { escape as esc, formatDate, isSpecialMove } from "./utils.js";
 import { hoje } from "./datas.js";
-import { prontidao, percentagem } from "./prontidao.js";
+import { aplicavel, interno, percentagem } from "./prontidao.js";
 import { prioridades, cobertura, prazos, evolucao, nomePosicao, inicioJanela, JANELA } from "./instrucao.js";
 
 const plural = (n,um,varios) => n + " " + (n===1 ? um : varios);
@@ -9,10 +9,10 @@ const vazio = txt => `<p class="ip-vazio">${txt}</p>`;
 const pagina = (itens, limite, desenhar) => `<ul class="ip-lista">${itens.slice(0,limite).map(desenhar).join("")}</ul>` +
   (limite < itens.length ? `<button type="button" class="ip-mais" data-mais>Ver mais · ${itens.length-limite} restantes</button>` : "");
 
-function treinos(lista, total, individual, limite) {
-  if (!total) return vazio("Sem operacionais elegíveis para estas manobras.");
-  if (!lista.length) return vazio("Todas as manobras e posições aplicáveis estão a verde.");
-  return `<p class="ip-nota">Confirma primeiro os casos sem registo. As restantes prioridades seguem a data da última prática, da mais antiga à mais recente. Cada posição conta em separado.</p>` +
+function treinos(lista, individual, limite) {
+  if (!lista.length) return vazio("Todas as manobras de resgate com cordas estão a verde.");
+  return `<p class="ip-titulo">Resgate com cordas</p>
+    <p class="ip-nota">Confirma primeiro os casos sem registo. Seguem-se as manobras com a prática mais antiga.</p>` +
     pagina(lista,limite,(x,i) => {
       const texto = x.data ? "Última prática em " + formatDate(x.data) : "Confirmar histórico";
       const valor = x.data ? x.dias+" dias" : "Sem registo";
@@ -80,10 +80,15 @@ function grafico(serie,comAuditoria) {
 export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titulo, individual=false,
   cursosVisiveis=false, comAuditoria=false, turno=null, obterEvolucao=null, obterFrequencias=null, soTele=false}) {
   if (!node) return;
-  const lista = prioridades(pessoas,manobras,estado,ref);
+  const cordas = manobras.filter(m => !isSpecialMove(m));
+  const tele = manobras.filter(isSpecialMove);
+  const elegivel = grupo => p => interno(p) && grupo.some(m=>aplicavel(p,m));
+  const temCordas = elegivel(cordas), temTele = elegivel(tele);
+  const lista = soTele ? [] : prioridades(pessoas,manobras,estado,ref);
   const datas = cursosVisiveis ? prazos(pessoas,ref) : [];
-  const opcoes = soTele ? [["posicoes","Teleférico"],["treinos","Prioridades"]] :
-    [["treinos","Prioridades"],["posicoes","Teleférico"]];
+  const opcoes = [];
+  if (!soTele && (pessoas.some(temCordas) || !pessoas.some(temTele))) opcoes.push(["treinos","Prioridades"]);
+  if (soTele || pessoas.some(temTele)) opcoes.push(["posicoes","Teleférico"]);
   if (cursosVisiveis) opcoes.push(["cursos","Cursos"]);
   if (obterEvolucao) opcoes.push(["evolucao","Evolução"]);
   const filtro = !individual && pessoas.length>1;
@@ -94,9 +99,9 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
       <span class="ip-resumo"></span><span class="ip-seta" aria-hidden="true"></span>
     </summary>
     <div class="ip-conteudo">
-      <div class="ip-opcoes" role="group" aria-label="Análise da instrução">
+      ${opcoes.length > 1 ? `<div class="ip-opcoes" role="group" aria-label="Análise da instrução">
         ${opcoes.map(([id,nome])=>`<button type="button" data-vista="${id}">${nome}</button>`).join("")}
-      </div>
+      </div>` : ""}
       ${filtro ? `<select aria-label="Operacional a analisar" class="ip-pessoa"><option value="">Todos os operacionais (${pessoas.length})</option>${membros.map(p=>`<option value="${esc(p.id)}">${idPessoa(p)}</option>`).join("")}</select>` : ""}
       <div class="ip-saida" aria-live="polite"></div>
     </div>
@@ -109,16 +114,18 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
     const avisos = cursosGrupo.filter(x => x.grupo!=="valido");
     const destaque = avisos[0];
     const aviso = destaque ? `<span class="ip-aviso">${unico ? "" : idPessoa(destaque.p)+" · "}${destaque.tipo.toUpperCase()} · ${prazoTexto(destaque)}${avisos.length>1 ? " (+"+(avisos.length-1)+")" : ""}</span>` : "";
-    const m = prontidao(grupo,manobras,estado,ref);
+    const haCordas = !soTele && grupo.some(temCordas);
+    const nTele = grupo.filter(temTele).length;
     const total = new Set(itens.map(x=>x.p.id)).size;
-    const nota = !m.elegiveis ? "Sem elegíveis" : !itens.length ? "Todas as práticas a verde" :
-      (unico ? esc(itens[0].nome)+" · "+(itens[0].data ? itens[0].dias+" dias" : "Sem registo") :
-      plural(total,"operacional","operacionais")+" · "+plural(itens.length,"prioridade","prioridades"));
+    const nota = !haCordas || (vista==="posicoes" && nTele) ? (nTele ? "Teleférico · "+(unico ? "Posições 1, 2, T e VE" : plural(nTele,"operacional","operacionais")) : "Sem elegíveis") :
+      !itens.length ? "Cordas · Todas as manobras a verde" :
+      unico ? "Cordas · "+esc(itens[0].nome)+" · "+(itens[0].data ? itens[0].dias+" dias" : "Sem registo") :
+      "Cordas · "+plural(total,"operacional","operacionais")+" · "+plural(itens.length,"prioridade","prioridades");
     const nome = unico && !individual ? idPessoa(grupo[0]) : esc(titulo);
     painel.querySelector(".ip-resumo").innerHTML = `<strong>${nome}</strong><small>${nota}</small>${aviso}`;
     const botao = painel.querySelector('[data-vista="cursos"]');
     if (botao) botao.textContent = avisos.length ? "Cursos (" + avisos.length + ")" : "Cursos";
-    return m.elegiveis;
+    return {haCordas,nTele};
   }
   atualizarResumo(pessoas,lista,datas,individual);
   async function mostrar() {
@@ -130,10 +137,15 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
     const unico = individual || !!id;
     const pessoa = unico ? grupo[0]?.id : null;
     const itens = lista.filter(corresponde), cursosGrupo = datas.filter(corresponde);
-    const elegiveis = atualizarResumo(grupo,itens,cursosGrupo,unico);
-    painel.querySelectorAll("button[data-vista]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.vista===vista)));
+    const {haCordas,nTele} = atualizarResumo(grupo,itens,cursosGrupo,unico);
+    if (vista==="treinos" && !haCordas && nTele) vista="posicoes";
+    if (vista==="posicoes" && !nTele && haCordas) vista="treinos";
+    painel.querySelectorAll("button[data-vista]").forEach(b=>{
+      b.disabled = b.dataset.vista==="treinos" ? !haCordas : b.dataset.vista==="posicoes" && !nTele;
+      b.setAttribute("aria-pressed",String(b.dataset.vista===vista));
+    });
     if (vista==="treinos") {
-      saida.innerHTML = treinos(itens,elegiveis,unico,limite);
+      saida.innerHTML = haCordas ? treinos(itens,unico,limite) : vazio("Sem operacionais elegíveis para resgate com cordas.");
     } else if (vista==="cursos") {
       saida.innerHTML = cursos(cursosGrupo,unico,limite);
     } else if (vista==="posicoes") {

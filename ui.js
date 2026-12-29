@@ -187,23 +187,44 @@ export const applicableMovesForUser = uid => {
   return state.moves.filter(m => aplicavel(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
 };
 
+// Mantém a ordem própria de cada lista dentro de cada área.
+function porArea(itens, desenhar, especial=isSpecialMove) {
+  const cordas = [], tele = [];
+  for (const item of itens) (especial(item) ? tele : cordas).push(item);
+  return [["cordas","Resgate com cordas",cordas],["tele","Teleférico",tele]].map(([area,titulo,grupo])=>
+    grupo.length ? `<section class="area-manobras" data-area="${area}"><h3>${titulo}</h3>${grupo.map(desenhar).join("")}</section>` : ""
+  ).join("");
+}
+
 // A pesquisa restringe apenas os cartões já carregados, nunca o índice nem o histórico.
-function filtrarCartoes(lista, seletor, titulo, termo, disponiveis=false) {
+function filtrarCartoes(lista, botoes, seletor, titulo, termo, disponiveis=false) {
   const filtro = normalizar(termo);
-  const cartoes = lista.querySelectorAll(seletor);
+  const grupos = lista.querySelectorAll(".area-manobras");
+  const total = lista.querySelectorAll(seletor).length;
+  const mostrarAreas = total>6 && grupos.length>1;
+  botoes.classList.toggle("hide",!mostrarAreas);
+  if (!mostrarAreas) botoes.querySelector("input").checked = true;
+  const area = botoes.querySelector("input:checked").value;
   let visiveis = 0;
-  for (const card of cartoes) {
-    const visivel = (!disponiveis || !card.disabled) &&
-      (!filtro || normalizar(card.querySelector(titulo).textContent).includes(filtro));
-    card.classList.toggle("hide",!visivel);
-    if (visivel) visiveis++;
+  for (const grupo of grupos) {
+    const incluir = !area || area === grupo.dataset.area;
+    let n = 0;
+    for (const card of grupo.querySelectorAll(seletor)) {
+      const visivel = incluir && (!disponiveis || !card.disabled) &&
+        (!filtro || normalizar(card.querySelector(titulo).textContent).includes(filtro));
+      card.classList.toggle("hide",!visivel);
+      if (visivel) n++;
+    }
+    grupo.classList.toggle("hide",n === 0);
+    grupo.classList.toggle("unica",n === 1);
+    visiveis += n;
   }
-  return { visiveis, total:cartoes.length };
+  return {visiveis,total};
 }
 
 export function filtrarManobras() {
   const disponiveis = $("soDisponiveis").checked;
-  const {visiveis,total} = filtrarCartoes($("myStatus"),"[data-manobra]","strong",$("procurarManobra").value,disponiveis);
+  const {visiveis,total} = filtrarCartoes($("myStatus"),$("areaReg"),"[data-manobra]","strong",$("procurarManobra").value,disponiveis);
   $("contaManobras").textContent = `${visiveis} de ${total}`;
   $("semManobra").classList.toggle("hide", !total || visiveis>0);
   $("semManobra").querySelector("span").textContent = disponiveis
@@ -211,7 +232,7 @@ export function filtrarManobras() {
 }
 
 export function filtrarEquipa() {
-  const {visiveis,total} = filtrarCartoes($("teams"),".team-card",".team-name",$("procurarEquipa").value);
+  const {visiveis,total} = filtrarCartoes($("teams"),$("areaEquipa"),".team-card",".team-name",$("procurarEquipa").value);
   $("semManobraEquipa").classList.toggle("hide", !total || visiveis>0);
 }
 
@@ -250,6 +271,7 @@ export const renderMine = async (force = false) => {
   $("diaRegisto").textContent = "Hoje · "+formatDate(localDateKey());
   $("totalHoje").disabled = true;
   $("totalHoje").textContent = "A carregar…";
+  $("mineArea").classList.add("hide");
   $("semManobra").classList.add("hide");
   $("pesquisaManobras").classList.add("hide");
   $("myStatus").innerHTML = skStatus();
@@ -273,16 +295,32 @@ export const renderMine = async (force = false) => {
   return true;
 };
 
-const renderMineDom = () => {
-  const total = state.myRows.length;
+// A escolha da área só afeta o histórico. As avaliações usam sempre todos os registos.
+export const rerenderMinePage = () => {
+  const filtro = $("mineArea");
+  const eTele = r => isSpecialMoveId(r.manobra_id) || isSpecialMove(r.manobras) || r.posicao != null;
+  const misto = state.myRows.some(eTele) && state.myRows.some(r=>!eTele(r));
+  filtro.classList.toggle("hide",!misto);
+  if (!misto) filtro.value = "";
+  const registos = filtro.value ? state.myRows.filter(r=>eTele(r)===(filtro.value==="tele")) : state.myRows;
+  const total = registos.length;
   const pages = Math.max(1, Math.ceil(total / MINE_PAGE));
   if (state.myPage > pages) state.myPage = pages;
   const start = (state.myPage - 1) * MINE_PAGE;
-  const pageRows = state.myRows.slice(start, start + MINE_PAGE);
-  $("mineCount").textContent = `${total} registo${total === 1 ? "" : "s"}`;
+  const pageRows = registos.slice(start, start + MINE_PAGE);
+  $("mineCount").textContent = filtro.value ? contagem(total)+" · "+filtro.selectedOptions[0].textContent : contagem(total);
   $("mine").innerHTML = pageRows.length
     ? pageRows.map(x => `<div class="mine-row"><strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · " + escape(posLabel(x.posicao)) : ""}</strong><small>${formatDate(x.realizado_em)}</small></div>`).join("")
     : '<p class="empty">Ainda não tens registos.</p>';
+  const pager = $("minePager");
+  pager.classList.toggle("hide", total <= MINE_PAGE);
+  $("minePageInfo").textContent = `Página ${pages ? state.myPage : 1} de ${pages}`;
+  $("minePrev").disabled = state.myPage <= 1;
+  $("mineNext").disabled = state.myPage >= pages;
+};
+
+const renderMineDom = () => {
+  rerenderMinePage();
   const applicable = applicableMovesForUser(state.user?.id);
   const ref = localDateKey(), meus = criarEstado();
   for (const r of state.myRows) acumular(meus, { ...r, user_id:state.user.id }, ref);
@@ -302,17 +340,10 @@ const renderMineDom = () => {
     $("procurarManobra").value="";
     $("soDisponiveis").checked=false;
   }
-  $("myStatus").innerHTML = applicable.map(m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref))).join("")
+  $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)))
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
   filtrarManobras();
-  const pager = $("minePager");
-  pager.classList.toggle("hide", total <= MINE_PAGE);
-  $("minePageInfo").textContent = `Página ${pages ? state.myPage : 1} de ${pages}`;
-  $("minePrev").disabled = state.myPage <= 1;
-  $("mineNext").disabled = state.myPage >= pages;
 };
-
-export const rerenderMinePage = () => renderMineDom();
 
 const renderTeamUserFilter = () => {
   const container = $("teamUserFilter");
@@ -540,8 +571,7 @@ export const renderCordasManobras = async () => {
   const { data, error } = await ler(()=>db.from("manobras").select("id,nome,ativo,especial").order("nome")).catch(error=>({error}));
   if (error) { box.innerHTML = repetir("mv","Não foi possível obter as manobras."); return false; }
 
-  const ativas = (data || []).filter(m => m.ativo && !m.especial);
-  const especial = (data || []).find(m => m.especial && m.ativo);
+  const ativas = (data || []).filter(m => m.ativo);
   const inativas = (data || []).filter(m => !m.ativo);
 
   const linha = (m, isEsp = false) => `
@@ -563,7 +593,7 @@ export const renderCordasManobras = async () => {
   box.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
       <h2>Manobras</h2>
-      <span style="padding:2px 9px;border-radius:10px;background:var(--blue-soft);color:var(--navy);font-size:.72rem;font-weight:800;border:1px solid var(--line)">${ativas.length + (especial ? 1 : 0)} ativa${ativas.length + (especial ? 1 : 0) === 1 ? "" : "s"}</span>
+      <span style="padding:2px 9px;border-radius:10px;background:var(--blue-soft);color:var(--navy);font-size:.72rem;font-weight:800;border:1px solid var(--line)">${ativas.length} ativa${ativas.length === 1 ? "" : "s"}</span>
     </div>
 
     <div style="display:flex;gap:8px;margin-bottom:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);align-items:center">
@@ -572,8 +602,7 @@ export const renderCordasManobras = async () => {
     </div>
 
     <div style="display:grid;gap:8px">
-      ${especial ? linha(especial, true) : ""}
-      ${ativas.length ? ativas.map(m => linha(m, false)).join("") : '<p class="empty">Sem manobras ativas.</p>'}
+      ${porArea(ativas,m=>linha(m,isSpecialMove(m))) || '<p class="empty">Sem manobras ativas.</p>'}
     </div>
 
     ${inativas.length ? `
@@ -1471,8 +1500,9 @@ box.innerHTML = `
   + curso("RU", "curso_ru", !!p.curso_ra, false)
   + curso("RT", "curso_rt", !!p.curso_ra, !p.curso_ru && !p.curso_rt)}
 </div>
+${interno(p) ? `<strong>Prontidão geral · ${percentagem(metricsForPeople([p]).valor)}</strong>` : ""}
 <div id="planoFicha"></div>
-${extAtivo ? "" : `<h3>Manobras · Prontidão ${percentagem(metricsForPeople([p]).valor)}</h3>
+${extAtivo || soTelef ? "" : `<h3>Resgate com cordas · ${percentagem(metricsForPeople([p],moves).valor)}</h3>
 <div class="my-status">${rows || '<p class="empty">Sem manobras.</p>'}</div>`}
 ${isTelef ? `
   <div style="margin-top:10px;border:1px solid ${teleCol.bd};border-left:4px solid ${teleCol.bd};border-radius:8px;background:${teleCol.bg};padding:8px">
@@ -1486,7 +1516,7 @@ if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 
 const cartoesManobras = people => {
   const ref = localDateKey();
-  return [...state.moves].map(m => {
+  const cartoes = state.moves.map(m => {
     const special = isSpecialMove(m);
     const elementos = people.filter(p => aplicavel(p,m)).map(p => {
       const r = resultado(p,m,state,ref);
@@ -1508,8 +1538,8 @@ const cartoesManobras = people => {
       </button>
       <div class="details"><div class="details-inner"><div class="op-grid" ${grelha}>${detalhe || '<p class="empty">Sem elegíveis.</p>'}</div></div></div></article>`;
     return { html, special, valor, nome:m.nome };
-  }).sort((a,b) => Number(a.special)-Number(b.special) ||
-    (a.valor ?? 101)-(b.valor ?? 101) || byName(a,b)).map(x => x.html).join("");
+  }).sort((a,b) => (a.valor ?? 101)-(b.valor ?? 101) || byName(a,b));
+  return porArea(cartoes,x=>x.html,x=>x.special);
 };
 
 export const renderTeam = async () => {
@@ -1519,6 +1549,7 @@ export const renderTeam = async () => {
     $("planoEquipa").replaceChildren();
     $("semManobraEquipa").classList.add("hide");
     $("pesquisaEquipa").classList.add("hide");
+    $("areaEquipa").classList.add("hide");
     $("teams").innerHTML = skTeam();
     renderReadiness(null,null);
     $("teamReadiness").textContent = "A atualizar…";
@@ -1543,6 +1574,7 @@ export const renderTeam = async () => {
   } catch {
     if (token !== tokens.team) return;
     $("pesquisaEquipa").classList.add("hide");
+    $("areaEquipa").classList.add("hide");
     $("semManobraEquipa").classList.add("hide");
     $("planoEquipa").replaceChildren();
     $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
@@ -1594,9 +1626,9 @@ export const refreshManage = async (inicio=false) => {
 
 const renderBatch = () => {
   const selecionados = selecaoLote();
-  const batchMoves = [...state.moves].sort((a, b) => (isSpecialMove(a) ? 1 : 0) - (isSpecialMove(b) ? 1 : 0) || byName(a, b));
+  const batchMoves = [...state.moves].sort(byName);
   $("batchUsers").innerHTML = state.people.filter(interno).map(p => `<label class="batch-choice"><strong>nº ${escape(p.numero_operacional || "—")}${p.so_teleferico ? ' <small style="font-weight:600;color:var(--muted)">· só teleférico</small>' : ""}</strong><input class="batch-user" type="checkbox" value="${p.id}"></label>`).join("") || '<p class="empty">Sem operacionais.</p>';
-  $("batchMoves").innerHTML = batchMoves.map(m => `<label class="batch-choice"><strong>${escape(m.nome)}</strong><input class="batch-move" type="checkbox" value="${m.id}"></label>`).join("") || '<p class="empty">Sem manobras.</p>';
+  $("batchMoves").innerHTML = porArea(batchMoves,m => `<label class="batch-choice"><strong>${escape(m.nome)}</strong><input class="batch-move" type="checkbox" value="${m.id}"></label>`) || '<p class="empty">Sem manobras.</p>';
   for (const [classe,lista] of [["batch-user",selecionados.pessoas],["batch-move",selecionados.manobras]]) {
     for (const item of $("cf").querySelectorAll("."+classe)) item.checked=lista.includes(item.value);
   }
@@ -1634,13 +1666,12 @@ export const syncBatch = () => {
 };
 
 const renderMovesList = () => {
-  const sorted = [...state.moves].sort((a, b) => (isSpecialMove(b) ? 1 : 0) - (isSpecialMove(a) ? 1 : 0) || byName(a, b));
-  $("moves").innerHTML = sorted.map(m => {
+  $("moves").innerHTML = porArea([...state.moves].sort(byName),m => {
     if (isSpecialMove(m)) {
       return `<div class="row move-special"><button class="move-toggle" type="button"><strong>${escape(m.nome)}</strong><small>Operacionais de teleférico</small></button><div class="move-assign hide">${renderTelefericoAssignments()}</div></div>`;
     }
     return `<div class="row"><strong>${escape(m.nome)}</strong></div>`;
-  }).join("") || '<p class="empty">Sem manobras.</p>';
+  }) || '<p class="empty">Sem manobras.</p>';
 };
 
 const renderTelefericoAssignments = () => {
@@ -1744,7 +1775,10 @@ const renderFindFilters = (reset = false) => {
   const currentUser = reset ? "" : findUser.value;
   const currentMove = reset ? "" : findMove.value;
   findUser.innerHTML = '<option value="">Todos</option>' + state.people.map(p => `<option value="${p.id}">${escape(p.nome || p.numero_operacional)}${p.so_teleferico ? " · só teleférico" : ""}</option>`).join("");
-  findMove.innerHTML = '<option value="">Todas</option>' + state.moves.map(m => `<option value="${m.id}">${escape(m.nome)}</option>`).join("");
+  const opcoes = (nome,lista) => lista.length ? `<optgroup label="${nome}">${lista.map(m=>
+    `<option value="${m.id}">${escape(m.nome)}</option>`).join("")}</optgroup>` : "";
+  findMove.innerHTML = '<option value="">Todas</option>' + opcoes("Resgate com cordas",state.moves.filter(m=>!isSpecialMove(m))) +
+    opcoes("Teleférico",state.moves.filter(isSpecialMove));
   if (reset) { findUser.value = ""; findMove.value = ""; findDate.value = ""; }
   else {
     findUser.value = [...findUser.options].some(o => o.value === currentUser) ? currentUser : "";

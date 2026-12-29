@@ -72,11 +72,11 @@ def comparar(caixa, pct):
 def companhia(p, measure):
     assert not p.evaluate("calls.some(c=>['registos','auditoria'].includes(c[0]))")
     caixa = abrir(p, 'Companhia')
-    assert '10 prioridades' in caixa.inner_text()
-    assert caixa.locator('.ip-item').count() == 6
-    caixa.locator('[data-mais]').click()
-    assert caixa.locator('.ip-item').count() == 10
-    assert '9102' in caixa.locator('.ip-item').first.inner_text()
+    assert '3 prioridades' in caixa.inner_text()
+    assert caixa.locator('.ip-item strong').all_text_contents() == ['Progressão em corda'] * 3
+    assert '9103' in caixa.locator('.ip-item').first.inner_text()
+    assert 'Teleférico' not in caixa.locator('.ip-saida').inner_text()
+    assert 'posição' not in caixa.locator('.ip-resumo').inner_text()
     measure('prioridades')
     p.evaluate("failed='registos'")
     vista(caixa, 'evolucao')
@@ -100,14 +100,18 @@ def companhia(p, measure):
     assert 'Cursos (7)' in caixa.inner_text()
     assert 'Até amanhã' in caixa.locator('.ip-item').first.inner_text()
     caixa.locator('.ip-pessoa').select_option('u1')
-    assert 'Cursos (2)' in caixa.inner_text() and '10 prioridades' not in caixa.inner_text()
+    assert 'Cursos (2)' in caixa.inner_text() and '3 prioridades' not in caixa.inner_text()
     assert caixa.locator('.ip-selo').all_text_contents() == ['Até amanhã', '36 dias']
     measure('validades')
     comparar(caixa, '75%')
     vista(caixa, 'treinos')
-    assert caixa.locator('.ip-item').count() == 3 and '9102' not in caixa.locator('.ip-saida').inner_text()
+    assert not caixa.locator('.ip-item').count()
+    assert 'cordas estão a verde' in caixa.locator('.ip-saida').inner_text()
+    caixa.locator('.ip-pessoa').select_option('u3')
+    assert caixa.locator('[data-vista="posicoes"]').is_disabled()
+    assert caixa.locator('.ip-item strong').all_text_contents()==['Progressão em corda']
     caixa.locator('.ip-pessoa').select_option('')
-    assert '10 prioridades' in caixa.inner_text()
+    assert '3 prioridades' in caixa.inner_text()
     caixa.locator('.ip > summary').click()
     assert p.evaluate('tables.registos.length') == 3
 
@@ -207,7 +211,13 @@ def operacao_movel():
     assert p.inner_text('#contaManobras') == '12 de 12'
     assert p.locator('.reg-cartao').first.evaluate("e=>getComputedStyle(e).borderLeftWidth") == '2px'
     chamadas=p.evaluate("calls.length")
+    p.tap('#areaReg input[value=tele]')
+    assert p.inner_text('#contaManobras')=='1 de 12' and p.is_visible('#myStatus .reg-tele')
+    p.tap('#areaReg input[value=cordas]')
+    assert p.inner_text('#contaManobras')=='11 de 12' and not p.is_visible('#myStatus .reg-tele')
     p.tap('#soDisponiveis')
+    assert p.inner_text('#contaManobras')=='10 de 12'
+    p.tap('#areaReg input[value=""]')
     assert p.inner_text('#contaManobras') == '11 de 12'
     assert not p.locator('[data-manobra="1"]').is_visible()
     p.fill('#procurarManobra','elevacao')
@@ -219,7 +229,9 @@ def operacao_movel():
     assert ok['y']>p.viewport_size['height']*.75 and ok['height']>=48, ok
     p.tap('#confirmCancel')
     assert p.evaluate("calls.length") == chamadas and p.evaluate('tables.registos.length') == 3
+    assert p.locator('#myStatus .area-manobras h3:visible').all_text_contents()==['Resgate com cordas']
     p.fill('#procurarManobra','teleferico')
+    assert p.locator('#myStatus .area-manobras h3:visible').all_text_contents()==['Teleférico']
     for num in (2,3,4):
         p.tap('[data-manobra="2"]')
         p.wait_for_selector('#posModal:visible')
@@ -228,6 +240,7 @@ def operacao_movel():
         p.wait_for_function('n=>tables.registos.length===n && !document.querySelector("#myStatus[aria-busy]")',arg=num+2)
     assert p.locator('#semManobra').is_visible()
     assert p.inner_text('#contaManobras') == '0 de 12'
+    assert not p.locator('#myStatus .area-manobras h3:visible').count()
     p.clock.set_fixed_time(datetime.datetime(2026,12,29,0,1,tzinfo=datetime.timezone.utc))
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     p.wait_for_selector('[data-manobra="2"]:enabled')
@@ -244,12 +257,18 @@ def operacao_movel():
     chamadas=p.evaluate('calls.length')
     pct=p.inner_text('#ringPct')
     assert '24 avaliações' in p.inner_text('#teamReadiness')
+    p.tap('#areaEquipa input[value=tele]')
+    assert p.locator('#teams .team-card:visible').count()==1 and p.is_visible('#teams .team-card-tall')
+    assert p.inner_text('#ringPct') == pct
+    p.tap('#areaEquipa input[value=cordas]')
+    assert p.locator('#teams .team-card:visible').count()==11
     p.fill('#procurarEquipa','elevacao')
     assert p.locator('#teams .team-card:visible').count()==1
+    assert p.locator('#teams .area-manobras h3:visible').all_text_contents()==['Resgate com cordas']
     assert p.inner_text('#ringPct') == pct
     p.fill('#procurarEquipa','inexistente')
     p.tap('#limparPesquisaEquipa')
-    assert p.locator('#teams .team-card:visible').count()==12
+    assert p.locator('#teams .team-card:visible').count()==12 and p.is_checked('#areaEquipa input[value=""]')
     p.tap('#filtroEquipa summary')
     p.locator('.team-user-check[data-u="u1"]').check()
     assert '12 avaliações' in p.inner_text('#teamReadiness')
@@ -336,6 +355,28 @@ def testar_rede():
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    p = init('operacional',320)
+    p.click('#totalHoje')
+    p.select_option('#mineArea','tele')
+    assert 'Teleférico' in p.inner_text('#mine') and 'Progressão' not in p.inner_text('#mine')
+    p.select_option('#mineArea','cordas')
+    assert 'Progressão' in p.inner_text('#mine') and 'Teleférico' not in p.inner_text('#mine')
+    assert p.inner_text('#totalHoje')=='2 registos'
+    p.click('#totalHoje')
+    assert p.input_value('#mineArea')=='' and p.locator('#mine .mine-row').count()==2
+    p.evaluate("""async()=>{
+      tables.profiles[0].so_teleferico=true
+      st.profile.so_teleferico=true
+      st.peopleDirty=true
+      await ui.renderMine(true)
+    }""")
+    so_rt = abrir(p,'Meu')
+    assert 'prioridade' not in so_rt.inner_text().lower() and so_rt.locator('.ip-pos').count()==4
+    assert not so_rt.locator('[data-vista="treinos"]').count()
+    assert p.locator('#myStatus .area-manobras h3').all_text_contents()==['Teleférico']
+    assert p.evaluate("escritas===0 && tables.registos.length===3")
+    p.close()
+    print('Histórico por área e perfil só Teleférico OK')
     testar_rede()
     testar_temas()
     operacao_movel()
@@ -366,9 +407,9 @@ with sync_playwright() as pw:
         p.wait_for_timeout(300)
         tele = abrir(p, 'Tele')
         assert tele.locator('.ip-pos').count() == 4
-        assert tele.locator('[data-vista]').count() == 2
-        vista(tele, 'treinos')
-        assert 'Progressão' not in tele.inner_text()
+        assert not tele.locator('[data-vista="treinos"]').count()
+        assert 'prioridade' not in tele.inner_text().lower() and 'Progressão' not in tele.inner_text()
+        assert 'Teleférico' in tele.locator('.ip-resumo').inner_text()
         measure('tele')
         assert 'Hoje' in p.inner_text('#ov')
         assert p.locator('.tele-pos-reg:visible,.val-chip:visible').evaluate_all(
@@ -385,6 +426,8 @@ with sync_playwright() as pw:
         p.wait_for_timeout(330)
         turno = abrir(p, 'Turno')
         assert turno.locator('.ip-pessoa option').count() == 3
+        assert 'cordas estão a verde' in turno.locator('.ip-saida').inner_text()
+        assert p.locator('#ov .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
         comparar(turno, '63%')
         measure('detalhe')
         tab(p, 'tu')
@@ -403,6 +446,8 @@ with sync_playwright() as pw:
         assert 'Hoje' in p.inner_text('#tu .my-status')
         assert '50%' in p.inner_text('#tu') and '75%' in p.inner_text('#tu')
         ficha = abrir(p, 'Ficha')
+        assert 'cordas estão a verde' in ficha.locator('.ip-saida').inner_text()
+        assert 'Resgate com cordas · 100%' in p.inner_text('#tu')
         comparar(ficha, '75%')
         assert 'Cursos (2)' in ficha.inner_text()
         measure('ficha')
@@ -439,7 +484,8 @@ with sync_playwright() as pw:
         p = init('operacional', width)
         assert '50%' in p.inner_text('#myStatus')
         meu = abrir(p, 'Meu')
-        assert meu.locator('.ip-item').count() == 3
+        assert not meu.locator('.ip-item').count() and 'cordas estão a verde' in meu.inner_text()
+        assert p.locator('#myStatus .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
         comparar(meu, '75%')
         assert 'estimativas' in meu.inner_text()
         vista(meu, 'cursos')
@@ -455,7 +501,8 @@ with sync_playwright() as pw:
         p.click('#teams .team-card-tall .team-toggle')
         p.wait_for_timeout(400)
         equipa = abrir(p, 'Equipa')
-        assert equipa.locator('.ip-item').count() == 3
+        assert not equipa.locator('.ip-item').count() and 'cordas estão a verde' in equipa.inner_text()
+        assert p.locator('#teams .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
         assert equipa.locator('[data-vista]').count() == 2
         assert '9102' not in equipa.inner_text()
         vista(equipa, 'posicoes')
@@ -470,7 +517,7 @@ with sync_playwright() as pw:
         p.click('#clearTeamFilter')
         p.wait_for_timeout(1100)
         assert p.inner_text('#ringPct') == '63%'
-        assert '7 prioridades' in p.inner_text('#planoEquipa')
+        assert 'Cordas · Todas as manobras a verde' in p.inner_text('#planoEquipa')
         assert 'Todo o turno' in p.inner_text('#teamSelection')
         p.locator('#filtroEquipa > summary').click()
         p.wait_for_timeout(330)
@@ -478,7 +525,7 @@ with sync_playwright() as pw:
         p.locator('.team-user-check[data-u="u1"]').check()
         p.wait_for_timeout(1150)
         assert p.inner_text('#ringPct') == '100%'
-        assert 'Todas as práticas a verde' in p.inner_text('#planoEquipa')
+        assert 'Cordas · Todas as manobras a verde' in p.inner_text('#planoEquipa')
         p.close()
         print('Aprovado', width)
     # Registo pessoal em dois toques. O primeiro só abre a confirmação.
@@ -491,6 +538,12 @@ with sync_playwright() as pw:
         st.movesDirty=true
     }""")
     tab(p,'reg')
+    meu = abrir(p,'Meu')
+    assert meu.locator('.ip-item').count()==6
+    meu.locator('[data-mais]').click()
+    assert meu.locator('.ip-item').count()==15
+    assert 'Teleférico' not in meu.locator('.ip-saida').inner_text()
+    meu.locator('.ip > summary').click()
     p.fill('#procurarManobra','inexistente')
     assert p.locator('#semManobra').is_visible()
     p.fill('#procurarManobra','elevacao')
@@ -576,6 +629,8 @@ with sync_playwright() as pw:
             assert not p.evaluate("calls.some(c=>c[0]==='auditoria')")
             tab(p, 'manage')
             assert p.locator('.batch-user').count() == 2
+            assert p.locator('#batchMoves .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
+            assert p.locator('#findMove optgroup').count()==2
             p.locator('#cf summary').first.click()
             p.wait_for_timeout(300)
             p.locator('#cf summary').last.click()

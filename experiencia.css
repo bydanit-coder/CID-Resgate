@@ -31,7 +31,7 @@ body{min-height:100vh}
 .resumo-dia{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--sub);font-size:.85rem;font-weight:600;margin:-2px 0 6px;flex-wrap:wrap}
 #rm{margin:0 0 12px;overflow-wrap:anywhere}
 #myStatus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#myStatus>.reg-tele,#myStatus>.repetir,#myStatus>.empty,#myStatus>.reg-cartao:only-child,#myStatus>.reg-cartao:nth-last-child(2):nth-child(odd):has(+ .reg-tele){grid-column:1/-1}
+#myStatus>.repetir,#myStatus>.empty,.area-manobras.unica>*,.area-manobras>.reg-tele{grid-column:1/-1}
 .reg-cartao{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:72px;padding:13px;border:1px solid var(--line);background:var(--tile);color:var(--navy);text-align:left;box-shadow:0 2px 4px #0e345009}
 .reg-cartao:enabled:hover,#resultadosFicha button:hover,.tele-chip:hover,.pos-escolhas button:enabled:hover{border-color:var(--blue);background:var(--soft)}
 .reg-cartao:disabled{background:var(--soft);box-shadow:none;opacity:1;cursor:default}
@@ -67,7 +67,7 @@ body{min-height:100vh}
 #team .filtros-equipa:has(details[open]) #clearTeamFilter{max-width:none}
 #team .readiness{margin:8px 0 15px}
 #teamReadiness{font-size:.84rem}
-#teams>.team-card:only-child,#teams>.team-card:nth-last-child(2):nth-child(odd):has(+ .team-card-tall){grid-column:1/-1}
+#teams .team-card:last-child:nth-child(even){grid-column:1/-1}
 #teams .team-card-tall,#teams .team-toggle{min-height:70px}
 .nota-lote{font-size:.86rem;color:var(--sub);line-height:1.4}
 @media(max-width:640px){

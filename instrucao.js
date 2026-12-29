@@ -15,21 +15,18 @@ const compara = new Intl.Collator("pt-PT",{numeric:true,sensitivity:"base"});
 const numero = p => String(p.numero_operacional || p.nome || p.id);
 const porPessoa = (a,b) => compara.compare(numero(a.p),numero(b.p));
 const porNecessidade = (a,b) => a.valor-b.valor || (a.data || "").localeCompare(b.data || "") ||
-  Number(b.posicao === 1)-Number(a.posicao === 1) || compara.compare(a.nome,b.nome) || porPessoa(a,b);
+  compara.compare(a.nome,b.nome) || porPessoa(a,b);
 
+// O Teleférico tem uma análise própria por posição. Não participa na ordenação de Cordas.
 export function prioridades(pessoas, manobras, estado, ref = hoje()) {
+  const cordas = manobras.filter(m => !isSpecialMove(m));
   const lista = [];
   for (const p of pessoas.filter(interno)) {
-    for (const m of manobras) {
+    for (const m of cordas) {
       if (!aplicavel(p,m)) continue;
-      const atual = resultado(p,m,estado,ref);
-      const praticas = isSpecialMove(m) ? atual.pos : [atual];
-      for (const [i,r] of praticas.entries()) {
-        if (r.cor === "g") continue;
-        const posicao = atual.pos ? i+1 : null;
-        const nome = posicao ? "Teleférico · posição " + nomePosicao(posicao) : m.nome;
-        lista.push({ p, manobra:m.id, nome, posicao, ...r, dias:r.data ? diasEntre(r.data,ref) : null });
-      }
+      const r = resultado(p,m,estado,ref);
+      if (r.cor === "g") continue;
+      lista.push({ p, manobra:m.id, nome:m.nome, ...r, dias:r.data ? diasEntre(r.data,ref) : null });
     }
   }
   return lista.sort(porNecessidade);

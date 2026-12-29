@@ -23,7 +23,7 @@ import {
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
 import {
-  localDateKey, isSpecialMove, escape, vibrate, formatDate, MINE_PAGE, FIND_PAGE
+  localDateKey, isSpecialMove, escape, vibrate, formatDate, FIND_PAGE
 } from "./utils.js";
 
 const $ = (id) => document.getElementById(id);
@@ -186,6 +186,9 @@ const resetAuth = () => {
   setBtnBusy($("batchSubmit"),false);
   $("filtroEquipa").open=false;
   $("historicoMeu").open=false;
+  $("areaReg").querySelector("input").checked=true;
+  $("areaEquipa").querySelector("input").checked=true;
+  $("mineArea").value="";
   $("totalHoje").removeAttribute("aria-label");
   for (const d of $("manage").querySelectorAll("details")) d.open=false;
   M("rm",""); M("gm","");
@@ -375,17 +378,21 @@ const registarHoje = async btn => {
 };
 
 const bindForms = () => {
+  $("mineArea").onchange = () => { state.myPage=1; rerenderMinePage(); };
   $("totalHoje").onclick = () => {
     const detalhe = $("historicoMeu");
-    if (state.myPage!==1) { state.myPage=1; rerenderMinePage(); }
+    if (state.myPage!==1 || $("mineArea").value) { $("mineArea").value=""; state.myPage=1; rerenderMinePage(); }
     detalhe.open=true;
     const titulo=detalhe.querySelector("summary");
     titulo.focus({preventScroll:true});
     titulo.scrollIntoView({block:"start"});
   };
+  $("areaReg").onchange = filtrarManobras;
+  $("areaEquipa").onchange = filtrarEquipa;
   $("procurarManobra").oninput = filtrarManobras;
   $("soDisponiveis").onchange = filtrarManobras;
   $("limparManobras").onclick = () => {
+    $("areaReg").querySelector("input").checked=true;
     $("soDisponiveis").checked=false;
     $("procurarManobra").value="";
     filtrarManobras();
@@ -393,6 +400,7 @@ const bindForms = () => {
   };
   $("procurarEquipa").oninput = filtrarEquipa;
   $("limparPesquisaEquipa").onclick = () => {
+    $("areaEquipa").querySelector("input").checked=true;
     $("procurarEquipa").value="";
     filtrarEquipa();
     $("procurarEquipa").focus();
@@ -735,8 +743,7 @@ $("users").addEventListener("click", async (e) => {
     if (state.myPage > 1) { state.myPage--; rerenderMinePage(); $("mine").scrollIntoView({ behavior: "smooth", block: "start" }); }
   };
   $("mineNext").onclick = () => {
-    const pages = Math.max(1, Math.ceil(state.myRows.length / MINE_PAGE));
-    if (state.myPage < pages) { state.myPage++; rerenderMinePage(); $("mine").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (!$("mineNext").disabled) { state.myPage++; rerenderMinePage(); $("mine").scrollIntoView({ behavior: "smooth", block: "start" }); }
   };
   $("allPrev").onclick = () => { if (state.find.page > 1) loadFind(state.find.page - 1, false); };
   $("allNext").onclick = () => { const pages = Math.max(1, Math.ceil(state.find.total / FIND_PAGE)); if (state.find.page < pages) loadFind(state.find.page + 1, false); };

@@ -37,13 +37,25 @@ test("Desempate por número operacional e exclusão de inativos, externos, chefi
   assert.deepEqual(lista.map(x=>x.p.id),["b","a"]);
 });
 
-test("O Teleférico tem quatro prioridades distintas e a posição 1 desempata", () => {
-  const e = estado(reg(rt,ref,1),reg(rt,ref,2),reg(rt,ref,3),reg(rt,ref,4));
-  const lista = prioridades([rt,apenas],manobras,e,ref);
-  assert.equal(lista.length,5);
-  assert.equal(lista[0].posicao,1);
-  assert.deepEqual(lista.filter(x=>x.p===apenas).map(x=>nomePosicao(x.posicao)),["1","2","T","VE"]);
-  assert.deepEqual(lista.filter(x=>x.p===rt).map(x=>x.nome),["Corda"]);
+test("Nenhuma das quatro posições do Teleférico cria prioridades ou altera a ordem de Cordas", () => {
+  const grupo = [rt,apenas,{...rt,id:"c",numero_operacional:"9"}];
+  const base = prioridades(grupo,[corda],estado(),ref);
+  assert.deepEqual(base.map(x=>[x.p.id,x.nome]),[["c","Corda"],["a","Corda"]]);
+  for (const data of [null,"2025-01-02","2026-09-10",ref]) {
+    const e = data ? estado(...[1,2,3,4].map(n=>reg(rt,data,n))) : estado();
+    assert.deepEqual(prioridades(grupo,manobras,e,ref),base);
+    assert.deepEqual(prioridades(grupo,[tele],e,ref),[]);
+    assert.deepEqual(prioridades([apenas],manobras,e,ref),[]);
+    assert.deepEqual(cobertura([rt],manobras,e,ref).map(x=>nomePosicao(x.n)),["1","2","T","VE"]);
+  }
+});
+
+test("Com Cordas a verde, a falta de posição no Teleférico só aparece na cobertura", () => {
+  const e = estado(reg(rt));
+  for (const m of [{...tele,nome:"Designação alternativa"},{...tele,especial:false,nome:" RESGATE EM TELEFÉRICO "}]) {
+    assert.deepEqual(prioridades([rt],[corda,m],e,ref),[]);
+    assert.deepEqual(cobertura([rt],[corda,m],e,ref).map(x=>x.semRegisto),[1,1,1,1]);
+  }
 });
 
 test("Janela de 90 datas civis, incluindo hoje, mesmo na mudança de hora", () => {

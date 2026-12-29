@@ -124,6 +124,13 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 .reg-grid>*,#reg .ip,#historicoMeu,#app #rf .pesquisa{min-width:0;margin:0}
 #rf{grid-column:1;grid-row:1/3}
 #pesquisaManobras{margin-bottom:8px}
+.filtro-area{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:var(--faint);margin:0 0 10px}
+.filtro-area label{position:relative;display:grid;min-width:0;cursor:pointer}
+.filtro-area input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.filtro-area span{display:grid;place-items:center;min-height:44px;background:transparent;color:var(--navy);border-radius:7px;font-size:.84rem;font-weight:700}
+.filtro-area input:checked+span{background:var(--action);color:white}
+.filtro-area input:focus-visible+span{outline:2px solid var(--blue);outline-offset:1px}
+#mineArea{margin-bottom:10px}
 .filtro-linha,.filtro-linha label{display:flex;align-items:center;gap:8px;min-height:44px}
 .filtro-linha{justify-content:space-between;margin-top:3px;color:var(--sub);font-size:.875rem}
 .filtro-linha label{cursor:pointer;font-size:.92rem;font-weight:600}
@@ -157,6 +164,12 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 #app .reg-posicoes span{font-size:.82rem}
 #app .pesquisa input{background:var(--tile);font-size:1rem;border-color:var(--line);border-radius:10px}
 #myStatus{gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.area-manobras{display:grid;grid-column:1/-1;min-width:0;gap:inherit;grid-template-columns:inherit}
+.area-manobras+.area-manobras{margin-top:8px}
+.area-manobras.hide+.area-manobras{margin-top:0}
+#app .area-manobras>h3{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--navy);font-size:.92rem;line-height:1.35}
+.area-manobras>h3::after{content:"";height:1px;flex:1;background:var(--line)}
+#batchMoves .area-manobras>h3{padding:10px 13px}
 .reg-cartao{padding:14px;min-height:78px;border-radius:12px;gap:12px}
 .reg-texto strong{font-size:.95rem;font-weight:680;letter-spacing:-.2px}
 .reg-acao{font-weight:650}
