@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="RSB">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>RSB — Resgate por Cordas</title>
+<link rel="stylesheet" href="./instrucao.css">
 <style>
 :root{--navy:#08233f;--navy2:#0d365c;--blue:#1261a0;--blue-soft:#eaf3fa;--blue-pale:#f4f8fb;--red:#c62032;--red-dark:#9e1727;--red-soft:#fce8eb;--ink:#10212f;--muted:#617383;--line:#cbd9e4;--line-dark:#aebfce;--white:#fff;--green:#177245;--yellow:#9b6700;--danger:#a91e2b;--black:#29323a;--shadow:0 8px 24px rgba(8,35,63,.10);--shadow-soft:0 4px 12px rgba(8,35,63,.07)}
 *{box-sizing:border-box}
@@ -490,7 +491,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   </form>
   <p id="fam" class="msg" role="alert"></p>
 </div>  
-<small>Fase 2 · Lógica e prontidão · ensaio</small>
+<small>Fase 3 · Planeamento da instrução · ensaio</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
@@ -527,6 +528,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <button class="primary" type="submit">+ Registar manobra</button>
 </form>
 <div id="rm" class="msg" role="status"></div>
+<div id="planoMeu"></div>
 <div class="status-head">
 <h3 class="status-title">Estado das manobras</h3>
 <div class="legend-slot"></div>
@@ -574,6 +576,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div id="teamReadiness" aria-live="polite" class="readiness-legend"></div>
 </div>
+<div id="planoEquipa"></div>
 <div id="teams" class="list"></div>
 </section>
 
@@ -671,6 +674,11 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>O traço no anel indica ausência de elegíveis. Um índice de 0% indica ausência de prática registada nas manobras aplicáveis.</li>
 <li>O <strong>i</strong> no canto mostra a legenda do código de cores.</li>
 </ul>
+<h4>Planeamento da instrução</h4>
+<p>Abre o painel abaixo dos anéis para analisar toda a Companhia. Seleciona um turno na Visão Geral para limitar a lista, ou um número no painel para analisar só esse operacional.</p>
+<p>As prioridades começam pelas práticas sem registo, que precisam de confirmação. Seguem-se as mais antigas a preto, vermelho e amarelo. Nos empates, a posição 1 tem precedência. As posições são analisadas em separado.</p>
+<p>No Teleférico compara a cobertura por pessoas distintas e a quantidade de registos nos últimos 90 dias. Em Cursos, vê prazos a 30 e 90 dias, o último dia de validade e cursos caducados. A Evolução mostra cinco meses fechados e o mês em curso, com indicação de estimativas.</p>
+<p>O painel não marca manobras como executadas e não altera as habilitações.</p>
 <h4>3. Turnos</h4>
 <ul>
 <li>Cada turno é uma faixa com o anel à esquerda e os cartões dos operacionais à direita.</li>
@@ -809,6 +817,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </table>
 <h4>5. Os meus registos</h4>
 <p>Na secção <strong>Os meus registos</strong> podes consultar o histórico das manobras que registaste.</p>
+<h4>Planeamento da instrução</h4>
+<p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
+<p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>6. Equipa</h4>
 <ul>
 <li>No separador <strong>Equipa</strong>, podes ver o estado das manobras da equipa.</li>
@@ -852,6 +863,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>Se fores resgatador de teleférico (curso RT), a manobra <strong>Resgate em Teleférico</strong> aparece e pede a posição (1, 2, T ou VE).</li>
 <li>A mesma manobra só pode ser registada uma vez por dia pelo mesmo operacional.</li>
 </ol>
+<h4>Planeamento da instrução</h4>
+<p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
+<p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>3. Equipa</h4>
 <ul>
 <li>O anel mostra a prontidão do turno; usa <strong>Filtrar operacionais</strong> para analisar apenas alguns.</li>

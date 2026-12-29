@@ -20,12 +20,15 @@ def handle(route):
         return route.fulfill(status=404, body='missing')
     route.fulfill(path=str(f), content_type=mimetypes.guess_type(str(f))[0] or 'text/plain')
 
-def init(role, w=390):
+def init(role, w=390, relogio=False):
     p = browser.new_page(viewport={'width': w, 'height': 844}, timezone_id='Europe/Lisbon', locale='pt-PT', service_workers='block', reduced_motion='reduce')
     p.set_default_timeout(8000)
     p.route('**/*', handle)
     p.on('pageerror', lambda e: erros.append((role, str(e))))
-    p.clock.set_fixed_time(datetime.datetime(2026, 12, 28, 12, 0, tzinfo=datetime.timezone.utc))
+    if relogio:
+        p.clock.install(time=datetime.datetime(2026, 12, 28, 23, 55, tzinfo=datetime.timezone.utc))
+    else:
+        p.clock.set_fixed_time(datetime.datetime(2026, 12, 28, 12, 0, tzinfo=datetime.timezone.utc))
     p.goto('https://cid.test/index.html?r=' + role)
     p.wait_for_function("window.calls && calls.some(c=>c[0]==='profiles')")
     p.wait_for_timeout(120)
@@ -46,6 +49,66 @@ def pwok(p):
     p.fill('#passModalInput', 'TesteFicticio')
     p.click('#passModalConfirm')
     p.wait_for_timeout(130)
+
+def abrir(p, nome):
+    caixa = p.locator('#plano' + nome)
+    caixa.locator('.ip > summary').click()
+    caixa.locator('.ip-saida > *').first.wait_for()
+    assert caixa.locator('.ip > summary').evaluate("e => getComputedStyle(e,'::after').display") == 'none'
+    return caixa
+
+def vista(caixa, nome):
+    caixa.locator('[data-vista="' + nome + '"]').click()
+
+def comparar(caixa, pct):
+    vista(caixa, 'evolucao')
+    caixa.locator('.ip-grafico').wait_for()
+    valores = caixa.locator('.ip-grafico li b').all_text_contents()
+    assert valores == ['0%'] * 5 + [pct], valores
+    assert '+{}'.format(pct[:-1]) + ' p.p.' in caixa.inner_text()
+
+def companhia(p, measure):
+    assert not p.evaluate("calls.some(c=>['registos','auditoria'].includes(c[0]))")
+    caixa = abrir(p, 'Companhia')
+    assert '10 prioridades' in caixa.inner_text()
+    assert caixa.locator('.ip-item').count() == 6
+    caixa.locator('[data-mais]').click()
+    assert caixa.locator('.ip-item').count() == 10
+    assert '9102' in caixa.locator('.ip-item').first.inner_text()
+    measure('prioridades')
+    p.evaluate("failed='registos'")
+    vista(caixa, 'evolucao')
+    caixa.locator('[data-repetir]').wait_for()
+    assert not caixa.locator('.ip-grafico').count()
+    p.evaluate("failed=''")
+    caixa.locator('[data-repetir]').click()
+    caixa.locator('.ip-grafico').wait_for()
+    assert caixa.locator('.ip-grafico li b').last.inner_text() == '25%'
+    assert 'Histórico parcial' in caixa.inner_text()
+    measure('evolução')
+    vista(caixa, 'posicoes')
+    caixa.locator('.ip-frequencias b').first.wait_for()
+    assert caixa.locator('.ip-frequencias b').all_text_contents() == ['1', '0', '0', '0']
+    assert caixa.locator('.ip-pos summary b').all_text_contents() == ['2', 'T', 'VE', '1']
+    caixa.locator('.ip-pos summary').last.click()
+    assert '9102' in caixa.locator('.ip-pos').last.inner_text()
+    assert '9101' not in caixa.locator('.ip-pos').last.inner_text()
+    measure('posições')
+    vista(caixa, 'cursos')
+    assert 'Cursos (7)' in caixa.inner_text()
+    assert 'Até amanhã' in caixa.locator('.ip-item').first.inner_text()
+    caixa.locator('.ip-pessoa').select_option('u1')
+    assert 'Cursos (2)' in caixa.inner_text() and '10 prioridades' not in caixa.inner_text()
+    assert caixa.locator('.ip-selo').all_text_contents() == ['Até amanhã', '36 dias']
+    measure('validades')
+    comparar(caixa, '75%')
+    vista(caixa, 'treinos')
+    assert caixa.locator('.ip-item').count() == 3 and '9102' not in caixa.locator('.ip-saida').inner_text()
+    caixa.locator('.ip-pessoa').select_option('')
+    assert '10 prioridades' in caixa.inner_text()
+    caixa.locator('.ip > summary').click()
+    assert p.evaluate('tables.registos.length') == 3
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
     for width in [390, 320, 1280]:
@@ -60,19 +123,31 @@ with sync_playwright() as pw:
             print(tag, widths)
             assert widths[0] >= widths[1], (tag, widths)
         measure('inicio')
+        companhia(p, measure)
         p.click('#ovTele')
         p.wait_for_timeout(300)
+        tele = abrir(p, 'Tele')
+        assert tele.locator('.ip-pos').count() == 4
+        assert tele.locator('[data-vista]').count() == 2
+        vista(tele, 'treinos')
+        assert 'Progressão' not in tele.inner_text()
         measure('tele')
         p.click('#ovBack')
         p.click('.turno-card[data-t="1"]')
         p.locator('#ov .team-card-tall .team-toggle').click()
         p.wait_for_timeout(330)
+        turno = abrir(p, 'Turno')
+        assert turno.locator('.ip-pessoa option').count() == 3
+        comparar(turno, '63%')
         measure('detalhe')
         tab(p, 'tu')
         measure('turnos')
         p.locator('.ficha-btn[data-u="u1"]').first.click()
         p.wait_for_selector('#fichaMenuBtn')
         assert '50%' in p.inner_text('#tu') and '75%' in p.inner_text('#tu')
+        ficha = abrir(p, 'Ficha')
+        comparar(ficha, '75%')
+        assert 'Cursos (2)' in ficha.inner_text()
         measure('ficha')
         p.click('.curso-btn[data-c="curso_ru"]')
         p.wait_for_selector('#cursoHistNovo')
@@ -105,7 +180,14 @@ with sync_playwright() as pw:
         p.close()
         p = init('operacional', width)
         assert '50%' in p.inner_text('#myStatus')
+        meu = abrir(p, 'Meu')
+        assert meu.locator('.ip-item').count() == 3
+        comparar(meu, '75%')
+        assert 'estimativas' in meu.inner_text()
+        vista(meu, 'cursos')
+        assert meu.locator('.ip-selo').all_text_contents() == ['Até amanhã', '36 dias']
         measure('registar')
+        leituras = p.evaluate("calls.filter(c=>c[0]==='registos').length")
         tab(p, 'team')
         p.click('#team summary')
         p.locator('.team-user-check[data-u="u1"]').check()
@@ -114,16 +196,39 @@ with sync_playwright() as pw:
         assert p.locator('#teams .tele-card').count() == 1
         p.click('#teams .team-card-tall .team-toggle')
         p.wait_for_timeout(400)
+        equipa = abrir(p, 'Equipa')
+        assert equipa.locator('.ip-item').count() == 3
+        assert equipa.locator('[data-vista]').count() == 2
+        assert '9102' not in equipa.inner_text()
+        vista(equipa, 'posicoes')
+        assert equipa.locator('.ip-pos').count() == 4 and not equipa.locator('.ip-frequencias').count()
+        assert p.evaluate("calls.filter(c=>c[0]==='registos').length") == leituras
+        assert not p.evaluate("calls.some(c=>c[0]==='auditoria')")
         measure('equipa')
         p.click('#clearTeamFilter')
         p.wait_for_timeout(1100)
         assert p.inner_text('#ringPct') == '63%'
+        assert '7 prioridades' in p.inner_text('#planoEquipa')
         p.evaluate('tables.registos.push(...[2,3,4].map(posicao=>({...tables.registos[0],posicao})));st.allDirty=true')
         p.locator('.team-user-check[data-u="u1"]').check()
         p.wait_for_timeout(1150)
         assert p.inner_text('#ringPct') == '100%'
+        assert 'Todas as práticas a verde' in p.inner_text('#planoEquipa')
         p.close()
         print('Aprovado', width)
+    # O relógio de Lisboa avança com o ecrã sempre aberto e uma pessoa selecionada.
+    p = init('chefe_cordas', relogio=True)
+    painel = abrir(p, 'Companhia')
+    painel.locator('.ip-pessoa').select_option('u2')
+    vista(painel, 'cursos')
+    assert painel.locator('.ip-selo').first.inner_text() == 'Até amanhã'
+    for intervalo, aviso in [('00:06:00', 'Último dia'), (86400000, 'Caducado')]:
+        p.clock.fast_forward(intervalo)
+        painel.locator('.ip-selo').filter(has_text=aviso).first.wait_for()
+        assert painel.locator('.ip-pessoa').input_value() == 'u2'
+        assert painel.locator('.ip[open] [data-vista="cursos"][aria-pressed=true]').count() == 1
+    print('Mudança de dia e filtro OK')
+    p.close()
     import csv
     p = init('chefe_cordas', 390)
     p.evaluate('()=>{\n  const antes={...tables.profiles[0],numero_operacional:"20",turno_id:2};\n  tables.auditoria=[\n    {id:1,tabela:\'profiles\',operacao:\'INSERT\',dados_novos:antes,registo_id:\'u1\',criado_em:\'2026-03-20T14:00:00Z\'},\n    {id:2,tabela:\'profiles\',operacao:\'UPDATE\',dados_antigos:antes,dados_novos:tables.profiles[0],registo_id:\'u1\',criado_em:\'2026-12-20T14:00:00Z\'},\n    ...tables.turnos.map((t,i)=>({id:3+i,tabela:\'turnos\',operacao:\'INSERT\',dados_novos:t,registo_id:String(t.id),criado_em:\'2025-01-01T10:00:00Z\'})),\n    ...tables.manobras.map((m,i)=>({id:7+i,tabela:\'manobras\',operacao:\'INSERT\',dados_novos:m,registo_id:String(m.id),criado_em:\'2025-01-01T10:00:00Z\'}))];\n  tables.registos.push({...tables.registos[0],id:99,posicao:3,realizado_em:\'2026-12-12\',criado_em:\'2026-12-13T04:30:00Z\'});\n  window.print=()=>{window.printed=document.querySelector(\'#printArea\').innerHTML}\n }')
@@ -148,7 +253,13 @@ with sync_playwright() as pw:
         p = init(role)
         if role in ['inativo', 'externo']:
             assert not p.locator('#app').is_visible()
+            assert not p.locator('.ip').count()
         if role in ['gestor', 'chefe_turno']:
+            tab(p, 'team')
+            equipa = abrir(p, 'Equipa')
+            assert not equipa.locator('[data-vista="cursos"]').count()
+            comparar(equipa, '63%')
+            assert not p.evaluate("calls.some(c=>c[0]==='auditoria')")
             tab(p, 'manage')
             assert p.locator('.batch-user').count() == 2
             p.locator('#cf summary').first.click()
@@ -163,6 +274,16 @@ with sync_playwright() as pw:
             assert '1 duplicado' in p.locator('#gm').text_content(), p.locator('#gm').text_content()
         if role == 'operacional':
             assert p.locator('.tab:visible').count() == 2
+            meu = abrir(p, 'Meu')
+            vista(meu, 'cursos')
+            for dia, aviso in [(29, 'Último dia'), (30, 'Caducado')]:
+                p.clock.set_fixed_time(datetime.datetime(2026, 12, dia, 0, 0, tzinfo=datetime.timezone.utc))
+                p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+                meu.locator('.ip-selo').filter(has_text=aviso).first.wait_for()
+                assert meu.locator('.ip-selo').first.inner_text() == aviso
+                assert p.locator('#customDate').get_attribute('max') == f'2026-12-{dia}'
+            p.close()
+            p = init(role)
             for mode in ['X', 'fora', 'Esc']:
                 pos(p)
                 if mode == 'X':

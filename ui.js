@@ -1,3 +1,5 @@
+import { montarPainel } from "./painel.js";
+import { inicioJanela, frequencias } from "./instrucao.js";
 import { hoje, validadeCurso, limitesCurso, periodo, inicioLisboa, iso } from "./datas.js";
 import { aplicavel, selecionar, interno, prontidao, percentagem, corIndice, teleferico,
   criarEstado, acumular, media, resultado } from "./prontidao.js";
@@ -187,6 +189,7 @@ export const renderMoveSelect = () => {
 
 export const renderMine = async (force = false) => {
   const token = ++tokens.mine;
+  $("planoMeu").replaceChildren();
   $("myStatus").innerHTML = skStatus();
   $("mine").innerHTML = skList(3, 40);
   try {
@@ -218,6 +221,9 @@ const renderMineDom = () => {
   const applicable = applicableMovesForUser(state.user?.id);
   const ref = localDateKey(), meus = criarEstado();
   for (const r of state.myRows) acumular(meus, { ...r, user_id:state.user.id }, ref);
+  if (state.profile && interno(state.profile)) {
+    painelInstrucao("planoMeu", [state.profile], { meu:true, estado:meus, ref });
+  }
   $("myStatus").innerHTML = applicable.map(m => {
     if (isSpecialMove(m)) {
       const rt = teleferico(state.user.id, meus.telePosData, ref);
@@ -390,7 +396,9 @@ export const renderOverview = async () => {
       <div class="turno-card" data-t="${x.t.id}" style="cursor:pointer;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;flex-direction:column;align-items:center;gap:6px">
         ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}<small>${elegiveis(x.m)}</small>
       </div>`).join("")}
-    </div>`;  
+    </div>
+    <div id="planoCompanhia"></div>`;
+    painelInstrucao("planoCompanhia",ops,{turnos});
     applyLegend();
     startRings($("ov"));
 };
@@ -417,6 +425,7 @@ const renderTelefericoDetail = (turnos) => {
       <button id="ovBack" class="secondary" type="button">← Voltar</button>
       <h2 style="margin:0;position:absolute;left:50%;transform:translateX(-50%);color:var(--navy);font-size:1.3rem;white-space:nowrap">Teleférico</h2>
     </div>
+    <div id="planoTele"></div>
     <div style="display:grid;gap:12px">
       ${perTurno.map(x => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px">
@@ -430,6 +439,7 @@ const renderTelefericoDetail = (turnos) => {
       </div>` : ""}
     </div>
     ${valGrid("Validade do RT (16 mais antigos)", rtVal.slice(0, 16))}`;
+  painelInstrucao("planoTele",assigned.filter(interno),{soTele:true,turnos});
   startRings($("ov"));
 };
 
@@ -456,7 +466,9 @@ const renderTurnoDetail = (turnos) => {
         </div>
       </div>
     </div>
+    <div id="planoTurno"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px">${cards}</div>`;
+  painelInstrucao("planoTurno",people,{turno:t.id,turnos});
   startRings($("ov"));
 };
 
@@ -865,6 +877,62 @@ const fetchAllRegistos = async fim => {
   if (error) throw error;
   return data;
 };
+
+// Os dois resumos são locais. Só consultar o histórico ao abrir Frequências ou Evolução.
+function painelInstrucao(id,pessoas,{meu=false,ficha=false,soTele=false,turno=null,turnos=[],estado=state,ref=hoje()}={}) {
+  const node = $(id);
+  const sessao = state.user;
+  if (!node || !sessao) return;
+  const comando = isCordas();
+  const gestao = isChefeTurno() || !!state.profile?.gestor;
+  const autorizado = meu || comando || gestao;
+  const manobras = soTele ? state.moves.filter(isSpecialMove) : state.moves;
+  const ids = pessoas.map(p=>p.id);
+  const meus = meu ? state.myRows.map(r=>({...r,user_id:sessao.id})) : [];
+  const confirmar = () => {
+    if (sessao !== state.user || !node.isConnected || (comando && !isCordas()) ||
+        (!meu && !comando && !isChefeTurno() && !state.profile?.gestor))
+      throw new Error("Dados indisponíveis.");
+  };
+  const ler = async apenasRT => {
+    confirmar();
+    if (meu) return meus;
+    if (!autorizado || !ids.length) return [];
+    const tele = manobras.find(isSpecialMove);
+    if (apenasRT && !tele) return [];
+    const { data,error } = await fetchAllPages((lo,hi) => {
+      confirmar();
+      let q = db.from("registos").select("user_id,manobra_id,realizado_em,posicao",{count:"exact"})
+        .lte("realizado_em",ref);
+      if (!comando || ficha || turno != null) q = q.in("user_id",ids);
+      if (apenasRT) q = q.eq("manobra_id",tele.id).gte("realizado_em",inicioJanela(ref));
+      return q.order("id").range(lo,hi);
+    });
+    confirmar();
+    if (error) throw error;
+    return data;
+  };
+  const obterEvolucao = async () => {
+    confirmar();
+    if (!comando) return {rows:await ler(false)};
+    // Reconstruir cada mês com quem integrava o turno nesse dia.
+    const [hist,rows] = await Promise.all([carregarHistorico(turnos,ref),
+      ficha ? ler(false) : fetchAllRegistos(ref)]);
+    confirmar();
+    return {hist,rows};
+  };
+  const obterFrequencias = async () => {
+    const rows = await ler(true);
+    return grupo => frequencias(grupo,manobras,rows,ref);
+  };
+  const titulo = meu ? "A minha instrução" : soTele ? "Prática por posição" :
+    ficha ? "Instrução individual" : "Planeamento da instrução";
+  montarPainel(node,{titulo,pessoas,estado,ref,manobras,turno,soTele,individual:meu||ficha,
+    cursosVisiveis:!soTele && (comando || meu), comAuditoria:comando,
+    obterEvolucao:autorizado && !soTele ? obterEvolucao : null,
+    obterFrequencias:autorizado ? obterFrequencias : null
+  });
+}
 
 const TURNOS_COLORS = ["#1261a0", "#177245", "#9b6700", "#c62032"];
 
@@ -1316,6 +1384,7 @@ box.innerHTML = `
   + curso("RU", "curso_ru", !!p.curso_ra, false)
   + curso("RT", "curso_rt", !!p.curso_ra, !p.curso_ru && !p.curso_rt)}
 </div>
+<div id="planoFicha"></div>
 ${extAtivo ? "" : `<h3>Manobras · Prontidão ${percentagem(metricsForPeople([p]).valor)}</h3>
 <div class="my-status">${rows || '<p class="empty">Sem manobras.</p>'}</div>`}
 ${isTelef ? `
@@ -1325,6 +1394,7 @@ ${isTelef ? `
   </div>
 ` : ""}
 <div id="tum" class="msg" role="alert"></div>`;
+if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 };
 
 const cartoesManobras = people => {
@@ -1357,6 +1427,7 @@ const cartoesManobras = people => {
 
 export const renderTeam = async () => {
   const token = ++tokens.team;
+  $("planoEquipa").replaceChildren();
   $("teams").innerHTML = skTeam();
   try {
     await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
@@ -1366,6 +1437,7 @@ export const renderTeam = async () => {
     renderTeamUserFilter();
     $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
     renderReadiness(metrics.pct,metrics);
+    painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
     $("teams").innerHTML = '<p class="empty">Não foi possível carregar a equipa.</p>';

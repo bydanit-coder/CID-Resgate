@@ -2,6 +2,7 @@
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
  */
+import { diaSeguinte, inicioLisboa } from "./datas.js";
 import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
 import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
@@ -146,7 +147,7 @@ const resetAuth = () => {
   clearTimeout(flags.findTimer);
   for (const key of Object.keys(tokens)) tokens[key]++;
   limparRelatorios();
-  for (const id of ["ov","mv","tu","au","teams","mine","myStatus","teamUserFilter","users","batchUsers","batchMoves","all","auditReport","printArea"]) $(id)?.replaceChildren();
+  for (const id of ["ov","mv","tu","au","teams","planoMeu","planoEquipa","mine","myStatus","teamUserFilter","users","batchUsers","batchMoves","all","auditReport","printArea"]) $(id)?.replaceChildren();
   closePasswordConfirm(false);
   state.specialMove = null; state.specialAssignments.clear(); state.overviewTurno = null; state.overviewTele = false;
   state.pendingMoves = new Map();
@@ -202,7 +203,7 @@ const switchTab = (name) => {
   if (tab) tab.classList.add("on");
   const panel = $(name); if (panel) panel.classList.add("on");
   requestAnimationFrame(syncTabGlide);
-  if (name === "reg") renderMine();
+  if (name === "reg") { invalidateMyRegs(); renderMine(); }
   if (name === "team") renderTeam();
   if (name === "manage") initManage();
   if (name === "ov") showOverview();
@@ -1255,6 +1256,47 @@ const handleDeactivate = async (btn) => {
   M("gm", `${p.numero_operacional} desativado.`, "ok");
 };
 
+// Renovar as datas civis mesmo numa PWA que fica aberta de um dia para o outro.
+let diaVisivel = localDateKey(), temporizadorDia;
+const atualizarDia = async (novasDatas=false) => {
+  const hoje = localDateKey();
+  const mudou = diaVisivel !== hoje;
+  diaVisivel = hoje;
+  clearTimeout(temporizadorDia);
+  const ateAmanha = Date.parse(inicioLisboa(diaSeguinte(hoje))) - Date.now();
+  temporizadorDia = setTimeout(() => {
+    if (!document.hidden) atualizarDia();
+  },Math.max(1000,ateAmanha+100));
+  if (!mudou && !novasDatas) return;
+  for (const id of ["findDate","customDate"]) if ($(id)) $(id).max = hoje;
+  if (!state.user || !state.profile) return;
+  const sessao = state.user;
+  const aberto = document.querySelector(".panel.on .ip[open]");
+  const alvo = aberto?.parentElement.id;
+  const selecao = aberto?.querySelector(".ip-pessoa")?.value;
+  const vista = aberto?.querySelector('[data-vista][aria-pressed="true"]')?.dataset.vista;
+  invalidatePeople(); invalidateAllRegs(); invalidateMyRegs();
+  try {
+    if (panelVisible("reg")) await renderMine();
+    else if (panelVisible("team")) await renderTeam();
+    else if (panelVisible("ov")) await showOverview();
+    else if (panelVisible("tu") && state.fichaUser) await renderOperacionalFicha(state.fichaUser);
+    else return;
+    if (state.user !== sessao || !alvo) return;
+    const painel = $(alvo)?.querySelector(".ip");
+    if (!painel || !painel.closest(".panel.on")) return;
+    const filtro = painel.querySelector(".ip-pessoa");
+    if (selecao && filtro) {
+      if (![...filtro.options].some(o=>o.value===selecao)) return;
+      filtro.value = selecao;
+    }
+    if (vista) painel.querySelector(`[data-vista="${vista}"]`)?.click();
+    painel.open = true;
+  } catch {
+    toast("Não foi possível atualizar a instrução. Volta a abrir o separador.","err");
+  }
+};
+
 const init = async () => {
   applyLegend();
   bindInfoPopovers();
@@ -1274,17 +1316,26 @@ const init = async () => {
   bindTurnoModal();
 
   bindAuthState();
+  atualizarDia();
   document.addEventListener("visibilitychange", async () => {
     const user = state.user;
-    if (document.hidden || !user) return;
+    if (document.hidden) return;
+    if (!user) return atualizarDia();
     try {
       const current = await loadProfile(user);
       if (state.user !== user) return;
       if (!current || ["ativo","role","turno_id","gestor"].some(k => state.profile[k] !== current[k])) {
         resetAuth();
         location.reload();
+        return;
       }
-    } catch { toast("Não foi possível confirmar o acesso. Verifica a ligação.","err"); }
+      const novasDatas = ["curso_rt","curso_ra","curso_ru","so_teleferico"].some(k => state.profile[k] !== current[k]);
+      state.profile = current;
+      await atualizarDia(novasDatas);
+    } catch {
+      await atualizarDia();
+      toast("Não foi possível confirmar o acesso. Verifica a ligação.","err");
+    }
   });
   registerSW();
   window.addEventListener("resize", () => requestAnimationFrame(syncTabGlide));
