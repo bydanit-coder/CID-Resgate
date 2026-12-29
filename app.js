@@ -9,7 +9,7 @@ import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllR
 import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
   M, setBtnBusy, toast, applyLegend,
-  isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, filtrarManobras, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
+  isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, filtrarManobras, filtrarEquipa, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
   renderMine, renderTeam, initManage, refreshManage, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
   syncCustomDate, setTelefericoAssignment,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
@@ -128,7 +128,9 @@ const startSession = async () => {
     marcarSeparador();
     M("rm", ""); M("gm", ""); M("am", "");
     closeModals();
-    await loadMoves(); await loadSpecialAssignments(); await loadPeople();
+    // A equipa já inclui as atribuições de Teleférico.
+    await Promise.all([loadMoves(),loadPeople()]);
+    if (state.user !== user) return false;
     if (cordas) await showOverview(); else await renderMine();
     $("p").value = "";
     return true;
@@ -146,6 +148,10 @@ const resetAuth = () => {
   registoPendente=null;
   $("myStatus").removeAttribute("aria-busy");
   $("procurarManobra").value="";
+  $("soDisponiveis").checked=false;
+  $("procurarEquipa").value="";
+  $("teamReadiness").replaceChildren();
+  $("ringPct").textContent="—";
   $("teamSelection").textContent="";
   $("clearTeamFilter").classList.add("hide");
   $("cf").reset();
@@ -345,6 +351,24 @@ const bindForms = () => {
     titulo.scrollIntoView({block:"start"});
   };
   $("procurarManobra").oninput = filtrarManobras;
+  $("soDisponiveis").onchange = filtrarManobras;
+  $("limparManobras").onclick = () => {
+    $("soDisponiveis").checked=false;
+    $("procurarManobra").value="";
+    filtrarManobras();
+    $("soDisponiveis").focus({preventScroll:true});
+  };
+  $("procurarEquipa").oninput = filtrarEquipa;
+  $("limparPesquisaEquipa").onclick = () => {
+    $("procurarEquipa").value="";
+    filtrarEquipa();
+    $("procurarEquipa").focus();
+  };
+  for (const campo of [$("procurarManobra"),$("procurarEquipa")]) {
+    campo.addEventListener("keydown", e => {
+      if (e.key==="Enter" && !e.isComposing) { e.preventDefault(); campo.blur(); }
+    });
+  }
   $("myStatus").onclick = e=>{
     const btn=e.target.closest("[data-manobra]");
     if (btn) registarHoje(btn);
@@ -807,7 +831,8 @@ const bindKeyboardShortcuts = () => {
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, select, textarea")) return;
     if (e.key!=="/" || e.ctrlKey || e.metaKey || !state.user || document.querySelector(".modal-overlay:not(.hide)")) return;
-    const alvo = panelVisible("tu") ? $("procurarFicha") : panelVisible("reg") ? $("procurarManobra") : null;
+    const alvo = panelVisible("tu") ? $("procurarFicha") : panelVisible("reg") ? $("procurarManobra") :
+      panelVisible("team") ? $("procurarEquipa") : null;
     if (alvo?.offsetParent) { e.preventDefault(); alvo.focus(); }
     else if (isChefeTurno() || state.profile?.gestor) {
       e.preventDefault();
@@ -822,14 +847,17 @@ const bindPullToRefresh = () => {
   let startY = 0, pulling = false;
   const app = $("app");
   if (!app) return;
+  app.addEventListener("touchcancel",()=>{ pulling=false; },{passive:true});
   app.addEventListener("touchstart", (e) => {
+    pulling=false;
+    if (e.touches.length!==1 || e.target.closest("#tabs,input,select,textarea")) return;
     if (window.scrollY === 0) { startY = e.touches[0].clientY; pulling = true; }
   }, { passive: true });
   app.addEventListener("touchend", async (e) => {
     if (!pulling) return;
     const dy = (e.changedTouches[0]?.clientY || 0) - startY;
     pulling = false;
-    if (dy > 80) {
+    if (dy > 80 && !registoPendente && !document.querySelector(".modal-overlay:not(.hide)")) {
       const currentTab = document.querySelector(".tab.on")?.dataset.x;
       // Evitar que um gesto apague um lote ou uma ficha em preparação.
       if ((currentTab==="manage" && $("cf").querySelector("input:checked")) ||
@@ -847,6 +875,20 @@ const bindPullToRefresh = () => {
       if (ok!==false && !document.querySelector(".panel.on [data-repetir-painel]")) toast("Atualizado","ok",1500);
     }
   }, { passive: true });
+};
+
+// No telemóvel o teclado pode reduzir apenas a área visível da página.
+const bindTecladoMovel = () => {
+  const janela = window.visualViewport;
+  if (!janela) return;
+  const atualizar = () => {
+    const campo = document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]),textarea,select");
+    const teclado = campo && janela.scale===1 && window.innerHeight - janela.height > 120;
+    $("app").classList.toggle("teclado",!!teclado);
+  };
+  janela.addEventListener("resize",atualizar);
+  document.addEventListener("focusin",atualizar);
+  document.addEventListener("focusout",()=>requestAnimationFrame(atualizar));
 };
 
 const bindConnectivity = () => {
@@ -1416,6 +1458,7 @@ const init = async () => {
   bindKeyboardShortcuts();
   bindPullToRefresh();
   bindConnectivity();
+  bindTecladoMovel();
   bindAudit();
   bindTurnoModal();
 

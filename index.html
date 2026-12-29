@@ -78,7 +78,7 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .ring{position:relative;width:110px;height:110px;flex:none}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring-bg{fill:none;stroke:var(--line);stroke-width:12}
-.ring-fg{fill:none;stroke:var(--green);stroke-width:12;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .9s ease,stroke .4s ease}
+.ring-fg{fill:none;stroke:var(--green);stroke-width:12;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .16s ease,stroke .12s ease}
 .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #ringPct{font-size:1.45rem;font-weight:900;color:var(--navy)}
 .ring-center small{color:var(--muted);font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
@@ -201,7 +201,7 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .modal-header h3{margin:0;font-size:1.1rem;color:var(--navy)}
 .modal-close{width:34px;height:34px;min-height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--muted);font-size:1.4rem;cursor:pointer;display:grid;place-items:center;transition:all .15s ease}
 @property --p{syntax:'<number>';initial-value:0;inherits:false}
-.ring{position:relative;border-radius:50%;background:conic-gradient(var(--col) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;transition:--p .9s ease}
+.ring{position:relative;border-radius:50%;background:conic-gradient(var(--col) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;transition:--p .16s ease}
 .ring::before{content:"";position:absolute;inset:var(--sw);border-radius:50%;background:var(--white)}
 .ring-txt{position:relative;font-weight:700;color:var(--navy)}  
 .modal-close:hover{background:var(--red-soft);border-color:var(--red);color:var(--red)}
@@ -440,7 +440,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <p id="fam" class="msg" role="alert"></p>
 </div>  
 <button type="button" data-automatico></button>
-<small class="versao">Ensaio · Fase 5</small>
+<small class="versao">Ensaio · Fase 6</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
@@ -476,9 +476,15 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="rm" class="msg" role="status" tabindex="-1"></div>
 <div class="reg-grid">
 <div id="rf">
-  <div id="pesquisaManobras" class="pesquisa hide"><input type="search" id="procurarManobra" autocomplete="off" placeholder="Pesquisar manobra" aria-label="Pesquisar manobra"></div>
+  <div id="pesquisaManobras" class="filtro-manobras hide">
+    <div class="pesquisa"><input type="search" id="procurarManobra" autocomplete="off" enterkeyhint="search" aria-controls="myStatus" placeholder="Pesquisar manobra" aria-label="Pesquisar manobra"></div>
+    <div class="filtro-linha">
+      <label><input id="soDisponiveis" type="checkbox" aria-controls="myStatus">Só disponíveis</label>
+      <span id="contaManobras" role="status"></span>
+    </div>
+  </div>
   <div id="myStatus" aria-label="Manobras disponíveis"></div>
-  <p id="semManobra" class="empty hide" role="status">Nenhuma manobra encontrada.</p>
+  <div id="semManobra" class="sem-resultados hide"><span>Nenhuma manobra encontrada.</span><button id="limparManobras" class="secondary" type="button">Limpar filtros</button></div>
 </div>
 <div id="planoMeu"></div>
 <details class="manage-group mine-group" id="historicoMeu">
@@ -522,7 +528,11 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="teamReadiness" aria-live="polite" class="readiness-legend"></div>
 </div>
 <div id="planoEquipa"></div>
+<div id="pesquisaEquipa" class="pesquisa hide">
+<input type="search" id="procurarEquipa" autocomplete="off" enterkeyhint="search" placeholder="Pesquisar manobra na equipa" aria-label="Pesquisar manobra na equipa" aria-controls="teams">
+</div>
 <div id="teams" class="list"></div>
+<div id="semManobraEquipa" class="sem-resultados hide"><span role="status">Nenhuma manobra encontrada.</span><button id="limparPesquisaEquipa" type="button" class="secondary">Limpar pesquisa</button></div>
 </section>
 
 <section id="manage" class="panel">
@@ -610,6 +620,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualCordasModal">×</button>
 </div>
 <div class="modal-body">
+<p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Acesso</h4><p>Usa o sol ou a lua para mudar de tema. O botão de saída termina a sessão.</p>
 <h4>2. Visão Geral</h4>
@@ -661,7 +672,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>7. Transferir chefia</h4>
 <ol>
-<li>Toca no teu nome no topo da aplicação.</li>
+<li>Toca nas tuas iniciais no topo da aplicação.</li>
 <li>Indica o nome e o e-mail do sucessor e confirma com a tua palavra-passe.</li>
 <li>O sucessor abre o link e aceita na própria sessão. O convite é válido por 24 horas. Toca de novo no teu nome para concluir ou cancelar. A tua conta só é desativada ao concluir.</li>
 </ol>
@@ -737,6 +748,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualOperacionalModal">×</button>
 </div>
 <div class="modal-body">
+<p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Objetivo</h4>
 <p>A aplicação regista manobras de instrução e mostra o estado de cada operacional e da equipa.</p>
@@ -750,6 +762,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <h4>3. Registar manobra</h4>
 <ol>
 <li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
+<li>Nas listas com pesquisa, <strong>Só disponíveis</strong> mostra as manobras que ainda aceitam registos hoje. O Teleférico fica visível enquanto houver uma posição disponível.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
@@ -767,6 +780,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <p>Toca na contagem junto à data para abrir <strong>Os meus registos</strong>. A contagem indica apenas os registos de hoje e o histórico mostra todos os dias.</p>
 <h4>Planeamento da instrução</h4>
 <p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
+<p>Se a lista tiver mais de seis manobras, a pesquisa em Equipa filtra os cartões e mantém o índice de prontidão da seleção.</p>
 <p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>6. Equipa</h4>
 <ul>
@@ -799,6 +813,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualChefeModal">×</button>
 </div>
 <div class="modal-body">
+<p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Funções</h4>
 <ul>
@@ -809,11 +824,13 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <h4>2. Registar</h4>
 <ol>
 <li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
+<li>Nas listas com pesquisa, <strong>Só disponíveis</strong> mostra as manobras que ainda aceitam registos hoje. O Teleférico fica visível enquanto houver uma posição disponível.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
 <h4>Planeamento da instrução</h4>
 <p>Em Registar, abre A minha instrução para ver práticas sem registo, treinos a atualizar, validades de cursos e a evolução pessoal. O painel considera separadamente as quatro posições do Teleférico. O RA substitui o RU nos alertas.</p>
+<p>Se a lista tiver mais de seis manobras, a pesquisa em Equipa filtra os cartões e mantém o índice de prontidão da seleção.</p>
 <p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>3. Equipa</h4>
 <ul>

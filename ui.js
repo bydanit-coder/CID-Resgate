@@ -91,26 +91,6 @@ export const skStatus = () => skList(4, 44);
 
 /* ================= ANEL DE PRONTIDÃO + CONTADOR ================= */
 const RING_C = 326.7;
-const animacoes = new WeakMap();
-export const animateCount = (el, from, to, suffix = "", dur = 800) => {
-  if (!el) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    animacoes.delete(el);
-    el.textContent = to + suffix;
-    return;
-  }
-  const t0 = performance.now();
-  const id = Symbol();
-  animacoes.set(el, id);
-  const step = (t) => {
-    if (animacoes.get(el) !== id || !el.isConnected) return;
-    const k = Math.max(0, Math.min(1, (t - t0) / dur));
-    const v = Math.round(from + (to - from) * k);
-    el.textContent = v + suffix;
-    if (k < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-};
 export const renderReadiness = (pct, metrics) => {
   const fg = $("ringFg"), pctEl = $("ringPct"), legend = $("teamReadiness");
   const target = pct || 0;
@@ -118,13 +98,16 @@ export const renderReadiness = (pct, metrics) => {
     fg.style.strokeDashoffset = String(RING_C * (1 - target / 100));
     fg.style.stroke = target >= 75 ? "var(--green)" : target >= 50 ? "var(--yellow)" : target >= 25 ? "var(--red)" : "var(--black)";
   }
-  if (pct == null) {
-    animacoes.delete(pctEl);
-    pctEl.textContent = "—";
-  } else animateCount(pctEl, 0, target, "%");
-  if (legend) legend.textContent = metrics && metrics.total
-    ? `${elegiveis(metrics)} · Verde: ${metrics.g} · Amarelo: ${metrics.y} · Vermelho: ${metrics.r} · Preto: ${metrics.k}`
-    : "Sem elegíveis.";
+  pctEl.textContent = percentagem(pct);
+  if (!metrics?.total) {
+    legend.textContent = "Sem elegíveis.";
+    return;
+  }
+  const estados = [["g","Verde"],["y","Amarelo"],["r","Vermelho"],["k","Preto"]];
+  legend.innerHTML = `<strong>${elegiveis(metrics)}</strong> <span class="n-avaliacoes">${metrics.total} ${metrics.total===1?"avaliação":"avaliações"}</span>
+    <div class="estados-equipa">${estados.map(([cor,nome])=>
+      `<span><i class="dot d${cor}" aria-hidden="true"></i>${nome} <b>${metrics[cor]}</b></span>`
+    ).join("")}</div>`;
 };
 
 export function manterFoco(e, modal) {
@@ -154,7 +137,8 @@ export const openConfirm = ({ title = "Confirmar", message = "", confirmLabel = 
     modal.classList.remove("hide");
     modal.style.zIndex = "1300";
     updateModalOverflow();
-    $("confirmCancel").focus();
+    modal.querySelector(".modal-body").scrollTop = 0;
+    $("confirmCancel").focus({preventScroll:true});
   });
 
 export const bindConfirmModal = () => {
@@ -202,16 +186,35 @@ export const applicableMovesForUser = uid => {
   return state.moves.filter(m => aplicavel(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
 };
 
-export function filtrarManobras() {
-  const filtro = normalizar($("procurarManobra").value);
+// A pesquisa restringe apenas os cartões já carregados, nunca o índice nem o histórico.
+function filtrarCartoes(lista, seletor, titulo, termo, disponiveis=false) {
+  const filtro = normalizar(termo);
+  const cartoes = lista.querySelectorAll(seletor);
   let visiveis = 0;
-  for (const card of $("myStatus").querySelectorAll("[data-manobra]")) {
-    const visivel = normalizar(card.querySelector("strong").textContent).includes(filtro);
+  for (const card of cartoes) {
+    const visivel = (!disponiveis || !card.disabled) &&
+      (!filtro || normalizar(card.querySelector(titulo).textContent).includes(filtro));
     card.classList.toggle("hide",!visivel);
     if (visivel) visiveis++;
   }
-  $("semManobra").classList.toggle("hide",!filtro || !!visiveis);
+  return { visiveis, total:cartoes.length };
 }
+
+export function filtrarManobras() {
+  const disponiveis = $("soDisponiveis").checked;
+  const {visiveis,total} = filtrarCartoes($("myStatus"),"[data-manobra]","strong",$("procurarManobra").value,disponiveis);
+  $("contaManobras").textContent = `${visiveis} de ${total}`;
+  $("semManobra").classList.toggle("hide", !total || visiveis>0);
+  $("semManobra").querySelector("span").textContent = disponiveis
+    ? "Sem manobras disponíveis com estes filtros." : "Nenhuma manobra encontrada.";
+}
+
+export function filtrarEquipa() {
+  const {visiveis,total} = filtrarCartoes($("teams"),".team-card",".team-name",$("procurarEquipa").value);
+  $("semManobraEquipa").classList.toggle("hide", !total || visiveis>0);
+}
+
+const diasCurtos = n => !Number.isFinite(n) || n<0 ? "—" : n===0 ? "Hoje" : n+" d";
 
 const ultimaPratica = (dt,ref) => {
   if (!dt) return "Sem registo";
@@ -229,7 +232,7 @@ const cartaoRegisto = (m, meus, ref, atual) => {
   const opcoes = tele ? `<span class="reg-posicoes">${rt.pos.map((item,i)=>{
     const nome=nomePosicao(i+1);
     const dias=item.data ? daysSince(item.data,ref) : null;
-    return `<span class="status-${item.cor}" title="${ultimaPratica(item.data,ref)}"><b>${nome}</b>${dias===null?"—":dias===0?"Hoje":dias+" d"}</span>`;
+    return `<span class="status-${item.cor}" title="${ultimaPratica(item.data,ref)}"><b>${nome}</b>${diasCurtos(dias)}</span>`;
   }).join("")}</span>` : "";
   return `<button type="button" class="reg-cartao${tele?" reg-tele":""}" data-manobra="${escape(m.id)}"
     ${atual.feito?"disabled":'aria-haspopup="dialog"'}>
@@ -252,8 +255,7 @@ export const renderMine = async (force = false) => {
   $("mine").innerHTML = skList(3, 40);
   try {
     if (force) state.myPage = 1;
-    await loadMoves();
-    await Promise.all([loadMyData(force), loadSpecialAssignments()]);
+    await Promise.all([loadMoves(), loadMyData(force), loadSpecialAssignments()]);
     if (token !== tokens.mine) return;
     renderMineDom();
   } catch (_) {
@@ -295,7 +297,10 @@ const renderMineDom = () => {
   const pesquisa = applicable.length>6;
   $("rf").parentElement.classList.toggle("lista-longa",pesquisa);
   $("pesquisaManobras").classList.toggle("hide",!pesquisa);
-  if (!pesquisa) $("procurarManobra").value="";
+  if (!pesquisa) {
+    $("procurarManobra").value="";
+    $("soDisponiveis").checked=false;
+  }
   $("myStatus").innerHTML = applicable.map(m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref))).join("")
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
   filtrarManobras();
@@ -321,23 +326,15 @@ const renderTeamUserFilter = () => {
   container.innerHTML = selecionar(state.people).map(p => {
     const uid = String(p.id);
     const checked = state.selectedTeamUsers.has(uid) ? " checked" : "";
-    const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.55rem;font-weight:800;color:var(--blue)">${bd.t}</i>` : ""}</label>`;
+    const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.76rem;font-weight:750;color:var(--blue)">${bd.t}</i>` : ""}</label>`;
   }).join("");
 };
 
 const ringSVG = (pct, size = 76, sw = 8) => {
   if (pct == null) return `<div class="ring" data-empty="true" aria-label="Sem elegíveis" style="--p:0;--col:var(--line);--sw:${sw}px;width:${size}px;height:${size}px"><strong style="z-index:1">—</strong></div>`;
   const col = pct >= 75 ? "var(--green)" : pct >= 50 ? "var(--yellow)" : pct >= 25 ? "var(--red)" : "var(--black)";
-  return `<div class="ring" data-p="${pct}" style="--p:0;--col:${col};--sw:${sw}px;width:${size}px;height:${size}px"><span class="ring-txt" data-pct="${pct}" style="font-size:${size/4.4}px">0%</span></div>`;
+  return `<div class="ring" data-p="${pct}" style="--p:${pct};--col:${col};--sw:${sw}px;width:${size}px;height:${size}px"><span class="ring-txt" data-pct="${pct}" style="font-size:${size/4.4}px">${percentagem(pct)}</span></div>`;
 };
-const startRings = (root) => {
-  if (!root) return;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    root.querySelectorAll(".ring[data-p]").forEach(r => { r.style.setProperty("--p", r.dataset.p); });
-  }));
-  root.querySelectorAll(".ring-txt").forEach(txt => animateCount(txt, 0, Number(txt.dataset.pct) || 0, "%", 900));
-};
-
 const ringWithBadge = (pct, size, sw, label) => `<div style="position:relative;display:inline-flex">${ringSVG(pct, size, sw)}<span style="position:absolute;top:-4px;left:-6px;background:var(--mast);color:white;border-radius:8px;padding:1px 6px;font-size:.62rem;font-weight:800;letter-spacing:.4px;box-shadow:0 1px 3px rgba(8,35,63,.3)">${escape(label)}</span></div>`;
 
 const CORES = { g: { bg: "var(--green-bg)", bd: "var(--green)" }, y: { bg: "var(--yellow-bg)", bd: "var(--yellow)" }, r: { bg: "var(--red-soft)", bd: "var(--red)" }, k: { bg: "var(--black-bg)", bd: "var(--black)" } };
@@ -366,15 +363,15 @@ const valChip = (c) => {
   const col = cursoCor(c.d);
   const p = c.p;
   const tag = p.role === "externo" ? extTag(p) : (p.turno_id ? "T" + p.turno_id : "");
-  return `<button type="button" class="val-chip" data-u="${p.id}" data-c="curso_${String(c.lab).toLowerCase()}" style="display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid ${col.bd};color:${col.bd};background:${col.bg};border-radius:10px;padding:6px 2px;font-size:.7rem;font-weight:800;line-height:1.15;text-align:center;min-width:0;min-height:0;cursor:pointer;box-shadow:none">
-    <span style="white-space:nowrap">${escape(p.numero_operacional || "—")}${tag ? " · " + tag : ""}</span>
-    <span style="font-size:.6rem;font-weight:700;white-space:nowrap">${c.lab} · ${formatDate(c.d)}</span>
+  return `<button type="button" class="val-chip" data-u="${p.id}" data-c="curso_${String(c.lab).toLowerCase()}" style="display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid ${col.bd};color:${col.bd};background:${col.bg};border-radius:10px;padding:6px 2px;font-size:.91rem;font-weight:750;line-height:1.25;text-align:center;min-width:0;min-height:56px;overflow-wrap:anywhere;cursor:pointer;box-shadow:none">
+    <span>${escape(p.numero_operacional || "—")}${tag ? " · " + escape(tag) : ""}</span>
+    <span style="font-size:.82rem;font-weight:650">${c.lab} · ${formatDate(c.d)}</span>
   </button>`;
 };
 
 const valGrid = (title, items) => items.length ? `<div style="border:1px solid var(--line);border-left:4px solid var(--navy);border-radius:12px;padding:12px;margin-bottom:14px;background:var(--white);box-shadow:var(--shadow-soft)">
   <h3 style="margin:0 0 8px">${title}</h3>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,91px),1fr));gap:6px">${items.map(valChip).join("")}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:6px">${items.map(valChip).join("")}</div>
 </div>` : "";
 
 const telePosReg = (p) => [1, 2, 3, 4].map(pos => {
@@ -382,9 +379,9 @@ const telePosReg = (p) => [1, 2, 3, 4].map(pos => {
   const days = dt ? daysSince(dt) : null;
   const col = CORES[estadoFromRecord(dt)[0]];
   const label = pos === 3 ? "T" : pos === 4 ? "VE" : String(pos);
-  return `<button type="button" class="tele-pos-reg" data-u="${p.id}" data-pos="${pos}" style="text-align:center;padding:3px 6px;border-radius:6px;background:${col.bg};border:1px solid ${col.bd};min-width:32px;cursor:pointer">
-    <div style="font-size:.7rem;font-weight:700;color:${col.bd}">${label}</div>
-    <div style="font-size:.55rem;color:var(--muted)">${days === null ? "—" : days + "d"}</div>
+  return `<button type="button" class="tele-pos-reg" data-u="${p.id}" data-pos="${pos}" aria-label="${escape(p.numero_operacional || "—")} · posição ${label} · ${ultimaPratica(dt,localDateKey())}" style="text-align:center;padding:4px 1px;line-height:1.3;border-radius:6px;background:${col.bg};border:1px solid ${col.bd};min-width:32px;cursor:pointer">
+    <div style="font-size:.92rem;font-weight:700;color:${col.bd}">${label}</div>
+    <div style="font-size:.76rem;color:var(--ink)">${diasCurtos(days)}</div>
   </button>`;
 }).join("");
 
@@ -395,14 +392,14 @@ const telePosChips = (uid, clickable = false, registos = state.telePosData) => [
   const label = pos === 3 ? "T" : pos === 4 ? "VE" : String(pos);
   const tag = clickable ? "button" : "div";
   const attrs = clickable ? `type="button" class="pos-reg" data-pos="${pos}"` : "";
-  return `<${tag} ${attrs} style="text-align:center;padding:2px 4px;border-radius:5px;background:${col.bg};border:1px solid ${col.bd};min-width:26px;cursor:${clickable ? "pointer" : "default"}">
-    <div style="font-size:.62rem;font-weight:700;color:${col.bd}">${label}</div>
-    <div style="font-size:.5rem;color:var(--muted)">${days === null ? "—" : days + "d"}</div>
+  return `<${tag} ${attrs} style="text-align:center;padding:4px;line-height:1.3;overflow-wrap:anywhere;flex:1 1 43px;max-width:65px;border-radius:5px;background:${col.bg};border:1px solid ${col.bd};min-width:26px;cursor:${clickable ? "pointer" : "default"}">
+    <div style="font-size:.84rem;font-weight:700;color:${col.bd}">${label}</div>
+    <div style="font-size:.75rem;color:var(--ink)">${diasCurtos(days)}</div>
   </${tag}>`;
 }).join("");
 const teleCard = (p) => `<div class="tele-card" data-user="${p.id}" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--white)">
   <div style="font-size:.8rem;font-weight:800;color:var(--navy);min-width:34px;text-align:center">${escape(p.numero_operacional || "—")}</div>
-  <div style="display:flex;gap:4px;margin-left:auto">${telePosChips(p.id)}</div>
+  <div style="display:flex;gap:4px;flex:1 1 184px;min-width:0;justify-content:flex-end">${telePosChips(p.id)}</div>
   <small style="flex-basis:100%;text-align:left;color:var(--muted)">${resumoRT(dadosRT(p.id))}</small>
 </div>`;
 
@@ -466,7 +463,6 @@ export const renderOverview = async () => {
     <div id="planoCompanhia"></div>`;
     painelInstrucao("planoCompanhia",ops,{turnos});
     applyLegend();
-    startRings($("ov"));
 };
 
 applyLegend();
@@ -481,7 +477,7 @@ const renderTelefericoDetail = (turnos) => {
   });
   const personCard = (p, ext = false) => `<div style="border:1px solid var(--line);border-radius:8px;padding:6px 4px;background:var(--white);display:flex;flex-direction:column;align-items:center;gap:4px">
     <button type="button" class="tele-chip" data-u="${escape(p.id)}" aria-label="Abrir ficha ${escape(p.numero_operacional || "—")}">${escape(p.numero_operacional || "—")} ›</button>
-    ${ext ? `<div style="font-size:.55rem;font-weight:800;color:var(--blue);line-height:1">${extTag(p)}</div>` : ""}
+    ${ext ? `<div style="font-size:.78rem;font-weight:700;color:var(--blue);line-height:1.2">${escape(extTag(p))}</div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div><small>${percentagem(dadosRT(p.id).valor)}</small>
   </div>`;
   const extList = assigned.filter(p => p.role === "externo");
@@ -494,19 +490,18 @@ const renderTelefericoDetail = (turnos) => {
     <div id="planoTele"></div>
     <div style="display:grid;gap:12px">
       ${perTurno.map(x => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,122px),1fr));gap:6px">
           <div style="display:flex;align-items:center;justify-content:center;min-height:64px">${ringWithBadge(x.m.pct, 56, 6, x.t.nome)}</div>
           ${x.list.map(p => personCard(p)).join("")}<small style="grid-column:1/-1">${elegiveis(x.m)}</small>
         </div>
       </div>`).join("")}
       ${extList.length ? `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
         <h3 style="margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--navy)">Externos · fora da média</h3>
-        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px">${extList.map(p => personCard(p, true)).join("")}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,122px),1fr));gap:6px">${extList.map(p => personCard(p, true)).join("")}</div>
       </div>` : ""}
     </div>
     ${valGrid("Validade do RT (16 mais antigos)", rtVal.slice(0, 16))}`;
   painelInstrucao("planoTele",assigned.filter(interno),{soTele:true,turnos});
-  startRings($("ov"));
 };
 
 applyLegend();
@@ -536,7 +531,6 @@ const renderTurnoDetail = (turnos) => {
     <div id="planoTurno"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px">${cards}</div>`;
   painelInstrucao("planoTurno",people,{turno:t.id,turnos});
-  startRings($("ov"));
 };
 
 export const renderCordasManobras = async () => {
@@ -1111,7 +1105,7 @@ export const renderCordasTurnos = async () => {
     const bd = teleBadge(p);
     return `<button class="ficha-btn" data-u="${p.id}" type="button" style="position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:40px;padding:5px 2px;border-radius:8px;border:1px solid var(--blue);background:var(--blue-soft);color:var(--navy);font-weight:800;font-size:.85rem;line-height:1">
       <span>${escape(p.numero_operacional || "—")}</span>
-      <span style="color:var(--blue);font-size:.55rem;font-weight:800">${extTag(p)}</span>
+      <span style="color:var(--blue);font-size:.78rem;font-weight:700">${escape(extTag(p))}</span>
       ${bd ? `<span style="position:absolute;top:2px;right:4px;color:var(--blue);font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
     </button>`;
   };
@@ -1131,16 +1125,19 @@ export const renderCordasTurnos = async () => {
           <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 72px">
             ${ringWithBadge(m.pct, 56, 6, t.nome)}<small>${elegiveis(m)}</small>
           </div>
-          <div style="flex:1;min-width:200px;display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;align-content:start">
+          <div style="flex:1;min-width:200px;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;align-content:start">
             ${people.map(p => {
               const individual = metricsForPeople([p]);
               const cs = CORES[corIndice(individual.valor)] || { bd:"var(--sub)",bg:"var(--white)" };
               const bd = teleBadge(p);
-              return `<button class="ficha-btn" data-u="${p.id}" type="button" title="Prontidão · ${percentagem(individual.valor)}" style="position:relative;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;min-height:40px;padding:6px 2px;border-radius:8px;border:1px solid ${cs.bd};background:${cs.bg};color:${cs.bd};font-weight:800;font-size:.85rem;line-height:1;box-shadow:none">
+              return `<button class="ficha-btn ficha-turno" data-u="${p.id}" type="button"
+                title="Prontidão · ${percentagem(individual.valor)}" style="border-color:${cs.bd};background:${cs.bg};color:${cs.bd}">
                 <span>${escape(p.numero_operacional || "—")}</span>
-                <small>${percentagem(individual.valor)}</small>
-                ${p.role === "chefe_turno" ? `<span style="position:absolute;top:2px;left:4px;color:var(--yellow);font-size:.62rem;line-height:1" title="Chefe de turno">★</span>` : ""}
-                ${bd ? `<span style="position:absolute;top:2px;right:4px;color:var(--blue);font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
+                <small>
+                  ${p.role === "chefe_turno" ? '<span class="marca-chefe" title="Chefe de turno">★</span>' : ""}
+                  ${percentagem(individual.valor)}
+                  ${bd ? `<span class="marca-tele" title="${escape(bd.d)}">${escape(bd.t)}</span>` : ""}
+                </small>
               </button>`;
             }).join("") || '<p class="empty">Sem operacionais.</p>'}
           </div>
@@ -1153,11 +1150,11 @@ export const renderCordasTurnos = async () => {
       ${extRest.length ? `<button id="extToggle" data-total="${extAll.length}" class="secondary" type="button" style="min-height:32px;padding:6px 12px;font-size:.72rem">Mostrar todos (${extAll.length})</button>` : ""}
     </div>
     <div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px">
         ${extRT.map(extCard).join("") || '<p class="empty" style="grid-column:1/-1">Sem externos com RT.</p>'}
       </div>
       ${extRest.length ? `
-      <div id="extRest" class="hide" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:5px;margin-top:10px">
+      <div id="extRest" class="hide" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px;margin-top:10px">
         ${extRest.map(extCard).join("")}
       </div>` : ""}
     </div>
@@ -1169,7 +1166,7 @@ export const renderCordasTurnos = async () => {
       <p style="margin:0 0 10px;font-size:.78rem;color:var(--muted);font-weight:700">
         16 mais antigos · <span style="color:var(--black)">■</span> caducado · <span style="color:var(--red)">■</span> ≤1 ano · <span style="color:var(--yellow)">■</span> ≤2 anos · <span style="color:var(--green)">■</span> &gt;2 anos
       </p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,91px),1fr));gap:6px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:6px">
         ${val.slice(0, 16).map(valChip).join("")}
       </div>
     </div>
@@ -1207,7 +1204,6 @@ export const renderCordasTurnos = async () => {
       '<p class="empty">Nenhum operacional encontrado.</p>';
   };
   pesquisa.oninput();
-  startRings(box);
 };
 
 const recDate = (dt) => dt ? (dt.realizado_em || (typeof dt === "string" ? dt : null)) : null;
@@ -1402,7 +1398,7 @@ const rows = moves.map(m => {
   const dt = state.latestAll.get(pairKey(p.id, m.id));
   const [s, dot] = estadoFromRecord(dt);
   const days = daysForRecord(dt);
-  const label = !dt ? "-" : (isFutureRecord(dt) ? "—" : `${days}d`);
+  const label = !dt || isFutureRecord(dt) ? "—" : diasCurtos(days);
   return `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>`;
 }).join("");
 const curso = (label, key, raPreenchido, requerRU) => {
@@ -1412,12 +1408,12 @@ const curso = (label, key, raPreenchido, requerRU) => {
   const raProtege = label === "RU" && raPreenchido;
   const finalCol = d ? col : "var(--sub)";
   const count = hist.length;
-  return `<button type="button" class="curso-btn" data-c="${key}" style="border:1px solid ${finalCol};border-radius:10px;padding:8px;text-align:center;background:var(--white);cursor:pointer;min-height:0;position:relative">
+  return `<button type="button" class="curso-btn" data-c="${key}" style="border:1px solid ${finalCol};border-radius:10px;padding:10px 3px;text-align:center;background:var(--white);color:var(--ink);cursor:pointer;min-height:60px;position:relative">
     <strong>${label}</strong>
     ${count > 1 ? `<span style="position:absolute;top:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--muted);background:var(--blue-pale);padding:1px 5px;border-radius:6px">${count}</span>` : ""}
-    <div style="font-size:.75rem;color:${finalCol};font-weight:700;margin-top:6px">${d ? formatDate(d) : "— · tocar para definir"}</div>
+    <div style="font-size:clamp(.79rem,3.8vw,.9rem);color:${finalCol};font-weight:700;margin-top:6px">${d ? formatDate(d) : "— · tocar para definir"}</div>
     ${raProtege ? '<small>RA em destaque na lista</small>' : ""}
-    ${requerRU ? '<div style="font-size:.62rem;color:var(--yellow);font-weight:700;margin-top:4px">Requer RU</div>' : ""}
+    ${requerRU ? '<div style="font-size:.8rem;color:var(--yellow);font-weight:700;margin-top:4px">Requer RU</div>' : ""}
   </button>`;
 };
 const isExterno = p.role === "externo";
@@ -1500,7 +1496,7 @@ const cartoesManobras = people => {
     const valor = media(elementos.map(x => x.valor));
     const detalhe = elementos.map(x => special ? teleCard(x.p) :
       `<div class="op-chip status-${x.cor}"><i class="dot d${x.cor}"></i><span>${escape(x.numero)}</span>
-       <small>${x.data ? daysSince(x.data,ref) + "d" : "—"}</small></div>`).join("");
+       <small>${diasCurtos(x.data ? daysSince(x.data,ref) : null)}</small></div>`).join("");
     const contador = elementos.length ? percentagem(valor) + " · " + elementos.length +
       (elementos.length === 1 ? " elegível" : " elegíveis") : "Sem elegíveis";
     const grelha = special ? 'style="grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))"' : "";
@@ -1517,10 +1513,17 @@ const cartoesManobras = people => {
 
 export const renderTeam = async () => {
   const token = ++tokens.team;
-  $("planoEquipa").replaceChildren();
-  $("teams").innerHTML = skTeam();
+  const atualizar = state.movesDirty || state.peopleDirty || state.allDirty || !state.allLoaded;
+  if (atualizar) {
+    $("planoEquipa").replaceChildren();
+    $("semManobraEquipa").classList.add("hide");
+    $("pesquisaEquipa").classList.add("hide");
+    $("teams").innerHTML = skTeam();
+    renderReadiness(null,null);
+    $("teamReadiness").textContent = "A atualizar…";
+  }
   try {
-    await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
+    if (atualizar) await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
     if (token !== tokens.team) return;
     const ativos = new Set(selecionar(state.people).map(p=>String(p.id)));
     for (const id of state.selectedTeamUsers) if (!ativos.has(id)) state.selectedTeamUsers.delete(id);
@@ -1530,10 +1533,17 @@ export const renderTeam = async () => {
     renderTeamUserFilter();
     if (emFoco) [...$("teamUserFilter").querySelectorAll("input")].find(x=>x.dataset.u===emFoco)?.focus({preventScroll:true});
     $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
+    const pesquisa = state.moves.length>6;
+    $("pesquisaEquipa").classList.toggle("hide",!pesquisa);
+    if (!pesquisa) $("procurarEquipa").value = "";
+    filtrarEquipa();
     renderReadiness(metrics.pct,metrics);
     painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
+    $("pesquisaEquipa").classList.add("hide");
+    $("semManobraEquipa").classList.add("hide");
+    $("planoEquipa").replaceChildren();
     $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
     $("teamUserFilter").replaceChildren();
     $("teamSelection").textContent = "Indisponível";
@@ -1667,7 +1677,7 @@ const renderUsers = () => {
       const [s, dot] = estadoFromRecord(dt);
       const days = daysForRecord(dt);
 
-      const label = !dt ? "-" : (isFutureRecord(dt) ? "—" : `${days}d`);
+      const label = !dt || isFutureRecord(dt) ? "—" : diasCurtos(days);
       return { html: `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>` };
     });
     const isTelef = state.moves.some(isSpecialMove) && state.specialAssignments.has(String(p.id));

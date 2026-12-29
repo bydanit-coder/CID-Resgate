@@ -21,9 +21,9 @@ def handle(route):
         return route.fulfill(status=404, body='missing')
     route.fulfill(path=str(f), content_type=mimetypes.guess_type(str(f))[0] or 'text/plain')
 
-def init(role, w=390, relogio=False, separar=False):
+def init(role, w=390, relogio=False, separar=False, toque=False):
     criar = browser.new_context if separar else browser.new_page
-    item = criar(color_scheme=tema_inicial, viewport={'width': w, 'height': 844}, timezone_id='Europe/Lisbon', locale='pt-PT', service_workers='block', reduced_motion='reduce')
+    item = criar(has_touch=toque, is_mobile=toque, color_scheme=tema_inicial, viewport={'width': w, 'height': 844}, timezone_id='Europe/Lisbon', locale='pt-PT', service_workers='block', reduced_motion='reduce')
     p = item.new_page() if separar else item
     p.set_default_timeout(8000)
     p.route('**/*', handle)
@@ -181,9 +181,89 @@ def testar_temas():
     p.context.close()
     print('Tema do dispositivo, escolha, reposição e armazenamento indisponível OK')
 
+def verificar_barra(p, inferior):
+    barra = p.locator('#tabs').bounding_box()
+    if inferior:
+        assert abs(barra['y'] + barra['height'] - p.viewport_size['height']) < 1, barra
+    else:
+        assert barra['y'] < 64, barra
+    assert p.locator('#tabs .tab:visible').evaluate_all("""botoes => botoes.every(b => {
+        const r=b.getBoundingClientRect()
+        return r.height>=44 && r.width>=44 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    })""")
+
+def operacao_movel():
+    p = init('operacional', toque=True)
+    p.emulate_media(reduced_motion='no-preference', contrast='more')
+    verificar_barra(p, True)
+    p.evaluate("""() => {
+        tables.manobras.push(...[3,4,5,6,7,8,9,10,11,12].map(id=>({
+            id,nome:id===3 ? 'Elevação em corda' : 'Teste ' + id,ativo:true
+        })))
+        st.movesDirty=true
+    }""")
+    p.tap('[data-x=reg]')
+    p.wait_for_selector('#soDisponiveis')
+    assert p.inner_text('#contaManobras') == '12 de 12'
+    assert p.locator('.reg-cartao').first.evaluate("e=>getComputedStyle(e).borderLeftWidth") == '2px'
+    chamadas=p.evaluate("calls.length")
+    p.tap('#soDisponiveis')
+    assert p.inner_text('#contaManobras') == '11 de 12'
+    assert not p.locator('[data-manobra="1"]').is_visible()
+    p.fill('#procurarManobra','elevacao')
+    p.press('#procurarManobra','Enter')
+    assert p.inner_text('#contaManobras') == '1 de 12'
+    p.tap('[data-manobra="3"]')
+    p.wait_for_timeout(240)
+    ok=p.locator('#confirmOk').bounding_box()
+    assert ok['y']>p.viewport_size['height']*.75 and ok['height']>=48, ok
+    p.tap('#confirmCancel')
+    assert p.evaluate("calls.length") == chamadas and p.evaluate('tables.registos.length') == 3
+    p.fill('#procurarManobra','teleferico')
+    for num in (2,3,4):
+        p.tap('[data-manobra="2"]')
+        p.wait_for_selector('#posModal:visible')
+        assert p.locator('#posModal button.pos-option:disabled').count() == num-1
+        p.tap(f'.pos-option[data-pos="{num}"]')
+        p.wait_for_function('n=>tables.registos.length===n && !document.querySelector("#myStatus[aria-busy]")',arg=num+2)
+    assert p.locator('#semManobra').is_visible()
+    assert p.inner_text('#contaManobras') == '0 de 12'
+    p.clock.set_fixed_time(datetime.datetime(2026,12,29,0,1,tzinfo=datetime.timezone.utc))
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    p.wait_for_selector('[data-manobra="2"]:enabled')
+    assert p.is_checked('#soDisponiveis') and p.inner_text('#contaManobras') == '1 de 12'
+    p.fill('#procurarManobra','inexistente')
+    p.tap('#limparManobras')
+    assert p.inner_text('#contaManobras') == '12 de 12' and not p.is_checked('#soDisponiveis')
+    p.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+    verificar_barra(p, True)
+    historico=p.locator('#historicoMeu').bounding_box()
+    assert historico['y']+historico['height'] <= p.locator('#tabs').bounding_box()['y']
+    p.tap('[data-x=team]')
+    p.wait_for_selector('#procurarEquipa')
+    chamadas=p.evaluate('calls.length')
+    pct=p.inner_text('#ringPct')
+    assert '24 avaliações' in p.inner_text('#teamReadiness')
+    p.fill('#procurarEquipa','elevacao')
+    assert p.locator('#teams .team-card:visible').count()==1
+    assert p.inner_text('#ringPct') == pct
+    p.fill('#procurarEquipa','inexistente')
+    p.tap('#limparPesquisaEquipa')
+    assert p.locator('#teams .team-card:visible').count()==12
+    p.tap('#filtroEquipa summary')
+    p.locator('.team-user-check[data-u="u1"]').check()
+    assert '12 avaliações' in p.inner_text('#teamReadiness')
+    assert p.evaluate("calls.length") == chamadas
+    assert p.evaluate("tables.registos.length") == 6
+    p.set_viewport_size(dict(width=844,height=390))
+    verificar_barra(p, False)
+    p.close()
+    print('Toque, barra, contraste, filtros, posições e mudança de dia OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
     testar_temas()
+    operacao_movel()
     for width in [390, 320, 1280]:
         p = init('chefe_cordas', width)
         p.wait_for_timeout(1100)
@@ -197,6 +277,7 @@ with sync_playwright() as pw:
             assert widths[0] >= widths[1], (tag, widths)
         confirmar_tema(p, tema_inicial)
         measure('inicio')
+        verificar_barra(p, width<=680)
         for area in ['.ov-company', '#ovTele']:
             assert p.locator(area + ' .ring').evaluate("e => getComputedStyle(e).getPropertyValue('--p')") == '25'
             if width < 680:
@@ -214,6 +295,9 @@ with sync_playwright() as pw:
         vista(tele, 'treinos')
         assert 'Progressão' not in tele.inner_text()
         measure('tele')
+        assert 'Hoje' in p.inner_text('#ov')
+        assert p.locator('.tele-pos-reg:visible,.val-chip:visible').evaluate_all(
+            'els=>els.length>0 && els.every(el=>el.offsetWidth>=44 && el.offsetHeight>=44)')
         p.click('#ov .tele-chip[data-u="u1"]')
         p.wait_for_selector('#fichaBack')
         assert 'Teleférico' in p.inner_text('#fichaBack')
@@ -230,6 +314,7 @@ with sync_playwright() as pw:
         measure('detalhe')
         tab(p, 'tu')
         measure('turnos')
+        assert p.locator('.ficha-turno').first.bounding_box()['height'] >= 44
         p.fill('#procurarFicha', '9999')
         assert 'Nenhum' in p.inner_text('#resultadosFicha')
         p.fill('#procurarFicha', '9101')
@@ -240,6 +325,7 @@ with sync_playwright() as pw:
         assert p.input_value('#procurarFicha') == '9101'
         p.locator('#resultadosFicha .ficha-btn').click()
         p.wait_for_selector('#fichaMenuBtn')
+        assert 'Hoje' in p.inner_text('#tu .my-status')
         assert '50%' in p.inner_text('#tu') and '75%' in p.inner_text('#tu')
         ficha = abrir(p, 'Ficha')
         comparar(ficha, '75%')
@@ -353,7 +439,7 @@ with sync_playwright() as pw:
     p.fill('#procurarManobra','')
     p.evaluate('window.scrollTo(0,480)')
     p.wait_for_timeout(240)
-    assert p.locator('#tabs').bounding_box()['y'] < 2
+    verificar_barra(p, True)
     p.click('[data-manobra="4"]')
     p.evaluate("failed='registos'")
     p.click('#confirmOk')
