@@ -1,3 +1,4 @@
+import {ler} from "./resiliencia.js";
 import { normalizar, situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
@@ -536,7 +537,7 @@ const renderTurnoDetail = (turnos) => {
 export const renderCordasManobras = async () => {
   const box = $("mv");
   box.innerHTML = skList(3, 60);
-  const { data, error } = await db.from("manobras").select("id,nome,ativo,especial").order("nome");
+  const { data, error } = await ler(()=>db.from("manobras").select("id,nome,ativo,especial").order("nome")).catch(error=>({error}));
   if (error) { box.innerHTML = repetir("mv","Não foi possível obter as manobras."); return false; }
 
   const ativas = (data || []).filter(m => m.ativo && !m.especial);
@@ -1573,6 +1574,7 @@ export const refreshManage = async (inicio=false) => {
   try {
     await refreshManageData();
     if (sessao!==state.user || token!==tokens.manage) return false;
+    if ($("gm").querySelector("[data-repetir-painel]")) M("gm","");
     renderBatch();
     renderFindFilters(inicio);
     renderUsers();
@@ -1581,8 +1583,9 @@ export const refreshManage = async (inicio=false) => {
     return true;
   } catch {
     if (sessao!==state.user || token!==tokens.manage) return false;
-    for (const id of ["batchUsers","batchMoves","users"]) $(id).replaceChildren();
-    syncBatch();
+    $("users").replaceChildren();
+    // Um erro de leitura não apaga uma seleção iniciada durante esta sessão.
+    $("batchSubmit").disabled=true;
     $("gm").className = "msg e";
     $("gm").innerHTML = repetir("manage","Não foi possível carregar a gestão.");
     return false;
@@ -1590,9 +1593,13 @@ export const refreshManage = async (inicio=false) => {
 };
 
 const renderBatch = () => {
+  const selecionados = selecaoLote();
   const batchMoves = [...state.moves].sort((a, b) => (isSpecialMove(a) ? 1 : 0) - (isSpecialMove(b) ? 1 : 0) || byName(a, b));
   $("batchUsers").innerHTML = state.people.filter(interno).map(p => `<label class="batch-choice"><strong>nº ${escape(p.numero_operacional || "—")}${p.so_teleferico ? ' <small style="font-weight:600;color:var(--muted)">· só teleférico</small>' : ""}</strong><input class="batch-user" type="checkbox" value="${p.id}"></label>`).join("") || '<p class="empty">Sem operacionais.</p>';
   $("batchMoves").innerHTML = batchMoves.map(m => `<label class="batch-choice"><strong>${escape(m.nome)}</strong><input class="batch-move" type="checkbox" value="${m.id}"></label>`).join("") || '<p class="empty">Sem manobras.</p>';
+  for (const [classe,lista] of [["batch-user",selecionados.pessoas],["batch-move",selecionados.manobras]]) {
+    for (const item of $("cf").querySelectorAll("."+classe)) item.checked=lista.includes(item.value);
+  }
   syncBatch();
 };
 
@@ -1622,7 +1629,7 @@ export const syncBatch = () => {
   nota.textContent = [dia ? formatDate(dia) : "Escolhe a data",aviso ? "Excluídos · "+aviso : "",
     lote.alterado ? "Seleção desatualizada. Volta a abrir Gestão." : ""].filter(Boolean).join("  /  ");
   if (btn.classList.contains("busy")) return;
-  btn.disabled = !total || lote.alterado || !dia || dia>localDateKey();
+  btn.disabled = !!$("gm").querySelector("[data-repetir-painel]") || !total || lote.alterado || !dia || dia>localDateKey();
   btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : "Seleciona operacionais e manobras";
 };
 

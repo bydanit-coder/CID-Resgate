@@ -363,3 +363,15 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
   html,body,#printArea{color-scheme:light;background:white}
   .relatorio{box-shadow:none;border:none;padding:0}
 }
+
+/* Avisos de rede no fluxo da página, sem tapar o cabeçalho ou os formulários. */
+.aviso-rede{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:12px 14px;margin:0 0 14px;background:var(--yellow-bg);color:var(--yellow);
+  border:1px solid var(--yellow-line);border-radius:10px;font-size:.9rem;font-weight:600;line-height:1.45}
+.aviso-rede span{flex:1 1 235px}
+.aviso-rede .secondary{width:auto;min-height:44px}
+#novaVersao{justify-content:center;margin:0;border:0;border-radius:0;background:var(--blue-soft);color:var(--blue);text-align:center;padding-top:calc(10px + env(safe-area-inset-top))}
+#falhaArranque{margin-top:12px}
+#offlineBanner.show{position:sticky;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;z-index:240}
+#offlineBanner.show~main .mast{position:static;padding-top:0}
+#offlineBanner.show~#novaVersao{padding-top:10px}

@@ -1,9 +1,9 @@
-const CACHE_NAME = "cid-resgate-f6-01";
-const CORE = ["./index.html","./api.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const CACHE_NAME = "cid-resgate-f7-01";
+const CORE = ["./index.html","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const paths = new Set(CORE.map(p => new URL(p, self.location).href));
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE)));
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE.map(path=>new Request(path,{cache:"reload"})))));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys
@@ -20,9 +20,11 @@ self.addEventListener("fetch", e => {
     e.respondWith(fetch(request, {cache:"no-store"}));
     return;
   }
-  if (!paths.has(url.href) && request.mode !== "navigate") return;
-  e.respondWith(fetch(request).catch(async () => {
-    const cache = await caches.open(CACHE_NAME);
-    return (await cache.match(request.mode === "navigate" ? "./index.html" : request)) || Response.error();
-  }));
+  // Não misturar o HTML de uma versão com módulos de uma versão em espera.
+  const raiz = new URL("./",self.location).href;
+  const chave = request.mode==="navigate" && url.href===raiz ? new URL("./index.html",raiz).href : url.href;
+  if (!paths.has(chave)) return;
+  e.respondWith(caches.open(CACHE_NAME).then(async cache=>
+    (await cache.match(chave)) || fetch(request)
+  ));
 });

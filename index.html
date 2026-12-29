@@ -410,10 +410,11 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./cid.css">
 </head>
 <body>
-<div id="offlineBanner" class="offline-banner" role="alert">⚠️ Sem ligação à internet. Algumas ações podem falhar.</div>
+<div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
 <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
+<div id="novaVersao" class="aviso-rede hide" role="status">Nova versão pronta. Termina o trabalho, fecha todas as janelas da Resgate e volta a abrir com ligação à rede.</div>
 <main>
 <section id="auth" class="card">
 <div class="auth-brand"><img class="brasao" src="icons/icon-512.png" alt="Regimento de Sapadores Bombeiros"><img class="cid-wordmark" src="icons/cid.svg" alt="CID"><button type="button" class="modo" data-tema aria-label="Alternar tema"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13A9 9 0 0 1 11 3.1a9 9 0 1 0 9.9 9.9Z"/></svg><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button></div>
@@ -440,8 +441,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <p id="fam" class="msg" role="alert"></p>
 </div>  
 <button type="button" data-automatico></button>
-<small class="versao">Ensaio · Fase 6</small>
+<small class="versao">Ensaio · Fase 7</small>
 <div id="am" class="msg" role="alert"></div>
+<div class="aviso-rede hide" id="falhaArranque" role="alert"><span></span><button type="button" class="secondary">Voltar a carregar</button></div>
 </section>
 
 <section id="app" class="hide">
@@ -465,6 +467,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </header>
 <div class="page">
+<div id="avisoDados" class="aviso-rede hide" role="status"><span></span><button class="secondary" type="button">Atualizar dados</button></div>
+<div id="avisoRegistos" class="aviso-rede hide" role="status"><span></span><button type="button" class="secondary">Verificar registos</button></div>
 <p class="eyebrow">Resgate por cordas</p>
 <section id="ov" class="panel"></section>
 <section id="mv" class="panel"></section>
@@ -621,6 +625,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div class="modal-body">
 <p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
+<p>Se perderes a ligação após gravar, escolhe <strong>Verificar registos</strong> quando tiveres rede. A verificação consulta o histórico sem repetir o envio. Se fechares a app, consulta o histórico ao voltar a entrar.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Acesso</h4><p>Usa o sol ou a lua para mudar de tema. O botão de saída termina a sessão.</p>
 <h4>2. Visão Geral</h4>
@@ -749,6 +754,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div class="modal-body">
 <p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
+<p>Se perderes a ligação após gravar, escolhe <strong>Verificar registos</strong> quando tiveres rede. A verificação consulta o histórico sem repetir o envio. Se fechares a app, consulta o histórico ao voltar a entrar.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Objetivo</h4>
 <p>A aplicação regista manobras de instrução e mostra o estado de cada operacional e da equipa.</p>
@@ -814,6 +820,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div class="modal-body">
 <p>No telemóvel em posição vertical, os separadores ficam no fundo do ecrã.</p>
+<p>Se perderes a ligação após gravar, escolhe <strong>Verificar registos</strong> quando tiveres rede. A verificação consulta o histórico sem repetir o envio. Se fechares a app, consulta o histórico ao voltar a entrar.</p>
 <div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Funções</h4>
 <ul>
@@ -870,6 +877,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </main>
 
+<script src="./arranque.js"></script>
 <script src="./supabase-config.js"></script>
 <script type="module" src="./utils.js"></script>
 <script type="module" src="./state.js"></script>

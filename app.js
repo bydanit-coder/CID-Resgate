@@ -2,11 +2,12 @@
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
  */
+import { ligado } from "./resiliencia.js";
 import { contagem, situacaoHoje, prepararLote, resumoLote } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { diaSeguinte, inicioLisboa } from "./datas.js";
 import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
-import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
+import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, registos, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, filtrarManobras, filtrarEquipa, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
@@ -27,11 +28,27 @@ import {
 
 const $ = (id) => document.getElementById(id);
 
-const registerSW = () => {
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  }
-};
+const semRede = "Sem ligação. Nada foi enviado. Volta a confirmar quando tiveres rede.";
+function aviso(id, texto) {
+  const box=$(id);
+  box.querySelector("span").textContent=texto || "";
+  box.classList.toggle("hide",!texto);
+}
+function mostrarDuvidas() {
+  const n=registos.pendentes();
+  aviso("avisoRegistos",n ? contagem(n)+" por confirmar. Verifica antes de repetir. A verificação não envia registos." : "");
+}
+async function gravar(linhas) {
+  const utilizador=state.user;
+  const espera=setTimeout(()=>{
+    if (state.user===utilizador) toast("A aguardar confirmação. Evita repetir o registo.","info",5000);
+  },2000);
+  try {
+    const r=await insertRecords(linhas);
+    if (state.user===utilizador) mostrarDuvidas();
+    return r;
+  } finally { clearTimeout(espera); }
+}
 
 const bindInfoPopovers = () => {
   document.addEventListener("click", (e) => {
@@ -56,11 +73,15 @@ const bindLogin = () => {
     e.preventDefault();
     const btn = e.target.querySelector(".primary");
     if (btn.disabled) return;
+    if (!ligado()) return M("am","Liga-te à rede para entrar.");
     setBtnBusy(btn, true, "A entrar…");
-    const { error } = await db.auth.signInWithPassword({ email: $("e").value.trim(), password: $("p").value });
-    if (error) { setBtnBusy(btn, false); return M("am", "Não foi possível entrar: " + error.message); }
-    await start();
-    setBtnBusy(btn, false);
+    try {
+      const { error } = await db.auth.signInWithPassword({ email:$("e").value.trim(), password:$("p").value });
+      if (error) return M("am","Não foi possível entrar. Verifica os dados de acesso e a ligação.");
+      await start();
+    } catch {
+      M("am","Não foi possível confirmar a sessão. Verifica a ligação e tenta novamente.");
+    } finally { setBtnBusy(btn,false); }
   };
 };
 
@@ -132,6 +153,7 @@ const startSession = async () => {
     await Promise.all([loadMoves(),loadPeople()]);
     if (state.user !== user) return false;
     if (cordas) await showOverview(); else await renderMine();
+    ultimaRetoma=Date.now();
     $("p").value = "";
     return true;
   } catch (err) {
@@ -146,6 +168,10 @@ const resetAuth = () => {
   state.latestAll = new Map(); state.latestMine = new Map(); state.myRows = []; state.myPage = 1;
   state.pesquisaFicha=""; state.origemTele=false;
   registoPendente=null;
+  registos.limpar();
+  ultimaRetoma=0;
+  mostrarDuvidas();
+  aviso("avisoDados","");
   $("myStatus").removeAttribute("aria-busy");
   $("procurarManobra").value="";
   $("soDisponiveis").checked=false;
@@ -154,6 +180,7 @@ const resetAuth = () => {
   $("ringPct").textContent="—";
   $("teamSelection").textContent="";
   $("clearTeamFilter").classList.add("hide");
+  $("cf").inert=false;
   $("cf").reset();
   syncCustomDate();
   setBtnBusy($("batchSubmit"),false);
@@ -282,6 +309,7 @@ let registoPendente = null;
 const registarHoje = async btn => {
   const sessao = state.user;
   if (!sessao || registoPendente || btn.disabled || !panelVisible("reg")) return;
+  if (!ligado()) return M("rm",semRede);
   const m = applicableMovesForUser(sessao.id).find(x=>String(x.id)===btn.dataset.manobra);
   if (!m) return M("rm","A manobra já não está disponível. Atualiza a lista.");
   const dia = localDateKey();
@@ -307,24 +335,29 @@ const registarHoje = async btn => {
       await renderMine(true);
       return saida("O dia mudou. Escolhe novamente a manobra.");
     }
+    if (!ligado()) return saida(semRede);
     if (!btn.isConnected) return saida("A lista foi atualizada. Confirma a manobra novamente.");
     $("myStatus").setAttribute("aria-busy","true");
     btn.disabled = true;
     btn.querySelector(".reg-acao").textContent = "A registar…";
-    const result = await insertRecords([{user_id:sessao.id,manobra_id:m.id,realizado_em:dia,posicao}]);
+    const result = await gravar([{user_id:sessao.id,manobra_id:m.id,realizado_em:dia,posicao}]);
     if (sessao!==state.user) return;
     const nome = m.nome+(posicao ? " · "+nomePosicao(posicao) : "");
     invalidateMyRegs(); invalidateAllRegs();
-    if (panelVisible("reg")) await renderMine(true);
-    else if (panelVisible("team")) await renderTeam();
-    else if (panelVisible("manage")) await refreshManage();
+    if (ligado()) {
+      if (panelVisible("reg")) await renderMine(true);
+      else if (panelVisible("team")) await renderTeam();
+    } else if (btn.isConnected) {
+      btn.disabled=!result.naoEnviado;
+      btn.querySelector(".reg-acao").textContent=result.naoEnviado ? "Registar" : result.error ? "Por confirmar" : "Registada";
+    }
     if (sessao!==state.user) return;
     if (result.error) {
-      const texto="Gravação por confirmar. Consulta «Os meus registos» antes de repetir.";
+      const texto=result.error.message;
       if (panelVisible("reg")) saida(texto); else toast(texto,"err");
       return;
     }
-    const texto = nome+" · "+(result.inserted ? "Registo guardado" : "Já registada")+" em "+formatDate(dia)+".";
+    const texto = nome+" · "+(result.verificado ? "Registo confirmado no histórico" : result.inserted ? "Registo guardado" : "Já registada")+" em "+formatDate(dia)+".";
     if (panelVisible("reg")) saida(texto,"ok"); else toast(texto,"ok");
     if (result.inserted) vibrate(30);
   } catch {
@@ -382,12 +415,14 @@ const bindForms = () => {
     const sessao = state.user;
     const btn = $("batchSubmit");
     if (!sessao || btn.disabled || btn.classList.contains("busy")) return;
+    if (!ligado()) return M("gm",semRede);
     const {pessoas,manobras} = selecaoLote();
     const hoje = !$("customDateToggle").checked;
     const dia = hoje ? localDateKey() : $("customDate").value;
     if (!dia || dia>localDateKey()) return M("gm","Escolhe uma data até hoje.");
     M("gm","");
     setBtnBusy(btn,true,"A verificar…");
+    $("cf").inert=true;
     let enviado = false;
     try {
       await Promise.all([loadSpecialAssignments(true),loadMoves(true)]);
@@ -405,12 +440,13 @@ const bindForms = () => {
       btn.textContent="A registar…";
       enviado=true;
       const rows = lote.pares.map(({p,m,posicao})=>({user_id:p.id,manobra_id:m.id,realizado_em:dia,posicao:posicao || null}));
-      const result = await insertRecords(rows);
+      const result = await gravar(rows);
       if (sessao!==state.user) return;
       invalidateAllRegs(); invalidateMyRegs();
-      if (result.error) return M("gm","Gravação por confirmar. Consulta «Localizar registo» antes de repetir.");
+      if (result.error) return M("gm",result.error.message);
       const {inserted,ignored} = result;
-      const texto = formatDate(dia)+" · "+contagem(inserted)+(inserted===1?" guardado.":" guardados.")+
+      const texto = result.verificado ? formatDate(dia)+" · Todos os registos do lote foram confirmados no histórico." :
+        formatDate(dia)+" · "+contagem(inserted)+(inserted===1?" guardado.":" guardados.")+
         (ignored ? ` ${ignored} duplicado${ignored===1?" ignorado.":"s ignorados."}` : "");
       e.target.reset();
       syncCustomDate();
@@ -427,7 +463,7 @@ const bindForms = () => {
     } catch {
       if (sessao===state.user) M("gm",enviado ? "Confirma a gravação em «Localizar registo» antes de repetir." : "A verificação falhou. Não foram enviados registos. Tenta novamente.");
     } finally {
-      if (sessao===state.user) { setBtnBusy(btn,false); syncBatch(); }
+      if (sessao===state.user) { $("cf").inert=false; setBtnBusy(btn,false); syncBatch(); }
     }
   };
 
@@ -858,6 +894,7 @@ const bindPullToRefresh = () => {
     const dy = (e.changedTouches[0]?.clientY || 0) - startY;
     pulling = false;
     if (dy > 80 && !registoPendente && !document.querySelector(".modal-overlay:not(.hide)")) {
+      if (!ligado()) return toast("Liga-te à rede para atualizar os dados.","err");
       const currentTab = document.querySelector(".tab.on")?.dataset.x;
       // Evitar que um gesto apague um lote ou uma ficha em preparação.
       if ((currentTab==="manage" && $("cf").querySelector("input:checked")) ||
@@ -891,9 +928,77 @@ const bindTecladoMovel = () => {
   document.addEventListener("focusout",()=>requestAnimationFrame(atualizar));
 };
 
+let retomaEmCurso=null, ultimaRetoma=0;
+function ocupado(manual) {
+  if (registos.emCurso() || registoPendente || document.querySelector(".modal-overlay:not(.hide),.busy") ||
+      $("origemModal")?.getClientRects().length || document.querySelector(".panel.on .novo-op[open]") ||
+      (panelVisible("mv") && $("mvNew")?.value) || (panelVisible("manage") && $("newmove")?.value)) return true;
+  return !manual && (panelVisible("au") ||
+    (panelVisible("manage") && ($("cf").querySelector("input:checked") || state.selected.size)));
+}
+
+async function conferirPendentes(user) {
+  const resultado=await registos.verificar();
+  if (state.user!==user) return;
+  mostrarDuvidas();
+  if (!resultado) return toast("Não foi possível verificar os registos. Tenta novamente com ligação.","err");
+  const {confirmados,total}=resultado;
+  if (confirmados!==total) {
+    aviso("avisoRegistos",`${confirmados} de ${total} confirmados nesta consulta. Confere o histórico antes de repetir. Nada foi reenviado.`);
+    return;
+  }
+  const mensagem="Registos confirmados no histórico. Nada foi reenviado.";
+  for (const id of ["rm","gm"]) {
+    if ($(id).textContent.includes("por confirmar")) M(id,mensagem,"ok");
+  }
+  toast(mensagem,"ok");
+}
+
+async function retomar(forcar=false, manual=false) {
+  if (document.hidden || !ligado()) return;
+  const user=state.user;
+  if (!user) return atualizarDia();
+  if (retomaEmCurso===user) return;
+  retomaEmCurso=user;
+  try {
+    const current=await loadProfile(user);
+    if (state.user!==user) return;
+    if (!current || ["ativo","role","turno_id","gestor"].some(k=>state.profile[k]!==current[k])) {
+      resetAuth();
+      location.reload();
+      return;
+    }
+    const cursos=["curso_rt","curso_ra","curso_ru","so_teleferico"].some(k=>state.profile[k]!==current[k]);
+    state.profile=current;
+    const pendentes=registos.pendentes();
+    if (pendentes && !registos.emCurso()) await conferirPendentes(user);
+    if (user!==state.user || document.hidden) return;
+    await atualizarDia(forcar || pendentes>0 || cursos || Date.now()-ultimaRetoma>=60000 || !$("avisoDados").classList.contains("hide"),manual);
+  } catch {
+    if (user===state.user) aviso("avisoDados","Não foi possível confirmar o acesso. Verifica a ligação e atualiza os dados.");
+  } finally {
+    if (retomaEmCurso===user) retomaEmCurso=null;
+  }
+}
+
 const bindConnectivity = () => {
-  window.addEventListener("online", () => { updateOnlineStatus(); toast("Ligação restaurada", "ok"); });
-  window.addEventListener("offline", () => { updateOnlineStatus(); toast("Sem ligação à internet", "err"); });
+  window.addEventListener("online",()=>{ updateOnlineStatus(); retomar(true); });
+  window.addEventListener("offline",()=>{
+    updateOnlineStatus();
+    ultimaRetoma=0;
+    if (state.user) aviso("avisoDados","Sem rede. Volta a verificar os dados quando recuperares a ligação.");
+  });
+  document.addEventListener("visibilitychange",()=>{ if (!document.hidden) retomar(); });
+  window.addEventListener("pageshow",e=>{ if (e.persisted) retomar(true); });
+  for (const id of ["avisoDados","avisoRegistos"]) {
+    const b=$(id).querySelector("button");
+    b.onclick=async ()=>{
+      if (!ligado()) return toast("Liga-te à rede para verificar os dados.","err");
+      b.disabled=true;
+      try { await retomar(true,true); }
+      finally { b.disabled=false; }
+    };
+  }
   updateOnlineStatus();
 };
 
@@ -1087,44 +1192,29 @@ const updatePerson = async (id, patch) => {
 };
 const posTxt = (pos) => pos === 3 ? "T" : pos === 4 ? "VE" : String(pos);
 
-const handleTelePosReg = async (btn) => {
-  const uid = btn.dataset.u; const pos = Number(btn.dataset.pos);
-  const p = state.people.find(x => String(x.id) === String(uid));
-  if (!p) return;
-  const teleMove = state.moves.find(m => isSpecialMove(m));
-  if (!teleMove) return;
-  const ok = await openConfirm({ title: "Registar posição", message: `Registar a posição ${posTxt(pos)} para o nº ${p.numero_operacional} hoje?`, confirmLabel: "Registar" });
-  if (!ok) return;
-  const res = await insertRecords([{ user_id: uid, manobra_id: teleMove.id, realizado_em: localDateKey(), posicao: pos }]);
-  if (res.error) return toast(res.error.message, "err");
-  if (!res.inserted) return toast("Esta posição já está registada hoje.", "info");
-  if (!state.telePosData) state.telePosData = new Map();
-  state.telePosData.set(`${uid}-${pos}`, localDateKey());
-  invalidateAllRegs();
-  await loadLatestAll(true);
-  showOverview();
-  toast("Posição registada.", "ok");
-};
-
-const handleRegPosExterno = async (btn) => {
-  const p = personF(state.fichaUser);
-  if (!p || p.role !== "externo" || p.turno_id) return;
-  const pos = Number(btn.dataset.pos);
-  const teleMove = state.moves.find(m => isSpecialMove(m));
-  if (!teleMove) return;
-  const ok = await openConfirm({ title: "Registar posição", message: `Registar a posição ${posTxt(pos)} para o nº ${p.numero_operacional} hoje?`, confirmLabel: "Registar" });
-  if (!ok) return;
-  const res = await insertRecords([{ user_id: p.id, manobra_id: teleMove.id, realizado_em: localDateKey(), posicao: pos }]);
-  if (res.error) return M("tum", res.error.message);
-  if (!res.inserted) return M("tum", "Esta posição já está registada hoje.", "ok");
-  if (!state.telePosData) state.telePosData = new Map();
-  state.telePosData.set(`${p.id}-${pos}`, localDateKey());
+const guardarPosicao = async (p,pos,ficha) => {
+  const sessao=state.user, dia=localDateKey();
+  const manobra=state.moves.find(isSpecialMove);
+  if (!p || !sessao || !manobra || ![1,2,3,4].includes(pos)) return;
+  if (!ligado()) return toast(semRede,"err");
+  const ok=await openConfirm({title:"Registar posição",
+    message:`Registar a posição ${posTxt(pos)} para o n.º ${p.numero_operacional} em ${formatDate(dia)}?`,
+    confirmLabel:"Registar"});
+  if (!ok || sessao!==state.user) return;
+  if (dia!==localDateKey()) return toast("O dia mudou. Escolhe novamente a posição.","err");
+  const res=await gravar([{user_id:p.id,manobra_id:manobra.id,realizado_em:dia,posicao:pos}]);
+  if (sessao!==state.user) return;
+  if (res.error) return toast(res.error.message,"err");
   invalidateAllRegs(); invalidateMyRegs();
-  await loadLatestAll(true);
-  await renderOperacionalFicha(p.id);
-  state.telePosData.set(`${p.id}-${pos}`, localDateKey());
-  if (panelVisible("team")) renderTeam();
-  M("tum", "Posição registada.", "ok");
+  const texto=res.verificado ? "Posição confirmada no histórico." : res.inserted ? "Posição registada." : "Esta posição já está registada hoje.";
+  toast(texto,"ok");
+  if (ficha && panelVisible("tu") && state.fichaUser===p.id) await mostrarTurnos(p.id);
+  else if (!ficha && panelVisible("ov")) await showOverview();
+};
+const handleTelePosReg = btn => guardarPosicao(personF(btn.dataset.u),Number(btn.dataset.pos),false);
+const handleRegPosExterno = btn => {
+  const p=personF(state.fichaUser);
+  if (p?.role==="externo" && !p.turno_id) return guardarPosicao(p,Number(btn.dataset.pos),true);
 };
 
 const buildOrigemModal = () => {
@@ -1404,7 +1494,7 @@ const handleDeactivate = async (btn) => {
 
 // Renovar as datas civis mesmo numa PWA que fica aberta de um dia para o outro.
 let diaVisivel = localDateKey(), temporizadorDia;
-const atualizarDia = async (novasDatas=false) => {
+const atualizarDia = async (novasDatas=false, manual=false) => {
   const hoje = localDateKey();
   const mudou = diaVisivel !== hoje;
   diaVisivel = hoje;
@@ -1416,18 +1506,33 @@ const atualizarDia = async (novasDatas=false) => {
   if (!mudou && !novasDatas) return;
   for (const id of ["findDate","customDate"]) if ($(id)) $(id).max = hoje;
   if (!state.user || !state.profile) return;
+  if (!ligado() || ocupado(manual)) {
+    aviso("avisoDados", !ligado() ? "Dados por atualizar. Verifica a ligação." :
+      "Dados por atualizar. Mantivemos o trabalho em curso. Quando terminares, atualiza os dados.");
+    return;
+  }
   const sessao = state.user;
   const aberto = document.querySelector(".panel.on .ip[open]");
   const alvo = aberto?.parentElement.id;
   const selecao = aberto?.querySelector(".ip-pessoa")?.value;
   const vista = aberto?.querySelector('[data-vista][aria-pressed="true"]')?.dataset.vista;
-  invalidatePeople(); invalidateAllRegs(); invalidateMyRegs();
+  invalidatePeople(); invalidateAllRegs(); invalidateMyRegs(); invalidateMoves();
+  const painelAtivo=document.querySelector(".panel.on");
   try {
-    if (panelVisible("reg")) await renderMine();
-    else if (panelVisible("team")) await renderTeam();
-    else if (panelVisible("ov")) await showOverview();
-    else if (panelVisible("tu") && state.fichaUser) await renderOperacionalFicha(state.fichaUser);
+    let ok;
+    if (panelVisible("reg")) ok=await renderMine();
+    else if (panelVisible("team")) ok=await renderTeam();
+    else if (panelVisible("ov")) ok=await showOverview();
+    else if (panelVisible("tu")) ok=await mostrarTurnos(state.fichaUser);
+    else if (panelVisible("manage")) ok=await refreshManage();
+    else if (panelVisible("mv")) ok=await renderCordasManobras();
+    else if (panelVisible("au") && manual) ok=await renderCordasAuditoria();
     else return;
+    if (sessao!==state.user || !painelAtivo?.classList.contains("on")) return;
+    if (ok===false || painelAtivo.querySelector("[data-repetir-painel]")) throw new Error("Leitura incompleta.");
+    ultimaRetoma=Date.now();
+    aviso("avisoDados","");
+    if (manual) toast("Dados atualizados.","ok");
     if (state.user !== sessao || !alvo) return;
     const painel = $(alvo)?.querySelector(".ip");
     if (!painel || !painel.closest(".panel.on")) return;
@@ -1439,7 +1544,7 @@ const atualizarDia = async (novasDatas=false) => {
     if (vista) painel.querySelector(`[data-vista="${vista}"]`)?.click();
     painel.open = true;
   } catch {
-    toast("Não foi possível atualizar a instrução. Volta a abrir o separador.","err");
+    if (state.user===sessao) aviso("avisoDados","Não foi possível atualizar os dados. Confirma a ligação e tenta novamente.");
   }
 };
 
@@ -1464,27 +1569,7 @@ const init = async () => {
 
   bindAuthState();
   atualizarDia();
-  document.addEventListener("visibilitychange", async () => {
-    const user = state.user;
-    if (document.hidden) return;
-    if (!user) return atualizarDia();
-    try {
-      const current = await loadProfile(user);
-      if (state.user !== user) return;
-      if (!current || ["ativo","role","turno_id","gestor"].some(k => state.profile[k] !== current[k])) {
-        resetAuth();
-        location.reload();
-        return;
-      }
-      const novasDatas = ["curso_rt","curso_ra","curso_ru","so_teleferico"].some(k => state.profile[k] !== current[k]);
-      state.profile = current;
-      await atualizarDia(novasDatas);
-    } catch {
-      await atualizarDia();
-      toast("Não foi possível confirmar o acesso. Verifica a ligação.","err");
-    }
-  });
-  registerSW();
+  document.dispatchEvent(new Event("cid:pronto"));
 
   const findDate = $("findDate"), customDate = $("customDate");
   if (findDate) findDate.max = localDateKey();
@@ -1499,4 +1584,7 @@ const init = async () => {
   }
 };
 
-init();
+init().catch(()=>{
+  M("am","Não foi possível abrir a sessão. Verifica a ligação e volta a carregar a aplicação.");
+  $("falhaArranque").classList.remove("hide");
+});

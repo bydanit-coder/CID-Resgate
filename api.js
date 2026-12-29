@@ -1,3 +1,4 @@
+import {ler,controloRegistos} from "./resiliencia.js";
 import { criarEstado, acumular } from "./prontidao.js";
 /**
  * @module api
@@ -7,7 +8,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { state } from "./state.js";
 import {
   toDateKey, localDateKey,
-  withRetry, withTimeout, FETCH_PAGE
+  withTimeout, FETCH_PAGE
 } from "./utils.js";
 
 
@@ -31,10 +32,7 @@ export const fetchAllPages = async (makeQuery, pageSize = FETCH_PAGE) => {
   let all = [];
 
   while (true) {
-    const result = await withTimeout(
-      withRetry(() => makeQuery(from, from + pageSize - 1)),
-      30000
-    );
+    const result = await ler(()=>makeQuery(from,from + pageSize - 1),30000);
 
     if (result.error) return { error: result.error };
 
@@ -54,66 +52,38 @@ export const fetchAllPages = async (makeQuery, pageSize = FETCH_PAGE) => {
 
 /** Carregar turnos para o signup */
 export const loadTurnos = async () => {
-  const { data, error } = await db
-    .from("turnos")
-    .select("id,nome")
-    .order("id");
+  const { data, error } = await ler(()=>db.from("turnos").select("id,nome").order("id"));
 
   if (error) throw error;
   return data || [];
 };
 
-/** Inserção em lote com eliminação de duplicados */
-export const insertRecords = async (rows) => {
-  const today = localDateKey();
-  const uniqueMap = new Map();
-
-rows.forEach(r => {
-  const pos = r.posicao || null;
-  const key = `${r.user_id}|${r.manobra_id}|${toDateKey(r.realizado_em)}|${pos}`;
-  if (!uniqueMap.has(key)) {
-    uniqueMap.set(key, {
-      ...r,
-      criado_por: r.criado_por || state.user?.id || null,
-      realizado_em: toDateKey(r.realizado_em),
-      posicao: pos
-    });
+export const registos = controloRegistos({
+  sessao:()=>state.user,
+  enviar: linhas => withTimeout(Promise.resolve(db.from("registos").upsert(linhas, {
+    onConflict:"user_id,manobra_id,realizado_em,posicao",ignoreDuplicates:true,count:"exact"
+  }).select("id"))),
+  consultar: async (dia,lote) => {
+    const ids=[...new Set(lote.map(r=>r.user_id))], encontrados=[];
+    for (let i=0; i<ids.length; i+=25) {
+      const {data,error}=await fetchAllPages((lo,hi)=>db.from("registos")
+        .select("user_id,manobra_id,realizado_em,posicao",{count:"exact"})
+        .eq("realizado_em",dia).in("user_id",ids.slice(i,i+25)).order("id").range(lo,hi));
+      if (error) throw error;
+      encontrados.push(...data);
+    }
+    return encontrados;
   }
 });
 
-  const unique = [...uniqueMap.values()];
-
-  const valid = unique.filter(r =>
-    r.user_id &&
-    r.manobra_id !== undefined &&
-    r.manobra_id !== null &&
-    r.manobra_id !== "" &&
-    r.realizado_em &&
-    r.realizado_em <= today
-  );
-
-  const ignoredFuture = unique.length - valid.length;
-
-  if (!valid.length) {
-    return {
-      inserted: 0,
-      ignored: ignoredFuture
-    };
+export const insertRecords = async rows => {
+  const hoje = localDateKey();
+  const validas = rows.map(r=>({...r,criado_por:state.user?.id,realizado_em:toDateKey(r.realizado_em),posicao:r.posicao??null}));
+  if (!validas.length || validas.some(r=>!r.user_id || r.manobra_id==null || r.manobra_id==="" ||
+    !r.realizado_em || r.realizado_em>hoje)) {
+    return {error:new Error("Revê a data e os elementos selecionados. Nada foi enviado."),naoEnviado:true};
   }
-
-  try {
-    const { data, count, error } = await withTimeout(
-      db.from("registos").upsert(valid, {
-        onConflict: "user_id,manobra_id,realizado_em,posicao", ignoreDuplicates: true, count: "exact"
-      }).select("id")
-    );
-    if (error) return { error };
-    const inserted = count ?? data?.length;
-    if (inserted == null) throw new Error("Sem confirmação.");
-    return { inserted, ignored: rows.length - inserted };
-  } catch {
-    return { error: new Error("Não foi possível confirmar a gravação. Consulta o histórico antes de repetir.") };
-  }
+  return registos.guardar(validas);
 };
 
 /** Carregar manobras ativas */
@@ -123,7 +93,8 @@ export const loadMoves = async (force = false) => {
   if (!force && !state.movesDirty && state.moves.length) return state.moves;
   if (state.promises.moves && !force) return state.promises.moves;
 
-  state.promises.moves = (async () => {
+  const session=state.user;
+  const pending = (async () => {
     const { data, error } = await fetchAllPages((from, to) =>
       db.from("manobras")
         .select("id,nome,ativo,especial", { count: "exact" })
@@ -134,6 +105,7 @@ export const loadMoves = async (force = false) => {
 
     if (error) throw error;
 
+    if (state.user!==session || state.promises.moves!==pending) throw new Error("Leitura substituída.");
     state.moves = data || [];
     state.movesDirty = false;
 
@@ -150,11 +122,9 @@ export const loadMoves = async (force = false) => {
     return state.moves;
   })();
 
-  try {
-    return await state.promises.moves;
-  } finally {
-    state.promises.moves = null;
-  }
+  state.promises.moves=pending;
+  try { return await pending; }
+  finally { if (state.promises.moves===pending) state.promises.moves=null; }
 };
 
 /** Turno visível para a sessão atual (null = vê tudo) */
@@ -168,10 +138,10 @@ export const visibleTurnoId = () => {
 export const loadPeople = async (force = false) => {
   if (!force && !state.peopleDirty && state.people.length) return state.people;
   if (state.promises.people && !force) return state.promises.people;
-  state.promises.people = (async () => {
+  const pending = (async () => {
     const session = state.user;
     const { data, error } = visibleTurnoId() != null
-      ? await withTimeout(db.rpc("cid_equipa"))
+      ? await ler(()=>db.rpc("cid_equipa"))
       : await fetchAllPages((from, to) =>
       db.from("profiles")
         .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
@@ -179,7 +149,7 @@ export const loadPeople = async (force = false) => {
         .range(from, to)
     );
     if (error) throw error;
-    if (session !== state.user || !Array.isArray(data)) throw new Error("Equipa indisponível.");
+    if (session !== state.user || state.promises.people!==pending || !Array.isArray(data)) throw new Error("Equipa indisponível.");
     let people = data.sort((a, b) =>
       Number(a.numero_operacional || 0) - Number(b.numero_operacional || 0)
     );
@@ -195,7 +165,8 @@ export const loadPeople = async (force = false) => {
     state.peopleDirty = false;
     return state.people;
   })();
-  try { return await state.promises.people; } finally { state.promises.people = null; }
+  state.promises.people=pending;
+  try { return await pending; } finally { if (state.promises.people===pending) state.promises.people = null; }
 };
 
 /** Criar conta de cordas (password aleatória + link de primeiro acesso) */
@@ -258,7 +229,7 @@ export const loadLatestAll = async (force = false) => {
   if (state.promises.all && !force) return state.promises.all;
   const session = state.user;
   const pending = (async () => {
-    const { data, error } = await withTimeout(db.rpc("cid_estado"));
+    const { data, error } = await ler(()=>db.rpc("cid_estado"));
     if (error || !Array.isArray(data) || state.user !== session) throw error || new Error("Estado indisponível.");
     const leitura = criarEstado(), ref = localDateKey();
     for (const r of data) acumular(leitura, r, ref);
@@ -283,7 +254,7 @@ export const loadMyData = async (force = false) => {
   if (!force && state.myLoaded && !state.myDirty) return state.myRows;
   if (state.promises.my && !force) return state.promises.my;
 
-  state.promises.my = (async () => {
+  const pending = (async () => {
     const session = state.user;
     const { data, error } = await fetchAllPages((from, to) =>
       db.from("registos")
@@ -295,7 +266,7 @@ export const loadMyData = async (force = false) => {
 
     if (error) throw error;
 
-    if (session !== state.user) throw new Error("Sessão alterada.");
+    if (session !== state.user || state.promises.my!==pending) throw new Error("Leitura substituída.");
     state.myRows = data || [];
 
     const map = new Map();
@@ -317,16 +288,14 @@ export const loadMyData = async (force = false) => {
     return state.myRows;
   })();
 
-  try {
-    return await state.promises.my;
-  } finally {
-    state.promises.my = null;
-  }
+  state.promises.my=pending;
+  try { return await pending; }
+  finally { if (state.promises.my===pending) state.promises.my=null; }
 };
 
 // A criação de perfis é reservada à chefia. Nunca criar um perfil no início de sessão.
 export const loadProfile = async (user) => {
-  const { data, error } = await db.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  const { data, error } = await ler(()=>db.from("profiles").select("*").eq("id", user.id).maybeSingle());
   if (error) throw error;
   return data;
 };

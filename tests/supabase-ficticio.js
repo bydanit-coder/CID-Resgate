@@ -42,6 +42,8 @@ window.tables = {
   teleferico_externos: [],
 };
 window.calls = [];
+window.escritas = 0;
+window.perderResposta = false;
 window.cacheLimit = 1000;
 window.failed = "";
 function table(t) {
@@ -109,6 +111,7 @@ function table(t) {
     },
     then(resolve, reject) {
       window.calls.push([t, cols, lo, hi]);
+      if (t==="registos" && up) window.escritas++;
       let rows = window.tables[t] || [];
       if (t === window.failed || (window.failed === "tele" && cols === "user_id,posicao,realizado_em"))
         return resolve({ data: null, error: { message: "Interrupção simulada" } });
@@ -134,6 +137,12 @@ function table(t) {
             rows.push(m);
             result.push(m);
           }
+        }
+        // O servidor já gravou. Perde-se apenas a resposta ao pedido.
+        if (t==="registos" && up && window.perderResposta) {
+          if (window.perderResposta==="sem-leitura") window.failed="registos";
+          window.perderResposta=false;
+          return resolve({status:0,error:{message:"Ligação perdida"}});
         }
         return resolve({ data: result, error: null });
       }
