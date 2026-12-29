@@ -99,24 +99,22 @@ const startSession = async () => {
     state.user = user;
     state.profile = { ...profile };
     const cordas = isCordas();
-    $("who").textContent = cordas
+    const identificacao = cordas
       ? (nomeFromEmail(state.profile.email) || state.profile.nome || "Chefe das Cordas")
       : (state.profile.nome || state.profile.numero_operacional || "—");
     const who = $("who");
+    $("whoNum").textContent = cordas ? identificacao.trim().split(/\s+/).slice(0,2).map(p=>p[0]).join("").toUpperCase() :
+      String(state.profile.numero_operacional || identificacao);
+    who.setAttribute("aria-label",identificacao+(cordas ? " · Transferir chefia" : ""));
     who.disabled = !cordas;
     $("tabs").classList.toggle("comando",cordas);
-    if (cordas) {
-      who.style.cursor = "pointer"; who.style.textDecoration = "underline";
-      who.title = "Transferir Chefia"; who.onclick = openTransferModal;
-    } else {
-      who.style.cursor = ""; who.style.textDecoration = ""; who.title = ""; who.onclick = null;
-    }
+    who.title = who.getAttribute("aria-label");
+    who.onclick = cordas ? openTransferModal : null;
     $("role").textContent = cordas
       ? "Chefe das Cordas"
       : (isChefeTurno() ? "Chefe de turno" : state.profile.gestor ? "Gestor" : "Operacional");
-      const tid = state.profile.turno_id;
-    $("appTitle").textContent = cordas || !tid ? "CID" : "T" + tid;
-    $("appSub").textContent = cordas || !tid ? "EQUIPAS DE RESGATE POR CORDAS" : "EQUIPA DE RESGATE POR CORDAS";
+    const tid = state.profile.turno_id;
+    $("turnoBadge").textContent = cordas || !tid ? "Resgate" : "T" + tid;
     document.querySelectorAll(".cordas-tab").forEach(b => b.classList.toggle("hide", !cordas));
     document.querySelector('[data-x="reg"]').classList.toggle("hide", cordas);
     document.querySelector('[data-x="team"]').classList.toggle("hide", cordas);
@@ -175,8 +173,13 @@ const resetAuth = () => {
   $("login").classList.remove("hide"); $("firstAccess").classList.add("hide");
   $("am").className = "msg"; $("tabs").classList.remove("admin"); $("mt").classList.add("hide");
   $("lf").reset(); closeModals();
-  $("appTitle").textContent = "CID";
-  $("appSub").textContent = "EQUIPAS DE RESGATE POR CORDAS";
+  $("turnoBadge").textContent="";
+  $("whoNum").textContent="";
+  $("who").removeAttribute("aria-label");
+  $("who").removeAttribute("title");
+  $("who").onclick = null;
+  $("who").disabled = true;
+  $("role").textContent="";
   marcarSeparador();
 };
 
@@ -221,7 +224,7 @@ const switchTab = (name,ficha=null) => {
   if (tab) tab.classList.add("on");
   const panel = $(name); if (panel) panel.classList.add("on");
   marcarSeparador();
-  if ($("tabs").getBoundingClientRect().top<=1) $("tabs").scrollIntoView({block:"start"});
+  if (window.scrollY > 0) window.scrollTo({top:0,behavior:"instant"});
   if (name === "reg") { invalidateMyRegs(); M("rm",""); renderMine(); }
   if (name === "team") renderTeam();
   if (name === "manage") initManage();
@@ -436,11 +439,15 @@ const bindDelegated = () => {
     const en = e.target.closest(".mv-enable"); if (en) { await handleMvSetAtivo(en, true); return; }
   });
 
-  $("au").addEventListener("change", (e) => {
+  // Invalidar ao editar. Se esperarmos pela perda de foco, ocultar Imprimir
+  // pode deslocar o botão Gerar entre o início e o fim do clique.
+  $("au").addEventListener("input", (e) => {
     if (["rpMode","rpMonth","rpYear"].includes(e.target.id)) {
       $("rpOut").replaceChildren();
       $("rpPrint").classList.add("hide");
     }
+  });
+  $("au").addEventListener("change", (e) => {
     if (e.target.id === "auMode") { setAuditMode(e.target.value); return; }
     if (e.target.id === "rpMode") {
       const annual = e.target.value === "anual";

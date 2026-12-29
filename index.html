@@ -2,8 +2,10 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#08233f">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e2a47">
+<script src="./tema.js"></script>
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <meta name="description" content="RSB — Resgate por Cordas">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,10 +16,9 @@
 <title>RSB — Resgate por Cordas</title>
 <link rel="stylesheet" href="./instrucao.css">
 <style>
-:root{--navy:#08233f;--navy2:#0d365c;--blue:#1261a0;--blue-soft:#eaf3fa;--blue-pale:#f4f8fb;--red:#c62032;--red-dark:#9e1727;--red-soft:#fce8eb;--ink:#10212f;--muted:#617383;--line:#cbd9e4;--line-dark:#aebfce;--white:#fff;--green:#177245;--yellow:#9b6700;--danger:#a91e2b;--black:#29323a;--shadow:0 8px 24px rgba(8,35,63,.10);--shadow-soft:0 4px 12px rgba(8,35,63,.07)}
 *{box-sizing:border-box}
 html{background:var(--blue-pale);-webkit-text-size-adjust:100%}
-body{min-width:320px;margin:0;color:var(--ink);background:linear-gradient(135deg,rgba(18,97,160,.035) 25%,transparent 25%) 0 0/24px 24px,var(--blue-pale);font:16px/1.5 Arial,sans-serif}
+body{min-width:320px;margin:0;color:var(--ink);background:var(--bg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 button,input,select{font:inherit}
 button{min-height:46px;padding:10px 13px;border:0;border-radius:10px;font-weight:800;cursor:pointer;transition:transform .16s ease,background .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
 button:active{transform:scale(.98)}
@@ -25,12 +26,6 @@ button:disabled{opacity:.55;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid rgba(198,32,50,.30);outline-offset:2px}
 .hide{display:none!important}
 .busy{opacity:.6;cursor:wait}
-header{position:relative;overflow:hidden;padding:24px 20px 20px;color:var(--white);border-bottom:5px solid var(--red);background:linear-gradient(120deg,rgba(255,255,255,.06),transparent 42%),var(--navy)}
-header::after{position:absolute;top:0;right:-44px;width:170px;height:100%;content:"";background:repeating-linear-gradient(-45deg,rgba(255,255,255,.07) 0 7px,transparent 7px 17px);transform:skewX(-14deg)}
-header>.header-content,header>div,main{position:relative;z-index:1;max-width:760px;margin:auto}
-h1{margin:0;font-size:2.55rem;letter-spacing:-.045em;line-height:1}
-header p{max-width:34ch;margin:10px 0 0;color:#d9e9f5;font-size:.98rem;font-weight:600}
-main{padding:22px 14px 46px}
 .card{padding:22px;border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:14px;background:var(--white);box-shadow:var(--shadow);touch-action:pan-y pinch-zoom}
 h2{margin:0 0 6px;color:var(--navy);font-size:1.72rem;letter-spacing:-.03em}
 h3{margin:0;color:var(--navy);font-size:1.05rem;letter-spacing:-.01em}
@@ -48,19 +43,10 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .link,.logout{min-height:auto;padding:14px 0 0;color:var(--blue);border-radius:0;background:transparent;text-decoration:underline;text-underline-offset:3px}
 .logout{padding:8px 0;color:var(--red);font-size:.85rem}
 .msg{display:none;margin-top:14px;padding:11px 12px;border:1px solid transparent;border-radius:9px;font-size:.88rem;font-weight:750}
-.msg.e{display:block;color:#8c1522;border-color:#edbac1;background:var(--red-soft);animation:expandIn .18s ease}
-.msg.ok{display:block;color:#155b39;border-color:#aad3bb;background:#e7f4ec;animation:expandIn .18s ease}
+.msg.e{display:block;color:var(--red);border-color:var(--red-line);background:var(--red-soft);animation:expandIn .18s ease}
+.msg.ok{display:block;color:var(--green);border-color:var(--green-line);background:var(--green-bg);animation:expandIn .18s ease}
 .transfer-box{display:block!important}
-.head,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.head{position:relative;margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.head::after{position:absolute;bottom:-1px;left:0;width:48px;height:3px;content:"";background:var(--red)}
-.num{margin:0;color:var(--navy);font-size:1.42rem;font-weight:900;letter-spacing:-.035em}
-.role{margin:2px 0 0;color:var(--muted);font-size:.82rem;font-weight:700}
-.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:22px;padding:5px;border:1px solid var(--line);border-radius:11px;background:var(--blue-pale)}
-.tabs.admin{grid-template-columns:repeat(3,1fr)}
-.tab{min-height:42px;padding:8px 7px;color:var(--navy2);border:1px solid transparent;border-radius:7px;background:transparent;font-size:.8rem}
-.tab:hover{background:rgba(18,97,160,.08)}
-.tab.on{color:var(--white);border-color:var(--navy);background:var(--navy);box-shadow:0 2px 5px rgba(8,35,63,.18)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .panel{display:none}
 .panel.on{display:block;animation:expandIn .22s ease}
 .list{display:grid;gap:8px;margin-top:14px}
@@ -69,11 +55,10 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .row strong,.row small{display:block}
 .row strong{color:var(--navy);font-size:.88rem}
 .row small{font-size:.74rem}
-.tab-wide{grid-column:1/-1}
 .bin-btn,.deact-btn,.chief-btn{width:28px;height:28px;min-height:28px;padding:0;display:grid;place-items:center;border-radius:6px;line-height:1;cursor:pointer;transition:all .16s ease}
-.bin-btn{color:var(--danger);border:1px solid #edbac1;background:var(--red-soft)}
+.bin-btn{color:var(--danger);border:1px solid var(--red-line);background:var(--red-soft)}
 .bin-btn:hover{color:var(--white);border-color:var(--danger);background:var(--danger)}
-.deact-btn{color:var(--yellow);border:1px solid #e4c87a;background:#fff8df}
+.deact-btn{color:var(--yellow);border:1px solid var(--yellow-line);background:var(--yellow-bg)}
 .deact-btn:hover{color:var(--white);border-color:var(--yellow);background:var(--yellow)}
 .chief-btn{color:var(--blue);border:1px solid var(--line-dark);background:var(--blue-soft)}
 .chief-btn:hover{color:var(--white);border-color:var(--blue);background:var(--blue)}
@@ -87,7 +72,7 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .info-pop.hide{display:grid!important;opacity:0;visibility:hidden;transform:translateY(-6px);pointer-events:none}
 .info-item{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:650;color:var(--ink);white-space:nowrap}
 .info-item .dot{flex:none}
-.skeleton{background:linear-gradient(90deg,#eef3f8 25%,#dfe7ef 37%,#eef3f8 63%);background-size:400% 100%;animation:skeleton 1.4s ease infinite;border-radius:8px}
+.skeleton{background:linear-gradient(90deg,var(--blue-soft) 25%,var(--line) 37%,var(--blue-soft) 63%);background-size:400% 100%;animation:skeleton 1.4s ease infinite;border-radius:8px}
 @keyframes skeleton{0%{background-position:100% 50%}100%{background-position:0 50%}}
 .readiness{display:flex;align-items:center;gap:14px;margin:0 0 14px}
 .ring{position:relative;width:110px;height:110px;flex:none}
@@ -101,21 +86,21 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .modal-actions{display:flex;gap:10px;margin-top:16px}
 .modal-actions button{flex:1}
 .team-card{position:relative;overflow:hidden;border:1px solid var(--line);border-left:8px solid var(--line);border-radius:11px;background:var(--blue-pale);box-shadow:var(--shadow-soft)}
-.team-card.status-g{background:#d9ecdf;border-color:#a7d2b8;border-left-color:var(--green)}
-.team-card.status-y{background:#f6e8c3;border-color:#e4c87a;border-left-color:var(--yellow)}
-.team-card.status-r{background:#f3d3d8;border-color:#ecb3ba;border-left-color:var(--red)}
-.team-card.status-k{background:#e1e4e8;border-color:#afbac4;border-left-color:var(--black)}
+.team-card.status-g{background:var(--green-bg);border-color:var(--green-line);border-left-color:var(--green)}
+.team-card.status-y{background:var(--yellow-bg);border-color:var(--yellow-line);border-left-color:var(--yellow)}
+.team-card.status-r{background:var(--red-soft);border-color:var(--red-line);border-left-color:var(--red)}
+.team-card.status-k{background:var(--black-bg);border-color:var(--line-dark);border-left-color:var(--black)}
 .team-card.status-none{background:var(--blue-pale);border-color:var(--line);border-left-color:var(--line)}
 .team-card-tall{min-height:128px}
 .team-toggle{width:100%;min-height:68px;padding:10px;border:0;border-radius:0;background:transparent;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--navy)}
 .team-card-tall .team-toggle{min-height:128px}
-.team-toggle:hover{background:rgba(255,255,255,.28)}
+.team-toggle:hover{background:var(--soft)}
 .team-text{display:block;min-width:0}
 .team-name{display:block;font-size:.9rem;font-weight:800;color:var(--navy)}
 .arrow{display:grid;flex:none;place-items:center;width:28px;height:28px;color:var(--red);border-radius:50%;background:var(--red-soft);font-size:1.2rem;transition:transform .22s ease}
 .team-card.open .arrow{transform:rotate(180deg)}
 .details{display:grid;grid-template-rows:0fr;min-height:0;transition:grid-template-rows .22s ease}
-.details-inner{min-height:0;overflow:hidden;border-top:1px solid transparent;background:rgba(255,255,255,.55);padding:0 12px;opacity:0;transform:translateY(-4px);transition:opacity .22s ease,transform .22s ease,padding .22s ease,border-top-color .22s ease}
+.details-inner{min-height:0;overflow:hidden;border-top:1px solid transparent;background:var(--soft);padding:0 12px;opacity:0;transform:translateY(-4px);transition:opacity .22s ease,transform .22s ease,padding .22s ease,border-top-color .22s ease}
 .user-box.open .details,.team-card.open .details{grid-template-rows:1fr}
 .user-box.open .details-inner,.team-card.open .details-inner{opacity:1;transform:none;padding:12px;border-top-color:rgba(8,35,63,.08)}
 .user-box{position:relative;overflow:hidden;padding:0;border:1px solid var(--line);border-left:8px solid var(--blue);border-radius:11px;background:var(--white);box-shadow:var(--shadow-soft)}
@@ -132,16 +117,16 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .my-status .mini{display:flex;align-items:flex-start;gap:6px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--white);font-size:.8rem;font-weight:800}
 .my-status .mini strong{flex:1;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;color:var(--navy);font-size:.8rem;line-height:1.15}
 .my-status .mini span{display:flex;flex:none;flex-direction:row;align-items:center;gap:4px;color:var(--muted);font-size:.7rem;line-height:1;white-space:nowrap;font-weight:700}
-.my-status .mini.status-g{border-color:#a7d2b8;background:#edf8f0}
-.my-status .mini.status-y{border-color:#e4c87a;background:#fff8df}
-.my-status .mini.status-r{border-color:#ecb3ba;background:#fff0f2}
-.my-status .mini.status-k{border-color:#afbac4;background:#edf0f2}
+.my-status .mini.status-g{border-color:var(--green-line);background:var(--green-bg)}
+.my-status .mini.status-y{border-color:var(--yellow-line);background:var(--yellow-bg)}
+.my-status .mini.status-r{border-color:var(--red-line);background:var(--red-soft)}
+.my-status .mini.status-k{border-color:var(--line-dark);background:var(--black-bg)}
 .op-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
 .op-chip{display:flex;align-items:center;gap:5px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--white);font-size:.72rem;font-weight:800;color:var(--navy)}
-.op-chip.status-g{border-color:#a7d2b8;background:#edf8f0}
-.op-chip.status-y{border-color:#e4c87a;background:#fff8df}
-.op-chip.status-r{border-color:#ecb3ba;background:#fff0f2}
-.op-chip.status-k{border-color:#afbac4;background:#edf0f2}
+.op-chip.status-g{border-color:var(--green-line);background:var(--green-bg)}
+.op-chip.status-y{border-color:var(--yellow-line);background:var(--yellow-bg)}
+.op-chip.status-r{border-color:var(--red-line);background:var(--red-soft)}
+.op-chip.status-k{border-color:var(--line-dark);background:var(--black-bg)}
 .op-chip .dot{flex:none}
 .dot{width:8px;height:8px;border-radius:50%}
 .dg{background:var(--green)}
@@ -208,9 +193,6 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .pager span{color:var(--muted);font-size:.74rem;font-weight:800}
 .pager .secondary{min-height:36px;padding:7px 10px;font-size:.72rem}
 .pager.hide{display:none!important}
-.header-content{position:relative;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;max-width:760px;margin:auto}
-.header-text{min-width:0}
-.rsb-emblema{display:block;flex:0 0 auto;width:150px;height:150px;object-fit:contain;border:0;border-radius:0;background:transparent;box-shadow:none}
 .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(8,35,63,.6);display:flex;align-items:center;justify-content:center;z-index:1000;padding:20px;animation:modalFadeIn .2s ease}
 .modal-overlay.hide{display:none}
 .modal-content{background:var(--white);border-radius:14px;max-width:680px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(8,35,63,.3);animation:modalSlideIn .25s ease}
@@ -222,8 +204,6 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .ring{position:relative;border-radius:50%;background:conic-gradient(var(--col) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;transition:--p .9s ease}
 .ring::before{content:"";position:absolute;inset:var(--sw);border-radius:50%;background:var(--white)}
 .ring-txt{position:relative;font-weight:700;color:var(--navy)}  
-.manual-btn{width:40px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:var(--white);font-size:1.15rem;line-height:1;transition:all .15s ease}
-.manual-btn:hover{background:var(--blue-soft);border-color:var(--blue)}
 .modal-close:hover{background:var(--red-soft);border-color:var(--red);color:var(--red)}
 .modal-body{padding:22px;overflow-y:auto;flex:1}
 .modal-body h4{margin:20px 0 8px;color:var(--navy);font-size:.92rem}
@@ -239,7 +219,7 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .note,.warning,.ok{border-radius:10px;padding:12px 13px;margin:12px 0;line-height:1.5;font-size:.84rem}
 .note{background:var(--blue-soft);border-left:5px solid var(--blue)}
 .warning{background:var(--red-soft);border-left:5px solid var(--red)}
-.ok{background:#e7f4ec;border-left:5px solid var(--green)}
+.ok{background:var(--green-bg);border-left:5px solid var(--green)}
 .move-toggle{width:100%;min-height:auto;padding:0;border:0;border-radius:0;background:none;text-align:left;color:var(--navy);font-weight:800}
 .move-toggle:hover{background:none;color:var(--blue)}
 .move-toggle small{display:block;font-size:.7rem;color:var(--muted);font-weight:700;margin-top:2px}
@@ -255,10 +235,10 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .action-buttons .secondary{min-height:40px;padding:8px 20px;font-size:.82rem}
 .toast-container{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:2000;display:flex;flex-direction:column;gap:8px;max-width:90vw;pointer-events:none}
 .toast{padding:12px 16px;border-radius:9px;font-size:.88rem;font-weight:700;box-shadow:var(--shadow);animation:toastIn .25s ease;pointer-events:auto}
-.toast.ok{background:#e7f4ec;color:#155b39;border:1px solid #aad3bb}
-.toast.err{background:var(--red-soft);color:#8c1522;border:1px solid #edbac1}
+.toast.ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-line)}
+.toast.err{background:var(--red-soft);color:var(--red);border:1px solid var(--red-line)}
 .toast.info{background:var(--blue-soft);color:var(--navy);border:1px solid var(--line)}
-.offline-banner{position:fixed;top:0;left:0;right:0;z-index:1500;padding:8px;text-align:center;background:#fff3cd;color:#856404;font-size:.85rem;font-weight:700;display:none}
+.offline-banner{position:fixed;top:0;left:0;right:0;z-index:1500;padding:8px;text-align:center;background:var(--yellow-bg);color:var(--yellow);font-size:.85rem;font-weight:700;display:none}
 .offline-banner.show{display:block}
 .ov-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .turno-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
@@ -272,17 +252,9 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 @media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:640px){
 body{font-size:16px}
-header{padding:18px 14px 16px}
-h1{font-size:2.2rem}
-header p{font-size:.87rem}
-main{padding:15px 10px 34px}
 .card{padding:16px;border-top-width:4px;border-radius:12px}
 h2{font-size:1.5rem}
 h3{font-size:1rem}
-.head{margin-bottom:17px;padding-bottom:12px}
-.num{font-size:1.3rem}
-.tabs{gap:4px;margin-bottom:18px;padding:4px;border-radius:10px}
-.tab{min-height:42px;padding:7px 4px;font-size:.71rem}
 input,select{min-height:48px;padding:10px 11px}
 .primary{min-height:48px}
 .row{align-items:flex-start;padding:10px 40px 10px 10px;border-left-width:3px;border-radius:9px}
@@ -318,15 +290,11 @@ input,select{min-height:48px;padding:10px 11px}
 .batch-choice{min-height:46px;padding:9px 11px}
 .batch-choice strong{font-size:.77rem}
 #batchSubmit{margin-top:12px}
-.rsb-emblema{width:96px;height:96px}
 .ring{width:96px;height:96px}
 #ringPct{font-size:1.2rem}
 }
 @media(max-width:380px){
-header{padding-inline:14px}
-h1{font-size:1.95rem}
 .card{padding:13px}
-.tab{font-size:.65rem}
 .my-status .mini strong{font-size:.7rem}
 .my-status .mini span{font-size:.62rem}
 .team-name{font-size:.74rem}
@@ -341,19 +309,19 @@ h1{font-size:1.95rem}
 }
 
 /* Indicadores de prontidão e relatório mensal/anual */
-.relatorio{color:#10233b;font-size:.86rem;line-height:1.45;overflow-wrap:anywhere;min-width:0}
+.relatorio{color:var(--ink);font-size:.86rem;line-height:1.45;overflow-wrap:anywhere;min-width:0}
 .relatorio .indicadores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
 .relatorio .indicadores>div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
 .relatorio .indicadores strong,.relatorio .indicadores small{display:block}
 .relatorio .indicadores strong{font-size:1.2rem;font-variant-numeric:tabular-nums}
 .relatorio section{break-inside:avoid}
 .relatorio .indices{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.relatorio .indices :is(th,td){text-align:center;padding:6px 3px;border-bottom:1px solid #dfe5ec}
+.relatorio .indices :is(th,td){text-align:center;padding:6px 3px;border-bottom:1px solid var(--line)}
 .relatorio .indices th:first-child{text-align:left}
-.relatorio .indices thead{background:#edf2f8;display:table-header-group}
-.relatorio .nota-historico{border-left:3px solid #9b6700;background:#fff8df;padding:8px}
+.relatorio .indices thead{background:var(--blue-soft);display:table-header-group}
+.relatorio .nota-historico{border-left:3px solid var(--yellow);background:var(--yellow-bg);padding:8px}
 .relatorio h3{margin:18px 0 7px;font-size:1rem}
-.relatorio small,.team-text small{color:#485b6d}
+.relatorio small,.team-text small{color:var(--sub)}
 .relatorio>div:first-child small{color:white}
 .team-text small{display:block;margin-top:4px;font-size:.74rem;font-weight:600}
 .team-card .op-chip{flex-wrap:wrap}
@@ -391,7 +359,7 @@ h1{font-size:1.95rem}
 .deact-btn {
   color: var(--red) !important;
   border-color: var(--red) !important;
-  background: #f9e9eb !important;
+  background: var(--red-soft) !important;
 }
 .deact-btn svg { stroke: currentColor; }
 
@@ -428,8 +396,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <style>
   /* ===== Modais consistentes (cartão sólido e legível) ===== */
   .modal-overlay .modal {
-    background: #fff;
-    color: #111;
+    background: var(--tile);
+    color: var(--ink);
     border-radius: 14px;
     padding: 18px;
     box-shadow: 0 12px 32px rgba(0,0,0,.3);
@@ -439,30 +407,28 @@ details summary:hover { background: rgba(18,97,160,.05); }
   #passModal, #confirmModal { z-index: 1300; }
 </style>
 <link rel="stylesheet" href="./experiencia.css">
+<link rel="stylesheet" href="./cid.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">⚠️ Sem ligação à internet. Algumas ações podem falhar.</div>
 <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 <div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-<header>
-<div class="header-content">
-<div class="header-text"><h1 id="appTitle">CID</h1><p id="appSub">EQUIPAS DE RESGATE POR CORDAS</p></div>
-<img class="rsb-emblema" src="icons/icon-512.png" alt="Emblema do Regimento de Sapadores Bombeiros de Lisboa">
-</div>
-</header>
-
 <main>
 <section id="auth" class="card">
+<div class="auth-brand"><img class="brasao" src="icons/icon-512.png" alt="Regimento de Sapadores Bombeiros"><img class="cid-wordmark" src="icons/cid.svg" alt="CID"><button type="button" class="modo" data-tema aria-label="Alternar tema"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13A9 9 0 0 1 11 3.1a9 9 0 1 0 9.9 9.9Z"/></svg><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button></div>
 <div id="login">
-<h2>Entrar</h2>
-<p class="muted">Entra para registar a tua instrução.</p>
+<h1>Resgate por Cordas</h1>
+<p class="muted">Companhia de Intervenção Diferenciada<br>Bombeiros Sapadores</p>
 <form id="lf">
 <div class="field"><label>E-mail<input id="e" type="email" autocomplete="email" required></label></div>
 <div class="field"><label>Palavra-passe<input id="p" type="password" autocomplete="current-password" required></label></div>
 <button class="primary" type="submit">Entrar</button>
 </form>
-<p class="muted" style="font-size:.74rem;margin-top:10px">Esqueceste a palavra-passe? Pede ao Chefe das Cordas para te reenviar o link.</p>
+<details class="access-help">
+<summary>Não consegues entrar?</summary>
+<p>Se te esqueceste da palavra-passe ou o acesso expirou, pede ao Chefe das Cordas que te reenvie a ligação para o e-mail institucional.</p>
+</details>
 </div>
 <div id="firstAccess" class="hide">
   <h2>Primeiro acesso</h2>
@@ -473,40 +439,42 @@ details summary:hover { background: rgba(18,97,160,.05); }
   </form>
   <p id="fam" class="msg" role="alert"></p>
 </div>  
-<small>Fase 4 · Experiência de utilização · ensaio</small>
+<button type="button" data-automatico></button>
+<small class="versao">Ensaio · Fase 5</small>
 <div id="am" class="msg" role="alert"></div>
 </section>
 
 <section id="app" class="hide">
-<div class="card">
-<div class="head">
-  <div>
-    <button id="who" class="num" type="button" disabled>—</button>
-    <p id="role" class="role"></p>
-  </div>
-  <div class="conta-acoes">
-    <button id="manualBtn" class="manual-btn" type="button" aria-label="Abrir manual" title="Manual"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg></button>
-    <button id="out" class="logout" type="button">Sair</button>
-  </div>
-</div>
+<header class="mast">
+<div class="mast-inner">
+<h1 id="appTitle" class="brand"><img class="brasao" src="icons/icon-512.png" alt="Regimento de Sapadores Bombeiros"><img class="cid-wordmark" src="icons/cid.svg" alt="CID"><span class="sr-only">Resgate por Cordas</span><span id="turnoBadge" class="turno-badge"></span></h1>
 <nav id="tabs" class="tabs" aria-label="Navegação principal">
-<button class="tab on" data-x="reg" type="button">Registar</button>
-<button class="tab" data-x="team" type="button">Equipa</button>
-<button id="mt" class="tab hide" data-x="manage" type="button">Gestão</button>
-<button id="ct-ov" class="tab cordas-tab tab-wide hide" data-x="ov">Visão Geral</button>
-<button id="ct-mv" class="tab cordas-tab hide" data-x="tu">Turnos</button>
-<button id="ct-tu" class="tab cordas-tab hide" data-x="mv">Manobras</button>
-<button id="ct-au" class="tab cordas-tab hide" data-x="au" aria-label="Relatórios e Auditoria">Relatórios<span class="nome-longo"> e Auditoria</span></button>
+<button class="tab on" data-x="reg" type="button"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M8 14l3 3 5-6"/><rect x="9" y="2" width="6" height="5" rx="1"/></svg><span>Registar</span></button>
+<button class="tab" data-x="team" type="button"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span>Equipa</span></button>
+<button id="mt" class="tab hide" data-x="manage" type="button"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>Gestão</span></button>
+<button id="ct-ov" class="tab cordas-tab tab-wide hide" data-x="ov"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>Visão Geral</span></button>
+<button id="ct-mv" class="tab cordas-tab hide" data-x="tu"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span>Turnos</span></button>
+<button id="ct-tu" class="tab cordas-tab hide" data-x="mv"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11"/></svg><span>Manobras</span></button>
+<button id="ct-au" class="tab cordas-tab hide" data-x="au" aria-label="Relatórios e Auditoria"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/></svg><span>Relatórios<span class="nome-longo"> e Auditoria</span></span></button>
 </nav>
-
+<div class="tools"><button type="button" id="themeBtn" class="modo" data-tema aria-label="Alternar tema"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13A9 9 0 0 1 11 3.1a9 9 0 1 0 9.9 9.9Z"/></svg><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button>
+<button id="manualBtn" type="button" aria-label="Abrir manual" title="Manual"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg></button>
+<button id="who" type="button" disabled><span id="whoNum"></span><span id="role"></span></button>
+<button id="out" type="button" aria-label="Terminar sessão" title="Terminar sessão"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5m5-5H9"/></svg></button>
+</div>
+</div>
+</header>
+<div class="page">
+<p class="eyebrow">Resgate por cordas</p>
 <section id="ov" class="panel"></section>
 <section id="mv" class="panel"></section>
 <section id="tu" class="panel"></section>
 <section id="au" class="panel"></section>
 <section id="reg" class="panel on">
 <div class="panel-head"><h2>Registar manobra</h2><div class="legend-slot"></div></div>
-<div class="resumo-dia"><time id="diaRegisto"></time><button type="button" id="totalHoje" aria-controls="historicoMeu" disabled></button></div>
+<div class="resumo-dia"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><time id="diaRegisto"></time><button type="button" id="totalHoje" aria-controls="historicoMeu" disabled></button></div>
 <div id="rm" class="msg" role="status" tabindex="-1"></div>
+<div class="reg-grid">
 <div id="rf">
   <div id="pesquisaManobras" class="pesquisa hide"><input type="search" id="procurarManobra" autocomplete="off" placeholder="Pesquisar manobra" aria-label="Pesquisar manobra"></div>
   <div id="myStatus" aria-label="Manobras disponíveis"></div>
@@ -514,7 +482,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div id="planoMeu"></div>
 <details class="manage-group mine-group" id="historicoMeu">
-<summary>
+<summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6m3-4v5l3 2"/></svg>
 <div class="batch-summary-text">
 <h3>Os meus registos</h3>
 <small id="mineCount">0 registos</small>
@@ -529,13 +497,14 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
 </details>
+</div>
 </section>
 
 <section id="team" class="panel">
 <div class="panel-head"><h2>Equipa</h2><div class="legend-slot"></div></div>
 <div class="filtros-equipa">
 <details id="filtroEquipa" class="manage-group">
-<summary><div class="batch-summary-text"><h3>Filtrar operacionais</h3><small id="teamSelection"></small></div></summary>
+<summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg><div class="batch-summary-text"><h3>Filtrar operacionais</h3><small id="teamSelection"></small></div></summary>
 <div class="manage-content">
 <div id="teamUserFilter"></div>
 </div>
@@ -637,10 +606,12 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="manualCordasModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="manualCordasTitle">
 <div class="modal-content">
 <div class="modal-header">
-<h3 id="manualCordasTitle">📕 Manual do Chefe das Cordas</h3>
+<h3 id="manualCordasTitle">Manual do Chefe das Cordas</h3>
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualCordasModal">×</button>
 </div>
 <div class="modal-body">
+<div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
+<h4>1. Acesso</h4><p>Usa o sol ou a lua para mudar de tema. O botão de saída termina a sessão.</p>
 <h4>2. Visão Geral</h4>
 <ul>
 <li>O anel grande é a prontidão da <strong>Companhia</strong>; ao lado, o anel do <strong>Teleférico</strong>.</li>
@@ -762,18 +733,19 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="manualOperacionalModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="manualOperacionalTitle" data-simple-modal>
 <div class="modal-content">
 <div class="modal-header">
-<h3 id="manualOperacionalTitle">📘 Manual do Operacional</h3>
+<h3 id="manualOperacionalTitle">Manual do Operacional</h3>
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualOperacionalModal">×</button>
 </div>
 <div class="modal-body">
+<div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Objetivo</h4>
 <p>A aplicação regista manobras de instrução e mostra o estado de cada operacional e da equipa.</p>
 <h4>2. Acesso</h4>
 <ul>
 <li><strong>Primeiro acesso:</strong>o Chefe das Cordas cria a tua conta e envia-te um link por e-mail para definires a palavra-passe. </li>
 <li><strong>Entrar:</strong> usar e-mail e palavra-passe.</li>
-<li><strong>Sair:</strong> tocar em “Sair” no topo da aplicação.</li>
-<li><strong>Manual:</strong> tocar no botão com o livro, junto a Sair.</li>
+<li><strong>Sair:</strong> tocar no botão de saída no canto superior direito.</li>
+<li><strong>Manual:</strong> tocar no livro, junto ao botão de tema.</li>
 </ul>
 <h4>3. Registar manobra</h4>
 <ol>
@@ -823,10 +795,11 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="manualChefeModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="manualChefeTitle" data-simple-modal>
 <div class="modal-content">
 <div class="modal-header">
-<h3 id="manualChefeTitle">📗 Manual do Chefe de Equipa</h3>
+<h3 id="manualChefeTitle">Manual do Chefe de Equipa</h3>
 <button class="modal-close" type="button" aria-label="Fechar" data-close-modal="manualChefeModal">×</button>
 </div>
 <div class="modal-body">
+<div class="tema-ajuda"><strong>Aparência</strong><button type="button" data-automatico></button></div>
 <h4>1. Funções</h4>
 <ul>
 <li>Registar as tuas manobras e registar em lote as do <strong>teu turno</strong>.</li>

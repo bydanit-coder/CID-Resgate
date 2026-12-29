@@ -293,8 +293,7 @@ const renderMineDom = () => {
   $("totalHoje").textContent = contagem(diarias.length);
   $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
   const pesquisa = applicable.length>6;
-  if (pesquisa) $("rf").before($("planoMeu"));
-  else $("rf").after($("planoMeu"));
+  $("rf").parentElement.classList.toggle("lista-longa",pesquisa);
   $("pesquisaManobras").classList.toggle("hide",!pesquisa);
   if (!pesquisa) $("procurarManobra").value="";
   $("myStatus").innerHTML = applicable.map(m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref))).join("")
@@ -322,14 +321,14 @@ const renderTeamUserFilter = () => {
   container.innerHTML = selecionar(state.people).map(p => {
     const uid = String(p.id);
     const checked = state.selectedTeamUsers.has(uid) ? " checked" : "";
-    const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.55rem;font-weight:800;color:#1261a0">${bd.t}</i>` : ""}</label>`;
+    const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.55rem;font-weight:800;color:var(--blue)">${bd.t}</i>` : ""}</label>`;
   }).join("");
 };
 
-const ringSVG = (pct, size = 76, sw = 8, delay = 0) => {
+const ringSVG = (pct, size = 76, sw = 8) => {
   if (pct == null) return `<div class="ring" data-empty="true" aria-label="Sem elegíveis" style="--p:0;--col:var(--line);--sw:${sw}px;width:${size}px;height:${size}px"><strong style="z-index:1">—</strong></div>`;
   const col = pct >= 75 ? "var(--green)" : pct >= 50 ? "var(--yellow)" : pct >= 25 ? "var(--red)" : "var(--black)";
-  return `<div class="ring" data-p="${pct}" style="--p:0;--col:${col};--sw:${sw}px;width:${size}px;height:${size}px;transition-delay:${delay}ms"><span class="ring-txt" data-pct="${pct}" style="font-size:${size/4.4}px">0%</span></div>`;
+  return `<div class="ring" data-p="${pct}" style="--p:0;--col:${col};--sw:${sw}px;width:${size}px;height:${size}px"><span class="ring-txt" data-pct="${pct}" style="font-size:${size/4.4}px">0%</span></div>`;
 };
 const startRings = (root) => {
   if (!root) return;
@@ -339,9 +338,9 @@ const startRings = (root) => {
   root.querySelectorAll(".ring-txt").forEach(txt => animateCount(txt, 0, Number(txt.dataset.pct) || 0, "%", 900));
 };
 
-const ringWithBadge = (pct, size, sw, label) => `<div style="position:relative;display:inline-flex">${ringSVG(pct, size, sw)}<span style="position:absolute;top:-4px;left:-6px;background:var(--navy);color:var(--white);border-radius:8px;padding:1px 6px;font-size:.62rem;font-weight:800;letter-spacing:.4px;box-shadow:0 1px 3px rgba(8,35,63,.3)">${escape(label)}</span></div>`;
+const ringWithBadge = (pct, size, sw, label) => `<div style="position:relative;display:inline-flex">${ringSVG(pct, size, sw)}<span style="position:absolute;top:-4px;left:-6px;background:var(--mast);color:white;border-radius:8px;padding:1px 6px;font-size:.62rem;font-weight:800;letter-spacing:.4px;box-shadow:0 1px 3px rgba(8,35,63,.3)">${escape(label)}</span></div>`;
 
-const CORES = { g: { bg: "#e7f2ec", bd: "#177245" }, y: { bg: "#f7f0e0", bd: "#9b6700" }, r: { bg: "#f9e9eb", bd: "#c62032" }, k: { bg: "#ededed", bd: "#111" } };
+const CORES = { g: { bg: "var(--green-bg)", bd: "var(--green)" }, y: { bg: "var(--yellow-bg)", bd: "var(--yellow)" }, r: { bg: "var(--red-soft)", bd: "var(--red)" }, k: { bg: "var(--black-bg)", bd: "var(--black)" } };
 
 const cursoCor = d => CORES[validadeCurso(d).cor];
 
@@ -454,8 +453,8 @@ export const renderOverview = async () => {
 
   box.innerHTML = `
         <div class="panel-head"><h2>Prontidão</h2><div class="legend-slot"></div></div>
-    <div style="display:flex;gap:26px;justify-content:center;align-items:flex-end;flex-wrap:wrap;margin:6px 0 16px">
-      <div class="ov-company" style="gap:6px">${ringSVG(company.pct, 150, 13, 700)}<strong style="font-size:1.05rem;font-weight:800;color:var(--navy)">Companhia</strong><small>${elegiveis(company)}</small></div>
+    <div class="geral-indices">
+      <div class="ov-company" style="gap:6px">${ringSVG(company.pct, 150, 13)}<strong style="font-size:1.05rem;font-weight:800;color:var(--navy)">Companhia</strong><small>${elegiveis(company)}</small></div>
       <button id="ovTele" type="button" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;background:none;border:none;padding:0">${ringSVG(tele.pct, 92, 9)}<strong style="font-size:.9rem;font-weight:800;color:var(--navy)">Teleférico</strong><small>${elegiveis(tele)}</small></button>
     </div>
     <div class="ov-grid">
@@ -482,7 +481,7 @@ const renderTelefericoDetail = (turnos) => {
   });
   const personCard = (p, ext = false) => `<div style="border:1px solid var(--line);border-radius:8px;padding:6px 4px;background:var(--white);display:flex;flex-direction:column;align-items:center;gap:4px">
     <button type="button" class="tele-chip" data-u="${escape(p.id)}" aria-label="Abrir ficha ${escape(p.numero_operacional || "—")}">${escape(p.numero_operacional || "—")} ›</button>
-    ${ext ? `<div style="font-size:.55rem;font-weight:800;color:#1261a0;line-height:1">${extTag(p)}</div>` : ""}
+    ${ext ? `<div style="font-size:.55rem;font-weight:800;color:var(--blue);line-height:1">${extTag(p)}</div>` : ""}
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div><small>${percentagem(dadosRT(p.id).valor)}</small>
   </div>`;
   const extList = assigned.filter(p => p.role === "externo");
@@ -557,7 +556,7 @@ export const renderCordasManobras = async () => {
         ${isEsp ? `<small style="font-size:.68rem;color:var(--muted);font-weight:650">Manobra especial — protegida</small>` : ""}
       </div>
       ${isEsp
-        ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:10px;background:#eef3f8;border:1px solid var(--line-dark);font-size:.68rem;font-weight:800;color:var(--navy);white-space:nowrap">🔒 Protegida</span>`
+        ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:10px;background:var(--blue-soft);border:1px solid var(--line-dark);font-size:.68rem;font-weight:800;color:var(--navy);white-space:nowrap">🔒 Protegida</span>`
         : `<div style="display:flex;gap:5px">
             <button class="secondary mv-rename" data-i="${m.id}" data-n="${escape(m.nome)}" type="button" style="min-height:32px;min-width:32px;padding:0;font-size:.85rem" title="Renomear" aria-label="Renomear">✏️</button>
             ${m.ativo
@@ -568,7 +567,7 @@ export const renderCordasManobras = async () => {
 
   box.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
-      <h3 style="margin:0;font-size:1.05rem;color:var(--navy)">Manobras</h3>
+      <h2>Manobras</h2>
       <span style="padding:2px 9px;border-radius:10px;background:var(--blue-soft);color:var(--navy);font-size:.72rem;font-weight:800;border:1px solid var(--line)">${ativas.length + (especial ? 1 : 0)} ativa${ativas.length + (especial ? 1 : 0) === 1 ? "" : "s"}</span>
     </div>
 
@@ -787,17 +786,17 @@ const renderAuditTable = () => {
   const pages = Math.max(1, Math.ceil(rows.length / AUDIT_PAGE));
   if (auditPage > pages) auditPage = pages;
   const pageRows = rows.slice((auditPage - 1) * AUDIT_PAGE, auditPage * AUDIT_PAGE);
-  $("au").innerHTML = `<h2>Relatório</h2>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <select id="rpMode"><option value="mensal">Mensal</option><option value="anual">Anual</option></select>
-      <input type="month" id="rpMonth" min="2000-01" max="${monthStr()}" value="${monthStr()}">
-      <input type="number" id="rpYear" class="hide" min="2000" max="${hoje().slice(0,4)}" value="${hoje().slice(0,4)}">
+  $("au").innerHTML = `<h2>Relatórios</h2>
+    <div class="report-tools surface">
+      <select id="rpMode" aria-label="Tipo de relatório"><option value="mensal">Mensal</option><option value="anual">Anual</option></select>
+      <input type="month" id="rpMonth" aria-label="Mês" min="2000-01" max="${monthStr()}" value="${monthStr()}">
+      <input type="number" id="rpYear" aria-label="Ano" class="hide" min="2000" max="${hoje().slice(0,4)}" value="${hoje().slice(0,4)}">
       <button id="rpGen" class="primary" type="button">Gerar</button>
       <button id="rpPrint" class="secondary hide" type="button">Imprimir / PDF</button>
     </div>
     <div id="rpOut" style="margin-top:14px"></div>
        <h2 style="margin-top:26px">Auditoria</h2>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:4px">
+    <div class="audit-tools surface">
       <div style="display:flex;flex-direction:column;gap:2px">
         <small class="muted" style="font-size:.7rem">Início</small>
         <input type="date" id="auFrom" value="${auditFilters.from || `${monthStr()}-01`}">
@@ -819,13 +818,13 @@ const renderAuditTable = () => {
     ${rows.some(r => r.estimado) ? '<small>* Identificação estimada com os dados disponíveis. O histórico está incompleto.</small>' : ""}
     <div style="max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
       <table style="width:100%;border-collapse:collapse;font-size:.82rem">
-        <thead style="position:sticky;top:0;background:var(--navy);color:#fff">
+        <thead style="position:sticky;top:0;background:var(--mast);color:white">
           <tr><th style="padding:8px;text-align:left">Data</th><th style="padding:8px;text-align:left">Registado</th><th style="padding:8px;text-align:left">Nº</th><th style="padding:8px;text-align:left">Manobras e registos</th><th style="padding:8px;text-align:left">Por</th><th style="padding:8px"></th></tr>
         </thead>
         <tbody>
           ${pageRows.map(r => `<tr style="border-top:1px solid var(--line)">
             <td style="padding:6px 8px">${r.data}</td>
-            <td style="padding:6px 8px">${r.reg ? (r.late ? `<span style="color:#9b6700;font-weight:700" title="Registo tardio">${r.reg} ⚠</span>` : r.reg) : "—"}</td>
+            <td style="padding:6px 8px">${r.reg ? (r.late ? `<span style="color:var(--yellow);font-weight:700" title="Registo tardio">${r.reg} ⚠</span>` : r.reg) : "—"}</td>
             <td style="padding:6px 8px">${escape(r.num)}${r.turno ? " · "+escape(r.turno) : ""}${r.estimado ? " *" : ""}</td>
             <td style="padding:6px 8px">${r.descHtml}</td>
             <td style="padding:6px 8px">${escape(r.por)}</td>
@@ -1002,16 +1001,16 @@ function painelInstrucao(id,pessoas,{meu=false,ficha=false,soTele=false,turno=nu
   });
 }
 
-const TURNOS_COLORS = ["#1261a0", "#177245", "#9b6700", "#c62032"];
+const TURNOS_COLORS = ["var(--blue)", "var(--green)", "var(--yellow)", "var(--red)"];
 
 const lineChart = (series, labels) => {
   const W = 560, H = 220, P = 30, n = labels.length;
   const x = i => P + i * (W - 2 * P) / Math.max(1, n - 1);
   const y = v => H - P - (v / 100) * (H - 2 * P);
   let grid = "";
-  [0, 25, 50, 75, 100].forEach(g => { grid += `<line x1="${P}" y1="${y(g)}" x2="${W-P}" y2="${y(g)}" stroke="#eee"/><text x="${P-6}" y="${y(g)+3}" font-size="9" fill="#999" text-anchor="end">${g}</text>`; });
+  [0, 25, 50, 75, 100].forEach(g => { grid += `<line x1="${P}" y1="${y(g)}" x2="${W-P}" y2="${y(g)}" stroke="var(--line)"/><text x="${P-6}" y="${y(g)+3}" font-size="9" fill="var(--sub)" text-anchor="end">${g}</text>`; });
   const step = Math.ceil(n / 6);
-  const xlab = labels.map((l, i) => i % step === 0 ? `<text x="${x(i)}" y="${H-8}" font-size="9" fill="#999" text-anchor="middle">${l}</text>` : "").join("");
+  const xlab = labels.map((l, i) => i % step === 0 ? `<text x="${x(i)}" y="${H-8}" font-size="9" fill="var(--sub)" text-anchor="middle">${l}</text>` : "").join("");
   if (!series.length) return '<p>Sem elegíveis durante o período.</p>';
   const lines = series.map(s => {
     let path = "", circles = "";
@@ -1048,7 +1047,7 @@ export const buildCommandReport = async (mode, month, year) => {
     }).join("")}</tbody></table>`;
   const cabecalho = `${formatDate(intervalo.inicio)} a ${formatDate(intervalo.fim)}`;
   lastReportHTML = `<div class="relatorio">
-    <div style="background:#0b2540;color:#fff;padding:14px;border-radius:8px">
+    <div style="background:var(--mast);color:#fff;padding:14px;border-radius:8px">
       <strong>Relatório de Prontidão — Resgate por Cordas</strong><br>
       <small>${cabecalho} · Emitido em ${formatDate(referencia)} · Chefe das Cordas · ${escape(chefe)}</small>
     </div>
@@ -1069,7 +1068,7 @@ export const buildCommandReport = async (mode, month, year) => {
     </section>
     <section><h3>Manobras com mais operacionais a vermelho ou preto</h3>
     ${r.risk.map(x => `<div style="margin:5px 0">${escape(x.m.nome)} · <strong>${x.bad} de ${x.n}</strong>
-      <div style="height:5px;background:#eee"><div style="height:5px;width:${100*x.bad/x.n}%;background:#c62032"></div></div></div>`).join("") || '<p>Sem ocorrências.</p>'}</section>
+      <div style="height:5px;background:var(--line)"><div style="height:5px;width:${100*x.bad/x.n}%;background:var(--red)"></div></div></div>`).join("") || '<p>Sem ocorrências.</p>'}</section>
     <h3>Operacionais com prontidão inferior a 50%</h3>
     <p>${r.risco.map(x => `<span style="display:inline-block;color:${CORES[corIndice(x.valor)].bd};margin:2px 6px">N.º ${escape(x.p.numero_operacional)} · T${escape(x.p.turno_id)} · ${x.pct}%</span>`).join("") || "Nenhum."}</p>
     <section><h3>Atividade no período</h3>
@@ -1077,7 +1076,7 @@ export const buildCommandReport = async (mode, month, year) => {
     <small>Cada posição registada conta uma vez no turno do dia do treino. A análise usa os registos de treino existentes na data de emissão.</small>
     ${r.semVinculo ? `<p>Registos excluídos por falta de vínculo identificável · ${r.semVinculo}</p>` : ""}
     </section><section><h3>Observações</h3>
-    <div style="border:1px solid #ddd;border-radius:8px;min-height:60px"></div>
+    <div style="border:1px solid var(--line);border-radius:8px;min-height:60px"></div>
     <p style="margin-top:30px">_____________________________<br>O Chefe das Cordas</p></section>
   </div>`;
   return lastReportHTML;
@@ -1112,17 +1111,18 @@ export const renderCordasTurnos = async () => {
     const bd = teleBadge(p);
     return `<button class="ficha-btn" data-u="${p.id}" type="button" style="position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:40px;padding:5px 2px;border-radius:8px;border:1px solid var(--blue);background:var(--blue-soft);color:var(--navy);font-weight:800;font-size:.85rem;line-height:1">
       <span>${escape(p.numero_operacional || "—")}</span>
-      <span style="color:#1261a0;font-size:.55rem;font-weight:800">${extTag(p)}</span>
-      ${bd ? `<span style="position:absolute;top:2px;right:4px;color:#1261a0;font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
+      <span style="color:var(--blue);font-size:.55rem;font-weight:800">${extTag(p)}</span>
+      ${bd ? `<span style="position:absolute;top:2px;right:4px;color:var(--blue);font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
     </button>`;
   };
 
   if (state.fichaUser!=null || !isCordas()) return;
   box.innerHTML = `
+    <h2>Turnos</h2>
     <div class="pesquisa"><input id="procurarFicha" type="search" inputmode="numeric" autocomplete="off" placeholder="Procurar por número operacional" aria-label="Procurar por número operacional"></div>
     <div id="resultadosFicha" class="hide" aria-live="polite"></div>
     <div id="listaTurnos">
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px">
+    <div class="lista-turnos-grid">
       ${turnos.map(t => {
         const people = state.people.filter(p => interno(p) && p.turno_id === t.id)
           .sort((a, b) => (a.numero_operacional || "").localeCompare(b.numero_operacional || "", undefined, { numeric: true }));
@@ -1134,13 +1134,13 @@ export const renderCordasTurnos = async () => {
           <div style="flex:1;min-width:200px;display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;align-content:start">
             ${people.map(p => {
               const individual = metricsForPeople([p]);
-              const cs = CORES[corIndice(individual.valor)] || { bd:"#617383",bg:"var(--white)" };
+              const cs = CORES[corIndice(individual.valor)] || { bd:"var(--sub)",bg:"var(--white)" };
               const bd = teleBadge(p);
               return `<button class="ficha-btn" data-u="${p.id}" type="button" title="Prontidão · ${percentagem(individual.valor)}" style="position:relative;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;min-height:40px;padding:6px 2px;border-radius:8px;border:1px solid ${cs.bd};background:${cs.bg};color:${cs.bd};font-weight:800;font-size:.85rem;line-height:1;box-shadow:none">
                 <span>${escape(p.numero_operacional || "—")}</span>
                 <small>${percentagem(individual.valor)}</small>
-                ${p.role === "chefe_turno" ? `<span style="position:absolute;top:2px;left:4px;color:#d4a017;font-size:.62rem;line-height:1" title="Chefe de turno">★</span>` : ""}
-                ${bd ? `<span style="position:absolute;top:2px;right:4px;color:#1261a0;font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
+                ${p.role === "chefe_turno" ? `<span style="position:absolute;top:2px;left:4px;color:var(--yellow);font-size:.62rem;line-height:1" title="Chefe de turno">★</span>` : ""}
+                ${bd ? `<span style="position:absolute;top:2px;right:4px;color:var(--blue);font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
               </button>`;
             }).join("") || '<p class="empty">Sem operacionais.</p>'}
           </div>
@@ -1167,7 +1167,7 @@ export const renderCordasTurnos = async () => {
     <h3 style="margin:22px 0 8px">Validade dos cursos RU · RA</h3>
     <div style="border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
       <p style="margin:0 0 10px;font-size:.78rem;color:var(--muted);font-weight:700">
-        16 mais antigos · <span style="color:#111">■</span> caducado · <span style="color:#c62032">■</span> ≤1 ano · <span style="color:#9b6700">■</span> ≤2 anos · <span style="color:#177245">■</span> &gt;2 anos
+        16 mais antigos · <span style="color:var(--black)">■</span> caducado · <span style="color:var(--red)">■</span> ≤1 ano · <span style="color:var(--yellow)">■</span> ≤2 anos · <span style="color:var(--green)">■</span> &gt;2 anos
       </p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,91px),1fr));gap:6px">
         ${val.slice(0, 16).map(valChip).join("")}
@@ -1220,7 +1220,7 @@ const renderCursoHistModal = () => {
   const semHistorico = !ativo && state.people.some(p => String(p.id) === String(uid) && p["curso_"+tipo]);
   $("cursoHistAtivoData").textContent = ativo ? formatDate(ativo) :
     (semHistorico ? "Ficha com data sem histórico. Confirma o curso inicial." : "— sem data —");
-  const col = ativo ? cursoCor(ativo) : { bg: "#ededed", bd: "#617383" };
+  const col = ativo ? cursoCor(ativo) : { bg: "var(--black-bg)", bd: "var(--sub)" };
   $("cursoHistAtivo").style.background = col.bg;
   $("cursoHistAtivo").style.borderColor = col.bd;
   const validade = validadeCurso(ativo);
@@ -1410,14 +1410,14 @@ const curso = (label, key, raPreenchido, requerRU) => {
   const d = cursoAtivo(hist) || p[key];
   const col = cursoCor(d || "1900-01-01").bd;
   const raProtege = label === "RU" && raPreenchido;
-  const finalCol = d ? col : "#617383";
+  const finalCol = d ? col : "var(--sub)";
   const count = hist.length;
   return `<button type="button" class="curso-btn" data-c="${key}" style="border:1px solid ${finalCol};border-radius:10px;padding:8px;text-align:center;background:var(--white);cursor:pointer;min-height:0;position:relative">
     <strong>${label}</strong>
     ${count > 1 ? `<span style="position:absolute;top:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--muted);background:var(--blue-pale);padding:1px 5px;border-radius:6px">${count}</span>` : ""}
     <div style="font-size:.75rem;color:${finalCol};font-weight:700;margin-top:6px">${d ? formatDate(d) : "— · tocar para definir"}</div>
     ${raProtege ? '<small>RA em destaque na lista</small>' : ""}
-    ${requerRU ? '<div style="font-size:.62rem;color:#9b6700;font-weight:700;margin-top:4px">Requer RU</div>' : ""}
+    ${requerRU ? '<div style="font-size:.62rem;color:var(--yellow);font-weight:700;margin-top:4px">Requer RU</div>' : ""}
   </button>`;
 };
 const isExterno = p.role === "externo";
@@ -1646,12 +1646,12 @@ export const syncCustomDate = () => {
   if (on && $("customDate").value > localDateKey()) $("customDate").value = localDateKey();
 };
 
-const starGold = (p) => p.role === "chefe_turno" ? `<span style="display:inline-flex;color:#d4a017;font-size:1rem;line-height:1" title="Chefe de turno">★</span>` : "";
+const starGold = (p) => p.role === "chefe_turno" ? `<span style="display:inline-flex;color:var(--yellow);font-size:1rem;line-height:1" title="Chefe de turno">★</span>` : "";
 const starGestor = (p) => {
   if (p.role !== "operacional" || p.ativo === false) return "";
   if (!isChefeTurno() || state.profile?.turno_id !== p.turno_id || p.id === state.user.id) return "";
   const filled = !!p.gestor;
-  const color = filled ? "#c62032" : "#9aa5b1";
+  const color = filled ? "var(--red)" : "var(--sub)";
   const title = filled ? "Tem acesso à Gestão — tocar para retirar" : "Sem acesso à Gestão — tocar para dar";
   return `<span class="user-star" data-u="${p.id}" style="display:inline-flex;cursor:pointer;color:${color};font-size:1.05rem;line-height:1;padding:0 2px" title="${title}">${filled ? "★" : "☆"}</span>`;
 };

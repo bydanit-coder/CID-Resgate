@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import os
 root = Path(__file__).resolve().parents[1]
 erros = []
+tema_inicial = os.environ.get('CID_TEMA', 'light')
 
 def handle(route):
     u = urlparse(route.request.url)
@@ -20,8 +21,10 @@ def handle(route):
         return route.fulfill(status=404, body='missing')
     route.fulfill(path=str(f), content_type=mimetypes.guess_type(str(f))[0] or 'text/plain')
 
-def init(role, w=390, relogio=False):
-    p = browser.new_page(viewport={'width': w, 'height': 844}, timezone_id='Europe/Lisbon', locale='pt-PT', service_workers='block', reduced_motion='reduce')
+def init(role, w=390, relogio=False, separar=False):
+    criar = browser.new_context if separar else browser.new_page
+    item = criar(color_scheme=tema_inicial, viewport={'width': w, 'height': 844}, timezone_id='Europe/Lisbon', locale='pt-PT', service_workers='block', reduced_motion='reduce')
+    p = item.new_page() if separar else item
     p.set_default_timeout(8000)
     p.route('**/*', handle)
     p.on('pageerror', lambda e: erros.append((role, str(e))))
@@ -108,8 +111,79 @@ def companhia(p, measure):
     caixa.locator('.ip > summary').click()
     assert p.evaluate('tables.registos.length') == 3
 
+def confirmar_tema(p, tema):
+    p.wait_for_function("t => document.documentElement.dataset.theme === t", arg=tema)
+    assert p.evaluate("getComputedStyle(document.documentElement).colorScheme") == tema
+    escuro = tema == 'dark'
+    botao = p.locator('[data-tema]:visible')
+    assert botao.get_attribute('aria-label') == ('Ativar modo claro' if escuro else 'Ativar modo escuro')
+    assert botao.locator('svg:visible').count() == 1
+    assert p.locator('meta[name=theme-color]').get_attribute('content') == ('#0c1218' if escuro else '#0e2a47')
+
+def testar_temas():
+    p = init('inativo')
+    confirmar_tema(p, tema_inicial)
+    p.emulate_media(color_scheme='dark')
+    confirmar_tema(p, 'dark')
+    p.emulate_media(color_scheme='light')
+    confirmar_tema(p, 'light')
+    p.fill('#e', 'teste@exemplo.test')
+    p.click('#auth [data-tema]')
+    confirmar_tema(p, 'dark')
+    assert p.input_value('#e') == 'teste@exemplo.test'
+    assert p.evaluate("localStorage.getItem('cid-theme')") == 'dark'
+    p.reload()
+    p.wait_for_selector('#auth [data-tema]')
+    confirmar_tema(p, 'dark')
+    p.click('#auth [data-automatico]')
+    confirmar_tema(p, 'light')
+    assert p.evaluate("localStorage.getItem('cid-theme')") is None
+    p.close()
+
+    p = init('operacional', separar=True)
+    p.emulate_media(color_scheme='light')
+    confirmar_tema(p, 'light')
+    registos = p.evaluate('JSON.stringify(tables.registos)')
+    leituras = p.evaluate('calls.length')
+    p.click('#themeBtn')
+    confirmar_tema(p, 'dark')
+    assert p.locator('.reg-cartao').first.evaluate('el=>getComputedStyle(el).backgroundColor') == 'rgb(21, 34, 49)'
+    assert p.evaluate('calls.length') == leituras
+    p.reload()
+    p.wait_for_selector('#themeBtn')
+    confirmar_tema(p, 'dark')
+    outro = p.context.new_page()
+    outro.route('**/*', handle)
+    outro.emulate_media(color_scheme='light')
+    outro.goto('https://cid.test/index.html?r=inativo')
+    outro.wait_for_selector('#auth [data-tema]')
+    confirmar_tema(outro, 'dark')
+    p.click('#manualBtn')
+    p.click('.modal-overlay:visible [data-automatico]')
+    confirmar_tema(outro, 'light')
+    outro.close()
+    confirmar_tema(p, 'light')
+    p.keyboard.press('Escape')
+    p.emulate_media(color_scheme='dark')
+    confirmar_tema(p, 'dark')
+    # A opção local mantém-se utilizável com armazenamento indisponível.
+    p.evaluate("""() => {
+        const set = Storage.prototype.setItem
+        Storage.prototype.setItem = function(k,v) {
+            if (k === 'cid-theme') throw new DOMException('Bloqueado')
+            return set.call(this,k,v)
+        }
+    }""")
+    p.click('#themeBtn')
+    confirmar_tema(p, 'light')
+    assert 'nesta sessão' in p.inner_text('#announcer')
+    assert p.evaluate('JSON.stringify(tables.registos)') == registos
+    p.context.close()
+    print('Tema do dispositivo, escolha, reposição e armazenamento indisponível OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    testar_temas()
     for width in [390, 320, 1280]:
         p = init('chefe_cordas', width)
         p.wait_for_timeout(1100)
@@ -121,7 +195,16 @@ with sync_playwright() as pw:
             widths = p.evaluate('[document.documentElement.clientWidth, document.documentElement.scrollWidth]')
             print(tag, widths)
             assert widths[0] >= widths[1], (tag, widths)
+        confirmar_tema(p, tema_inicial)
         measure('inicio')
+        for area in ['.ov-company', '#ovTele']:
+            assert p.locator(area + ' .ring').evaluate("e => getComputedStyle(e).getPropertyValue('--p')") == '25'
+            if width < 680:
+                centros = p.locator(area).evaluate("""e => [...e.children].map(c => {
+                    const r=c.getBoundingClientRect()
+                    return r.x+r.width/2
+                })""")
+                assert max(centros) - min(centros) < 1, centros
         companhia(p, measure)
         p.click('#ovTele')
         p.wait_for_timeout(300)
@@ -187,6 +270,7 @@ with sync_playwright() as pw:
         assert p.locator('#rpOut .indicadores strong').all_text_contents() == ['25%', '5', '3', '25%']
         assert '01/01/2026 a 28/12/2026' in p.inner_text('#rpOut')
         p.fill('#rpYear', '2027')
+        assert not p.locator('#rpPrint').is_visible() and not p.inner_text('#rpOut')
         p.click('#rpGen')
         assert not p.locator('#rpPrint').is_visible()
         assert 'válido' in p.inner_text('#rpOut')
@@ -311,6 +395,10 @@ with sync_playwright() as pw:
     p.click('#rpPrint')
     assert p.evaluate("window.printed===document.querySelector('#rpOut').innerHTML")
     p.evaluate("document.querySelector('#printArea').innerHTML=printed")
+    p.emulate_media(media='print')
+    assert p.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'light'
+    assert p.locator('#printArea').evaluate('e=>getComputedStyle(e).backgroundColor') == 'rgb(255, 255, 255)'
+    assert not p.locator('.mast').is_visible()
     assert p.pdf(format='A4', print_background=True, prefer_css_page_size=True).startswith(b'%PDF')
     print('CSV e impressão OK')
     p.close()
