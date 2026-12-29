@@ -1,4 +1,4 @@
-const CACHE_NAME = "cid-resgate-f7-01";
+const CACHE_NAME = "cid-resgate-20261229-01";
 const CORE = ["./index.html","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const paths = new Set(CORE.map(p => new URL(p, self.location).href));
 
