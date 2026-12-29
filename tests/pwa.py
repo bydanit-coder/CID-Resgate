@@ -1,5 +1,6 @@
 """Cache, arranque sem rede e passagem de versão em Chromium com dois separadores locais."""
 import os
+import json
 import shutil
 import tempfile
 from functools import partial
@@ -15,6 +16,15 @@ class Site(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def do_GET(self):
+        # Alojamento com endereços canónicos, como em produção.
+        if self.path == "/index.html":
+            self.send_response(307)
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
+        super().do_GET()
+
 
 def preparar(pasta):
     # Servir só os recursos públicos de ensaio. A configuração real nunca é copiada.
@@ -27,6 +37,53 @@ def preparar(pasta):
         "window.SB_URL='https://aaaaaaaaaaaaaaaaaaaa.supabase.co';"
         "window.SB_KEY='sb_publishable_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';"
     )
+
+
+def recuperar_instalacao(ctx, url, pasta):
+    """Reproduzir a entrada antiga em cache e atualizar sem fechar uma janela já aberta."""
+    sw = pasta / "sw.js"
+    corrigido = sw.read_text()
+    sw.write_text("""
+        self.addEventListener("install", e=>e.waitUntil(
+          caches.open("cid-resgate-antiga").then(c=>c.add("./index.html"))));
+        self.addEventListener("fetch", e=>{
+          if (e.request.mode==="navigate" && !new URL(e.request.url).search)
+            e.respondWith(caches.match("./index.html"));
+        });
+    """)
+    p = ctx.new_page()
+    try:
+        p.goto(url + "/")
+        p.evaluate("async()=> (await navigator.serviceWorker.ready).active.state")
+        assert p.evaluate("async()=> (await caches.match('/index.html')).redirected")
+        res = p.goto(url + "/?atualizar=1")
+        assert res.status == 200 and not res.from_service_worker
+        p.wait_for_selector("#myStatus .reg-tele")
+        p.click("#myStatus .reg-tele")
+        p.wait_for_selector("#posModal:visible")
+        sw.write_text(corrigido)
+        p.evaluate("""async()=>{
+            const reg = await navigator.serviceWorker.getRegistration();
+            await reg.update();
+            const novo = reg.installing || reg.waiting || reg.active;
+            await new Promise((ok,fail)=>{
+              const verificar=()=>{
+                if (novo.state==="activated") ok();
+                if (novo.state==="redundant") fail(Error("Instalação interrompida"));
+              };
+              novo.addEventListener("statechange",verificar);
+              verificar();
+              setTimeout(()=>fail(Error("A correção ficou em espera")),8000);
+            });
+        }""")
+        assert p.is_visible("#posModal") and p.evaluate("escritas===0")
+        assert p.evaluate("async()=> !(await caches.has('cid-resgate-antiga'))")
+        assert p.evaluate("async()=> (await caches.match('/')).redirected===false")
+        assert p.evaluate("async()=> !(await caches.match('/index.html'))")
+    finally:
+        sw.write_text(corrigido)
+        p.close()
+    print("Recuperação da cache redirecionada sem perder o formulário OK")
 
 
 def ensaio(url, pasta):
@@ -47,15 +104,12 @@ def ensaio(url, pasta):
             route.abort()
 
         ctx.route("**/*", pedidos)
+        manifesto = json.loads((pasta / "manifest.json").read_text())
+        assert manifesto["start_url"] == "./" and manifesto["id"] == "./index.html"
+        recuperar_instalacao(ctx,url,pasta)
         p = ctx.new_page()
-        p.goto(url + "/index.html")
-        p.wait_for_function("async () => (await navigator.serviceWorker.getRegistration())?.active?.state==='activated'")
-        # Simular uma abertura posterior à instalação completa, sem tomar o controlo
-        # da janela que iniciou a instalação.
-        p.evaluate("async () => (await navigator.serviceWorker.ready).active.state")
-        p.close()
-        p = ctx.new_page()
-        p.goto(url + "/index.html")
+        res = p.goto(url + "/index.html")
+        assert res.status == 200 and res.from_service_worker and res.request.redirected_from is None
         p.wait_for_function("!!navigator.serviceWorker.controller")
         p.wait_for_selector("#myStatus .reg-tele")
         p.click("#themeBtn")
@@ -64,10 +118,12 @@ def ensaio(url, pasta):
         v1 = p.evaluate("async () => (await caches.keys())[0]")
         recursos = p.evaluate("""async nome => (await (await caches.open(nome)).keys())
                      .map(req=>new URL(req.url).pathname.split('/').pop())""", v1)
-        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js","index.html"} <= set(recursos)
+        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js",""} <= set(recursos)
+        assert "index.html" not in recursos
         assert "supabase-config.js" not in recursos
         q = ctx.new_page()
-        q.goto(url + "/")
+        res = q.goto(url + "/")
+        assert res.status == 200 and res.from_service_worker and res.request.redirected_from is None
         q.wait_for_selector("#myStatus .reg-tele")
         p.bring_to_front()
 

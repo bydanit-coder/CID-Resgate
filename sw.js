@@ -1,13 +1,31 @@
-const CACHE_NAME = "cid-resgate-20261229-01";
-const CORE = ["./index.html","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const CACHE_NAME = "cid-resgate-20261229-02";
+const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const raiz = new URL("./",self.location).href;
+const entradaAntiga = new URL("./index.html",raiz).href;
+const daApp = k => k.startsWith("cid-resgate-") || k==="t1-app-v14";
 const paths = new Set(CORE.map(p => new URL(p, self.location).href));
 
-self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(CORE.map(path=>new Request(path,{cache:"reload"})))));
-});
+async function instalar() {
+  // A Cloudflare redireciona index.html para a raiz. Uma resposta que já seguiu
+  // um redirecionamento é inválida para uma navegação em modo manual no Safari.
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(CORE.map(path=>new Request(path,{cache:"reload",redirect:"error"})));
+  if (!self.registration.active) return;
+  // Só antecipar a ativação quando a versão anterior bloqueia a abertura.
+  // Não recarregar janelas nem interromper formulários em curso.
+  for (const nome of await caches.keys()) {
+    if (nome===CACHE_NAME || !daApp(nome)) continue;
+    const antiga = await caches.open(nome);
+    if ((await antiga.match(entradaAntiga))?.redirected || (await antiga.match(raiz))?.redirected) {
+      await self.skipWaiting();
+      return;
+    }
+  }
+}
+self.addEventListener("install", e => e.waitUntil(instalar()));
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(k => k !== CACHE_NAME && (k.startsWith("cid-resgate-") || k === "t1-app-v14"))
+    .filter(k => k !== CACHE_NAME && daApp(k))
     .map(k => caches.delete(k)))));
 });
 self.addEventListener("fetch", e => {
@@ -21,10 +39,12 @@ self.addEventListener("fetch", e => {
     return;
   }
   // Não misturar o HTML de uma versão com módulos de uma versão em espera.
-  const raiz = new URL("./",self.location).href;
-  const chave = request.mode==="navigate" && url.href===raiz ? new URL("./index.html",raiz).href : url.href;
+  const chave = url.href===entradaAntiga ? raiz : url.href;
   if (!paths.has(chave)) return;
-  e.respondWith(caches.open(CACHE_NAME).then(async cache=>
-    (await cache.match(chave)) || fetch(request)
-  ));
+  e.respondWith(caches.open(CACHE_NAME).then(async cache=>{
+    const resposta=await cache.match(chave);
+    if (resposta && !resposta.redirected) return resposta;
+    if (chave===raiz) return fetch(raiz,{cache:"no-store",redirect:"error"});
+    return fetch(request);
+  }));
 });

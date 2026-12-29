@@ -27,7 +27,7 @@ const versao = ler("api.js").match(/supabase-js@(\d+\.\d+\.\d+)\/\+esm/)?.[1];
 if (!versao) throw new Error("Indica a versão do cliente Supabase em api.js.");
 const modulos=ficheiros.filter(n=>/\.(css|js)$/.test(n) && !["supabase-config.js","sw.js"].includes(n));
 const hash=createHash("sha256");
-for (const n of [...modulos,"index.html","publicar.mjs"]) hash.update(ler(n));
+for (const n of [...modulos,"index.html","manifest.json","sw.js","publicar.mjs"]) hash.update(ler(n));
 const pasta="cid-"+hash.digest("hex").slice(0,12);
 const recurso=nome=>modulos.includes(nome) ? pasta+"/"+nome : nome;
 const ajustar=s=>s.replace(/"\.\/([\w-]+\.(?:css|js))"/g,(_,n)=>'"./'+recurso(n)+'"');
