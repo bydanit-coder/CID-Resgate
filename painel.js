@@ -9,16 +9,18 @@ const vazio = txt => `<p class="ip-vazio">${txt}</p>`;
 const pagina = (itens, limite, desenhar) => `<ul class="ip-lista">${itens.slice(0,limite).map(desenhar).join("")}</ul>` +
   (limite < itens.length ? `<button type="button" class="ip-mais" data-mais>Ver mais · ${itens.length-limite} restantes</button>` : "");
 
-function treinos(lista, individual, limite) {
+function treinos(lista, individual, limite, atalhos) {
   if (!lista.length) return vazio("Todas as manobras de resgate com cordas estão a verde.");
   return `<p class="ip-titulo">Resgate com cordas</p>
     <p class="ip-nota">Confirma primeiro os casos sem registo. Seguem-se as manobras com a prática mais antiga.</p>` +
     pagina(lista,limite,(x,i) => {
       const texto = x.data ? "Última prática em " + formatDate(x.data) : "Confirmar histórico";
       const valor = x.data ? x.dias+" dias" : "Sem registo";
+      const nome = `<strong>${esc(x.nome)}</strong>`;
+      const ir = atalhos ? `<button data-ir-manobra="${esc(x.manobra)}" type="button" aria-label="Localizar ${esc(x.nome)}${individual?"":" · "+idPessoa(x.p)}">${nome}</button>` : nome;
       return `<li class="ip-item">
         <span class="ip-ordem">${String(i+1).padStart(2,"0")}</span>
-        <div><strong>${esc(x.nome)}</strong><small>${individual ? "" : idPessoa(x.p)+" · "}${texto}</small></div>
+        <div>${ir}<small>${individual ? "" : idPessoa(x.p)+" · "}${texto}</small></div>
         <span class="ip-selo ip-${x.cor}">${valor}</span>
       </li>`;
     });
@@ -145,7 +147,7 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
       b.setAttribute("aria-pressed",String(b.dataset.vista===vista));
     });
     if (vista==="treinos") {
-      saida.innerHTML = haCordas ? treinos(itens,unico,limite) : vazio("Sem operacionais elegíveis para resgate com cordas.");
+      saida.innerHTML = haCordas ? treinos(itens,unico,limite,node.id==="planoMeu" || node.id==="planoEquipa") : vazio("Sem operacionais elegíveis para resgate com cordas.");
     } else if (vista==="cursos") {
       saida.innerHTML = cursos(cursosGrupo,unico,limite);
     } else if (vista==="posicoes") {

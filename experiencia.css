@@ -25,22 +25,17 @@
 .novo-op summary{padding:12px;border:1px solid var(--line);background:var(--blue-pale);color:var(--navy);font-size:.92rem;font-weight:800;border-radius:9px;min-height:46px;cursor:pointer}
 .novo-op[open] summary{margin-bottom:10px}
 body{min-height:100vh}
-#totalHoje{min-height:40px;padding:4px 2px;background:transparent;color:var(--blue);font-size:.84rem;text-decoration:underline;text-underline-offset:3px}
+#totalHoje{min-height:40px;color:var(--blue)}
 #totalHoje:disabled{color:var(--muted);text-decoration:none}
-.resumo-dia{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--sub);font-size:.85rem;font-weight:600;margin:-2px 0 6px;flex-wrap:wrap}
+.resumo-dia{display:flex;align-items:center;flex-wrap:wrap;line-height:1.3}
 #rm{margin:0 0 12px;overflow-wrap:anywhere}
-#myStatus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#myStatus>.repetir,#myStatus>.empty,#myStatus .reg-cartao:only-of-type,.area-manobras>.reg-tele{grid-column:1/-1}
 .reg-cartao{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:72px;padding:13px;border:1px solid var(--line);background:var(--tile);color:var(--navy);text-align:left;box-shadow:0 2px 4px #0e345009}
-.reg-cartao:enabled:hover,#resultadosFicha button:hover,.tele-chip:hover,.pos-escolhas button:enabled:hover{border-color:var(--blue);background:var(--soft)}
+#resultadosFicha button:hover,.tele-chip:hover,.pos-escolhas button:enabled:hover{border-color:var(--blue);background:var(--soft)}
 .reg-cartao:disabled{background:var(--soft);box-shadow:none;opacity:1;cursor:default}
 .reg-texto{display:grid;gap:5px;line-height:1.28;overflow-wrap:anywhere}
 .reg-texto strong{font-size:.94rem;font-weight:750}
 .reg-texto small{display:flex;gap:6px;align-items:center;color:var(--sub);font-size:.79rem;font-weight:550}
 .reg-acao{display:flex;gap:6px;align-items:center;font-size:.81rem;color:var(--blue)}
-.reg-acao>span{font-size:1.3rem;line-height:1}
-.reg-cartao:disabled .reg-acao{color:var(--green)}
-.reg-cartao:disabled .reg-acao>span{font-size:.9rem}
 .reg-posicoes{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;grid-column:1/-1}
 .reg-posicoes span{display:flex;gap:6px;align-items:center;justify-content:center;line-height:1.1;min-width:0;font-size:.76rem;padding:8px 3px;border-radius:6px;background:var(--black-bg);color:var(--black);font-weight:500}
 .reg-posicoes .status-g{background:var(--green-bg);color:var(--green)}
@@ -57,41 +52,13 @@ body{min-height:100vh}
 .repetir{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-size:.9rem;line-height:1.4;padding:12px;background:var(--red-soft);border-radius:10px;color:var(--red)}
 .repetir button{font-size:.85rem}
 #teamUserFilter{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}
-#team .filtros-equipa{display:flex;align-items:flex-start;gap:6px;margin:6px 0 12px}
-#team .manage-group{margin:0;flex:1;min-width:0}
 #teamSelection{white-space:normal;overflow-wrap:anywhere;color:var(--sub);line-height:1.4}
-#team .filtros-equipa:has(details[open]){flex-direction:column}
-#team .filtros-equipa:has(details[open]) details{width:100%}
-#clearTeamFilter{padding:8px;align-self:flex-end;font-size:.81rem;max-width:94px}
-#team .filtros-equipa:has(details[open]) #clearTeamFilter{max-width:none}
-#team .readiness{margin:8px 0 15px}
-#teamReadiness{font-size:.84rem}
-#teams .team-card:last-child:nth-child(even){grid-column:1/-1}
-#teams .team-card-tall,#teams .team-toggle{min-height:70px}
 @media(max-width:640px){
 
-  #myStatus{grid-template-columns:minmax(0,1fr)}
-
-
-
-
-
-
-
-
-
-
-  .reg-cartao{padding:12px 10px}
   #app .ip-resumo small{font-size:.8rem}
 }
 @media(max-width:376px){
 
-
   .reg-posicoes span{flex-direction:column;gap:4px}
-  .reg-acao{font-size:.75rem}
-  .reg-texto strong{font-size:.88rem}
-  #team .filtros-equipa{flex-direction:column}
-  #team .manage-group{width:100%}
-  #clearTeamFilter{max-width:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

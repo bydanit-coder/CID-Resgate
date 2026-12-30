@@ -447,8 +447,88 @@ def gestao_turno():
     p.close()
     print('Gestão com 24 manobras, lote, prontidão, histórico, paginação, acessos e confirmações OK')
 
+def registo_e_equipa():
+    for largura in [320,390,1280]:
+        p=init('operacional',largura,toque=largura<=390)
+        def sem_cortes():
+            assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
+        def visivel(seletor):
+            return p.locator(seletor).evaluate("""e=>{
+                const r=e.getBoundingClientRect();
+                return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+            }""")
+        assert p.inner_text('#meuRingPct')=='75%'
+        assert p.locator('#areasMinhas strong').all_text_contents()==['100%','50%']
+        tab(p,'team')
+        assert p.inner_text('#ringPct')=='63%'
+        assert p.locator('#areasEquipa strong').all_text_contents()==['100%','25%']
+        assert p.locator('.op-estados b').all_text_contents()==['2','1','0','1']
+        sem_cortes()
+        p.evaluate("""() => {
+            tables.manobras.push(...Array.from({length:22},(_,i)=>({
+                id:i+3, nome:i===0 ? "Acesso à vítima em plano inclinado" : "Manobra "+(i+3), ativo:true
+            })))
+            st.movesDirty=true
+        }""")
+        tab(p,'reg')
+        assert p.inner_text('#meuRingPct')=='6%'
+        leituras=p.evaluate('calls.length')
+        plano=abrir(p,'Meu')
+        prioridade=plano.locator('[data-ir-manobra]').first
+        assert prioridade.get_attribute('data-ir-manobra')=='3'
+        prioridade.click()
+        assert visivel('[data-manobra="3"]')
+        assert not p.is_visible('#confirmModal')
+        p.click('#areasMinhas [data-ir-area=tele]')
+        assert visivel('#myStatus [data-area=tele] h3')
+        assert p.locator('#myStatus .reg-cartao:visible').count()==24
+        assert p.evaluate('escritas===0 && calls.length')==leituras
+        p.click('#reg [data-ir-resumo]')
+        assert visivel('#regTitulo')
+        p.click('#planoMeu .ip>summary')
+        p.click('#areasMinhas [data-ir-area=tele]')
+        if largura>900:
+            p.click('#planoMeu .ip>summary')
+            p.wait_for_timeout(140)
+            assert visivel('#planoMeu summary')
+            p.click('#planoMeu .ip>summary')
+        p.locator('[data-manobra="7"]').evaluate('e=>e.scrollIntoView({block:"center"})')
+        alvo=p.locator('[data-manobra="7"]')
+        y=alvo.bounding_box()['y']
+        alvo.click()
+        assert p.evaluate('escritas===0')
+        p.click('#confirmOk')
+        p.wait_for_selector('#rm.ok')
+        assert p.evaluate('escritas===1') and alvo.is_disabled()
+        assert abs(alvo.bounding_box()['y']-y)<8
+        assert p.inner_text('#meuRingPct')=='10%'
+        assert p.inner_text('#totalHoje')=='3 registos'
+        sem_cortes()
+        tab(p,'team')
+        leituras=p.evaluate('calls.length')
+        plano=abrir(p,'Equipa')
+        plano.locator('[data-ir-manobra="3"]').first.click()
+        assert visivel('#teams [data-equipa-id="3"] .team-toggle')
+        assert p.locator('#teams .open .op-pratica').count()==2
+        p.click('#filtroEquipa summary')
+        p.wait_for_timeout(320)
+        p.check('.team-user-check[data-u="u1"]')
+        assert p.locator('#teams .open .op-pratica').count()==1
+        assert p.inner_text('#ringPct')=='10%'
+        assert '9102' not in p.inner_text('#teams .open')
+        assert p.locator('#teams .team-card:visible').count()==24
+        p.click('#clearTeamFilter')
+        assert p.locator('#teams .open .op-pratica').count()==2
+        p.click('#areasEquipa [data-ir-area=tele]')
+        assert visivel('#teams [data-area=tele] h3')
+        assert p.evaluate('escritas===1 && calls.length')==leituras
+        sem_cortes()
+        p.close()
+    print('Prontidão individual e de equipa, atalhos, lista completa, filtros e continuidade após guardar OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    registo_e_equipa()
     gestao_turno()
     p = init('operacional',320)
     p.click('#totalHoje')
@@ -469,6 +549,7 @@ with sync_playwright() as pw:
     assert 'prioridade' not in so_rt.inner_text().lower() and so_rt.locator('.ip-pos').count()==4
     assert not so_rt.locator('[data-vista="treinos"]').count()
     assert p.locator('#myStatus .area-manobras h3').all_text_contents()==['Teleférico']
+    assert p.locator('#areasMinhas [data-ir-area]').count()==1 and 'Cordas' not in p.inner_text('#areasMinhas')
     assert p.evaluate("escritas===0 && tables.registos.length===3")
     p.close()
     print('Histórico por área e perfil só Teleférico OK')

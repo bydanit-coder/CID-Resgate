@@ -50,7 +50,6 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .panel{display:none}
 .panel.on{display:block;animation:expandIn .22s ease}
 .list{display:grid;gap:8px;margin-top:14px}
-#teams{grid-template-columns:repeat(2,minmax(0,1fr))}
 .row{position:relative;padding:12px 40px 12px 12px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:10px;background:var(--white);box-shadow:var(--shadow-soft)}
 .row strong,.row small{display:block}
 .row strong{color:var(--navy);font-size:.88rem}
@@ -74,15 +73,13 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .info-item .dot{flex:none}
 .skeleton{background:linear-gradient(90deg,var(--blue-soft) 25%,var(--line) 37%,var(--blue-soft) 63%);background-size:400% 100%;animation:skeleton 1.4s ease infinite;border-radius:8px}
 @keyframes skeleton{0%{background-position:100% 50%}100%{background-position:0 50%}}
-.readiness{display:flex;align-items:center;gap:14px;margin:0 0 14px}
 .ring{position:relative;width:110px;height:110px;flex:none}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring-bg{fill:none;stroke:var(--line);stroke-width:12}
-.ring-fg{fill:none;stroke:var(--green);stroke-width:12;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;transition:stroke-dashoffset .16s ease,stroke .12s ease}
+.ring-fg{fill:none;stroke:var(--green);stroke-width:12;stroke-linecap:round;stroke-dasharray:326.726;stroke-dashoffset:326.726;transition:stroke-dashoffset .16s ease,stroke .12s ease}
 .ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #ringPct{font-size:1.45rem;font-weight:900;color:var(--navy)}
 .ring-center small{color:var(--muted);font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
-.readiness-legend{color:var(--muted);font-size:.75rem;font-weight:700;line-height:1.5}
 .modal-actions{display:flex;gap:10px;margin-top:16px}
 .modal-actions button{flex:1}
 .team-card{position:relative;overflow:hidden;border:1px solid var(--line);border-left:8px solid var(--line);border-radius:11px;background:var(--blue-pale);box-shadow:var(--shadow-soft)}
@@ -363,6 +360,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./experiencia.css">
 <link rel="stylesheet" href="./cid.css">
 <link rel="stylesheet" href="./gestao.css">
+<link rel="stylesheet" href="./operacao.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
@@ -429,13 +427,24 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <section id="mv" class="panel"></section>
 <section id="tu" class="panel"></section>
 <section id="au" class="panel"></section>
-<section id="reg" class="panel on">
-<div class="panel-head"><h2>Registar manobra</h2><div class="legend-slot"></div></div>
-<div class="resumo-dia"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><time id="diaRegisto"></time><button type="button" id="totalHoje" aria-controls="historicoMeu" disabled></button></div>
+<section id="reg" class="panel on" aria-labelledby="regTitulo">
+<div class="panel-head"><h2 id="regTitulo" tabindex="-1">Registar manobra</h2><div class="legend-slot"></div></div>
 <div id="rm" class="msg" role="status" tabindex="-1"></div>
-<div class="reg-grid">
-<div id="rf">
-  <div id="myStatus" aria-label="Manobras atribuídas"></div>
+<div class="op-layout">
+<aside class="op-painel" aria-label="Resumo individual">
+<div class="surface op-resumo">
+<div class="resumo-dia"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><time id="diaRegisto"></time><button type="button" id="totalHoje" aria-controls="historicoMeu" disabled></button></div>
+<div class="op-metricas" role="group" aria-label="A minha prontidão">
+<div class="ring">
+<svg viewBox="0 0 120 120" aria-hidden="true">
+<circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+<circle class="ring-fg" id="meuRingFg" cx="60" cy="60" r="52"></circle>
+</svg>
+<div class="ring-center"><strong id="meuRingPct">—</strong><small>Prontidão</small></div>
+</div>
+<div class="op-areas" id="areasMinhas"></div>
+</div>
+
 </div>
 <div id="planoMeu"></div>
 <details class="manage-group mine-group" id="historicoMeu">
@@ -459,32 +468,41 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
 </details>
+</aside>
+<div id="rf"><div id="myStatus" aria-label="Manobras atribuídas"></div></div>
 </div>
 </section>
-
-<section id="team" class="panel">
-<div class="panel-head"><h2>Equipa</h2><div class="legend-slot"></div></div>
+<section id="team" class="panel" aria-labelledby="equipaTitulo">
+<div class="panel-head"><h2 id="equipaTitulo" tabindex="-1">Equipa</h2><div class="legend-slot"></div></div>
+<div class="op-layout">
+<aside class="op-painel" aria-label="Resumo da equipa">
+<div class="surface op-resumo">
 <div class="filtros-equipa">
 <details id="filtroEquipa" class="manage-group">
 <summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg><div class="batch-summary-text"><h3>Filtrar operacionais</h3><small id="teamSelection"></small></div></summary>
 <div class="manage-content">
+<p class="tipo-tele">T · Curso de teleférico &nbsp; ST · Só teleférico</p>
 <div id="teamUserFilter"></div>
 </div>
 </details>
-<button id="clearTeamFilter" class="secondary hide" type="button">Limpar seleção</button>
+<button id="clearTeamFilter" class="secondary hide" type="button" aria-label="Limpar seleção">Limpar</button>
 </div>
-<div class="readiness">
+<div class="op-metricas" role="group" aria-label="Prontidão da equipa">
 <div class="ring">
 <svg viewBox="0 0 120 120" aria-hidden="true">
 <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
 <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
 </svg>
-<div class="ring-center"><span id="ringPct">—</span><small>Prontidão</small></div>
+<div class="ring-center"><strong id="ringPct">—</strong><small>Prontidão</small></div>
 </div>
-<div id="teamReadiness" aria-live="polite" class="readiness-legend"></div>
+<div class="op-areas" id="areasEquipa"></div>
+</div>
+<div id="teamReadiness" aria-live="polite"></div>
 </div>
 <div id="planoEquipa"></div>
-<div id="teams" class="list"></div>
+</aside>
+<div id="teams" aria-label="Prontidão por manobra"></div>
+</div>
 </section>
 
 <section id="manage" class="panel" aria-labelledby="gestaoTitulo">
@@ -739,7 +757,8 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>3. Registar manobra</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca no cartão da manobra. Todas as manobras que te estão atribuídas ficam visíveis, incluindo as que já registaste hoje.</li>
+<li>Em <strong>Registar</strong>, toca na manobra. Todas as que te estão atribuídas ficam visíveis, mesmo depois de as registares hoje. A contagem junto à data abre o histórico.</li>
+<li>Nos dois separadores, o anel mostra a prontidão geral. Toca em <strong>Cordas</strong> ou <strong>Teleférico</strong> para saltar para essa área. A lista mantém-se completa.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
@@ -756,7 +775,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <h4>5. Os meus registos</h4>
 <p>Toca na contagem junto à data para abrir <strong>Os meus registos</strong>. A contagem indica apenas os registos de hoje e o histórico mostra todos os dias.</p>
 <h4>Planeamento da instrução</h4>
-<p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
+<p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Toca numa prioridade para localizar a manobra na lista. O registo continua a exigir confirmação. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
 <p>Em <strong>Equipa</strong>, a lista de manobras mantém-se completa. A seleção de operacionais ajusta a prontidão, as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>6. Equipa</h4>
 <ul>
@@ -800,17 +819,18 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>2. Registar</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca no cartão da manobra. Todas as manobras que te estão atribuídas ficam visíveis, incluindo as que já registaste hoje.</li>
+<li>Em <strong>Registar</strong>, toca na manobra. Todas as que te estão atribuídas ficam visíveis, mesmo depois de as registares hoje. A contagem junto à data abre o histórico.</li>
+<li>Nos dois separadores, o anel mostra a prontidão geral. Toca em <strong>Cordas</strong> ou <strong>Teleférico</strong> para saltar para essa área. A lista mantém-se completa.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
 <h4>Planeamento da instrução</h4>
-<p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
+<p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Toca numa prioridade para localizar a manobra na lista. O registo continua a exigir confirmação. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
 <p>Em <strong>Equipa</strong>, a lista de manobras mantém-se completa. A seleção de operacionais ajusta a prontidão, as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>3. Equipa</h4>
 <ul>
-<li>O anel mostra a prontidão do turno; usa <strong>Filtrar operacionais</strong> para analisar apenas alguns.</li>
-<li>Ao tocar numa manobra, aparecem os números dos operacionais com a cor do seu estado.</li>
+<li>Usa <strong>Filtrar operacionais</strong> para analisar apenas alguns.</li>
+<li>Abre uma manobra para consultar a última prática de cada operacional. As manobras com menor prontidão aparecem primeiro em cada área.</li>
 </ul>
 <h4>4. Gestão</h4>
 <ul>

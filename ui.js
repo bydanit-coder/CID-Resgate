@@ -91,25 +91,39 @@ export const skTeam = () => skList(4, 68);
 export const skStatus = () => skList(4, 44);
 
 /* ================= ANEL DE PRONTIDÃO + CONTADOR ================= */
-const RING_C = 326.7;
-export const renderReadiness = (pct, metrics) => {
-  const fg = $("ringFg"), pctEl = $("ringPct"), legend = $("teamReadiness");
-  const target = pct || 0;
-  if (fg) {
-    fg.style.strokeDashoffset = String(RING_C * (1 - target / 100));
-    fg.style.stroke = target >= 75 ? "var(--green)" : target >= 50 ? "var(--yellow)" : target >= 25 ? "var(--red)" : "var(--black)";
-  }
-  pctEl.textContent = percentagem(pct);
-  if (!metrics?.total) {
-    legend.textContent = "Sem elegíveis.";
+const estadosPratica = {g:"Verde",y:"Amarelo",r:"Vermelho",k:"Preto"};
+const barraProntidao = valor => `<span class="g-barra" data-cor="${corIndice(valor)}" aria-hidden="true"><i style="width:${valor ?? 0}%"></i></span>`;
+
+// A prontidão global continua a dar o mesmo peso a cada operacional.
+// As médias de área são independentes e servem também de atalhos para a lista.
+function resumoProntidao(pessoal, pessoas, dados, ref) {
+  const arco = $(pessoal ? "meuRingFg" : "ringFg");
+  const total = pessoas && prontidao(pessoas,state.moves,dados,ref);
+  const pct = total?.pct, destino = $(pessoal ? "areasMinhas" : "areasEquipa");
+  arco.style.strokeDashoffset = String(2*Math.PI*52*(1-(pct??0)/100));
+  arco.style.stroke = CORES[corIndice(pct)]?.bd || "var(--line)";
+  $(pessoal ? "meuRingPct" : "ringPct").textContent=percentagem(pct);
+  destino.innerHTML = pessoas ? [["cordas","Cordas"],["tele","Teleférico"]].map(([area,nome])=>{
+    const lista=state.moves.filter(m=>isSpecialMove(m)===(area==="tele"));
+    const indice=prontidao(pessoas,lista,dados,ref);
+    if (!lista.length || (pessoal && !indice.elegiveis)) return "";
+    const valor=percentagem(indice.valor);
+    const rotulo = indice.elegiveis ? valor : "Sem elegíveis";
+    return `<button type="button" class="op-indice" data-ir-area="${area}" aria-label="${nome} · ${rotulo}. Ir para as manobras">
+      <span>${nome}</span><strong>${valor}</strong>${barraProntidao(indice.valor)}<i class="op-seta" aria-hidden="true"></i>
+    </button>`;
+  }).join("") || '<small>Sem manobras atribuídas.</small>' : "";
+  if (pessoal) return;
+  const legenda=$("teamReadiness");
+  if (!total?.total) {
+    legenda.textContent="Sem elegíveis.";
     return;
   }
-  const estados = [["g","Verde"],["y","Amarelo"],["r","Vermelho"],["k","Preto"]];
-  legend.innerHTML = `<strong>${elegiveis(metrics)}</strong> <span class="n-avaliacoes">${metrics.total} ${metrics.total===1?"avaliação":"avaliações"}</span>
-    <div class="estados-equipa">${estados.map(([cor,nome])=>
-      `<span><i class="dot d${cor}" aria-hidden="true"></i>${nome} <b>${metrics[cor]}</b></span>`
+  legenda.innerHTML = `<div class="op-efetivo"><strong>${elegiveis(total)}</strong><span>${total.total} ${total.total===1?"avaliação":"avaliações"}</span></div>
+    <div class="op-estados">${Object.entries(estadosPratica).map(([cor,nome])=>
+      `<div><b>${total[cor]}</b><span><i class="dot d${cor}" aria-hidden="true"></i>${nome}</span></div>`
     ).join("")}</div>`;
-};
+}
 
 export function manterFoco(e, modal) {
   if (e.key !== "Tab") return;
@@ -188,12 +202,19 @@ export const applicableMovesForUser = uid => {
 };
 
 // Mantém a ordem própria de cada lista dentro de cada área.
-function porArea(itens, desenhar, especial=isSpecialMove) {
+const simbolosArea = {
+  cordas:'<path d="M9 10 14 4a4 4 0 0 1 7 3l-2 8a9 9 0 0 1-10 6l-3-1a4 4 0 0 1-2-6l1-1"/><path d="m4 14 8-8M6.5 10 9 12.5M9 7.5l2.5 2.5M7 17l3 1a6 6 0 0 0 6-4l1-4"/>',
+  tele:'<path d="m2 6 20-4M12 4v5m-4 0h8a4 4 0 0 1 4 4v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-5a4 4 0 0 1 4-4ZM4 16h16m-8-7v7"/>'
+};
+const iconeArea = area => `<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${simbolosArea[area]}</svg>`;
+function porArea(itens, desenhar, especial=isSpecialMove, navegavel=false) {
   const cordas = [], tele = [];
   for (const item of itens) (especial(item) ? tele : cordas).push(item);
-  return [["cordas","Resgate com cordas",cordas],["tele","Teleférico",tele]].map(([area,titulo,grupo])=>
-    grupo.length ? `<section class="area-manobras" data-area="${area}"><h3>${titulo}</h3>${grupo.map(desenhar).join("")}</section>` : ""
+  const secoes = [["cordas","Resgate com cordas",cordas],["tele","Teleférico",tele]].map(([area,titulo,grupo])=>
+    grupo.length ? `<section class="area-manobras" data-area="${area}"><h3${navegavel?' tabindex="-1"':""}>${navegavel?iconeArea(area):""}${titulo}</h3>${grupo.map(desenhar).join("")}</section>` : ""
   ).join("");
+  const voltar = navegavel && itens.length>6 ? '<button class="op-voltar" type="button" data-ir-resumo>Voltar ao resumo</button>' : "";
+  return secoes+voltar;
 }
 
 const diasCurtos = n => !Number.isFinite(n) || n<0 ? "—" : n===0 ? "Hoje" : n+" d";
@@ -211,6 +232,7 @@ const cartaoRegisto = (m, meus, ref, atual) => {
   const cor = tele ? rt.cor : estadoFromRecord(dt)[0];
   const subtitulo = tele ? percentagem(rt.valor)+" de prontidão" : ultimaPratica(dt,ref);
   const acao = atual.feito ? "Registada" : tele ? "Posição" : "Registar";
+  const icone = atual.feito ? "m5 12 4 4L19 6" : "M5 12h14M12 5v14";
   const opcoes = tele ? `<span class="reg-posicoes">${rt.pos.map((item,i)=>{
     const nome=nomePosicao(i+1);
     const dias=item.data ? daysSince(item.data,ref) : null;
@@ -219,21 +241,24 @@ const cartaoRegisto = (m, meus, ref, atual) => {
   return `<button type="button" class="reg-cartao${tele?" reg-tele":""}" data-manobra="${escape(m.id)}"
     ${atual.feito?"disabled":'aria-haspopup="dialog"'}>
     <span class="reg-texto"><strong>${escape(m.nome)}</strong>
-      <small><i class="dot d${cor}"></i>${subtitulo}</small></span>
-    <span class="reg-acao">${acao}<span aria-hidden="true">${atual.feito?"✓":"›"}</span></span>
+      <small><i class="dot d${cor}" role="img" aria-label="${estadosPratica[cor]}"></i>${subtitulo}</small></span>
+    <span class="reg-acao"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="${icone}"/></svg>${acao}</span>
     ${opcoes}</button>`;
 };
 
-export const renderMine = async (force = false) => {
+export const renderMine = async (force = false, manterLista = false) => {
   const token = ++tokens.mine;
-  $("planoMeu").replaceChildren();
   $("rf").setAttribute("aria-busy","true");
   $("diaRegisto").textContent = "Hoje · "+formatDate(localDateKey());
   $("totalHoje").disabled = true;
-  $("totalHoje").textContent = "A carregar…";
-  $("mineArea").classList.add("hide");
-  $("myStatus").innerHTML = skStatus();
-  $("mine").innerHTML = skList(3, 40);
+  if (!manterLista) {
+    $("planoMeu").replaceChildren();
+    resumoProntidao(true,null);
+    $("totalHoje").textContent = "A carregar…";
+    $("mineArea").classList.add("hide");
+    $("myStatus").innerHTML = skStatus();
+    $("mine").innerHTML = skList(3,40);
+  }
   try {
     if (force) state.myPage = 1;
     await Promise.all([loadMoves(), loadMyData(force), loadSpecialAssignments()]);
@@ -241,7 +266,10 @@ export const renderMine = async (force = false) => {
     renderMineDom();
   } catch (_) {
     if (token !== tokens.mine) return;
-    $("totalHoje").textContent = "";
+    $("planoMeu").replaceChildren();
+    resumoProntidao(true,null);
+    $("totalHoje").textContent = "Indisponível";
+    $("totalHoje").removeAttribute("aria-label");
     $("mineCount").textContent = "Indisponível";
     $("mine").innerHTML = '<p class="empty">Não foi possível carregar.</p>';
     $("myStatus").innerHTML = repetir("reg","Não foi possível obter as tuas manobras. Verifica a ligação.");
@@ -291,8 +319,9 @@ const renderMineDom = () => {
   $("totalHoje").disabled = false;
   $("totalHoje").textContent = contagem(diarias.length);
   $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
-  $("rf").parentElement.classList.toggle("lista-longa",applicable.length>6);
-  $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)))
+  const meuPerfil = state.people.find(p=>String(p.id)===String(state.user.id));
+  resumoProntidao(true,meuPerfil ? [meuPerfil] : [],meus,ref);
+  $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)),isSpecialMove,true)
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
 };
 
@@ -300,6 +329,7 @@ const renderTeamUserFilter = () => {
   const container = $("teamUserFilter");
   if (!container) return;
   const n = state.selectedTeamUsers.size;
+  $("filtroEquipa").querySelector(".tipo-tele").classList.toggle("hide",!state.people.some(teleBadge));
   $("teamSelection").textContent = n ? [...state.selectedTeamUsers].map(id=>{
     const p = state.people.find(p=>String(p.id)===id);
     return p?.numero_operacional || p?.nome || "—";
@@ -309,7 +339,9 @@ const renderTeamUserFilter = () => {
   container.innerHTML = selecionar(state.people).map(p => {
     const uid = String(p.id);
     const checked = state.selectedTeamUsers.has(uid) ? " checked" : "";
-    const bd = teleBadge(p);     return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${uid}"${checked}><span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<i style="flex:none;font-style:normal;font-size:.76rem;font-weight:750;color:var(--blue)">${bd.t}</i>` : ""}</label>`;
+    const bd = teleBadge(p);
+    return `<label class="team-filter-chip"><input type="checkbox" class="team-user-check" data-u="${escape(uid)}"${checked}>
+      <span>${escape(p.numero_operacional || p.nome || "—")}</span>${bd ? `<small title="${bd.d}">${bd.t}</small>` : ""}</label>`;
   }).join("");
 };
 
@@ -1465,7 +1497,7 @@ ${isTelef ? `
 if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 };
 
-const cartoesManobras = people => {
+const cartoesManobras = (people, equipa=false) => {
   const ref = localDateKey();
   const cartoes = state.moves.map(m => {
     const special = isSpecialMove(m);
@@ -1476,22 +1508,33 @@ const cartoesManobras = people => {
     elementos.sort((a,b) => statusOrder(a.cor)-statusOrder(b.cor) ||
       String(a.numero).localeCompare(String(b.numero),"pt",{numeric:true}));
     const valor = media(elementos.map(x => x.valor));
-    const detalhe = elementos.map(x => special ? teleCard(x.p) :
-      `<div class="op-chip status-${x.cor}"><i class="dot d${x.cor}"></i><span>${escape(x.numero)}</span>
-       <small>${diasCurtos(x.data ? daysSince(x.data,ref) : null)}</small></div>`).join("");
-    const contador = elementos.length ? percentagem(valor) + " · " + elementos.length +
+    const detalhe = elementos.map(x => {
+      if (special) return teleCard(x.p);
+      if (equipa) return `<div class="op-pratica"><span><i class="dot d${x.cor}" role="img" aria-label="${estadosPratica[x.cor]}"></i><b>${escape(x.numero)}</b></span>
+        <small>${ultimaPratica(x.data,ref)}</small></div>`;
+      return `<div class="op-chip status-${x.cor}"><i class="dot d${x.cor}"></i><span>${escape(x.numero)}</span>
+       <small>${diasCurtos(x.data ? daysSince(x.data,ref) : null)}</small></div>`;
+    }).join("");
+    const contador = elementos.length ? (equipa ? "" : percentagem(valor) + " · ") + elementos.length +
       (elementos.length === 1 ? " elegível" : " elegíveis") : "Sem elegíveis";
     const grelha = special ? 'style="grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))"' : "";
-    const html = `<article class="team-card status-${corIndice(valor)}${special ? " team-card-tall" : ""}"${special ? ' style="grid-column:1/-1"' : ""}>
+    const resumo = equipa ? `<span class="op-valor">${percentagem(valor)}${barraProntidao(valor)}</span><i aria-hidden="true" class="op-seta"></i>` : '<span class="arrow">⌄</span>';
+    const html = `<article data-equipa-id="${escape(m.id)}" class="team-card status-${corIndice(valor)}${special ? " team-card-tall" : ""}"${special ? ' style="grid-column:1/-1"' : ""}>
       <button class="team-toggle" type="button" aria-expanded="false">
         <span class="team-text"><span class="team-name">${escape(m.nome)}</span><small>${contador}</small></span>
-        <span class="arrow">⌄</span>
+        ${resumo}
       </button>
-      <div class="details"><div class="details-inner"><div class="op-grid" ${grelha}>${detalhe || '<p class="empty">Sem elegíveis.</p>'}</div></div></div></article>`;
+      <div class="details" aria-hidden="true"><div class="details-inner"><div class="op-grid" ${grelha}>${detalhe || '<p class="empty">Sem elegíveis.</p>'}</div></div></div></article>`;
     return { html, special, valor, nome:m.nome };
   }).sort((a,b) => (a.valor ?? 101)-(b.valor ?? 101) || byName(a,b));
-  return porArea(cartoes,x=>x.html,x=>x.special);
+  return porArea(cartoes,x=>x.html,x=>x.special,equipa);
 };
+
+export function abrirManobra(card,aberta) {
+  card.classList.toggle("open",aberta);
+  card.querySelector(".team-toggle").setAttribute("aria-expanded",String(aberta));
+  card.querySelector(".details").setAttribute("aria-hidden",String(!aberta));
+}
 
 export const renderTeam = async () => {
   const token = ++tokens.team;
@@ -1499,7 +1542,7 @@ export const renderTeam = async () => {
   if (atualizar) {
     $("planoEquipa").replaceChildren();
     $("teams").innerHTML = skTeam();
-    renderReadiness(null,null);
+    resumoProntidao(false,null);
     $("teamReadiness").textContent = "A atualizar…";
   }
   try {
@@ -1508,12 +1551,15 @@ export const renderTeam = async () => {
     const ativos = new Set(selecionar(state.people).map(p=>String(p.id)));
     for (const id of state.selectedTeamUsers) if (!ativos.has(id)) state.selectedTeamUsers.delete(id);
     const people = selecionar(state.people,state.selectedTeamUsers);
-    const metrics = metricsForPeople(people);
+    const abertos = new Set([...$("teams").querySelectorAll(".team-card.open")].map(x=>x.dataset.equipaId));
     const emFoco = document.activeElement?.dataset.u;
     renderTeamUserFilter();
     if (emFoco) [...$("teamUserFilter").querySelectorAll("input")].find(x=>x.dataset.u===emFoco)?.focus({preventScroll:true});
-    $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
-    renderReadiness(metrics.pct,metrics);
+    $("teams").innerHTML = cartoesManobras(people,true) || '<p class="empty">Sem manobras.</p>';
+    for (const card of $("teams").querySelectorAll(".team-card")) {
+      if (abertos.has(card.dataset.equipaId)) abrirManobra(card,true);
+    }
+    resumoProntidao(false,people,state,localDateKey());
     painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
@@ -1521,7 +1567,8 @@ export const renderTeam = async () => {
     $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
     $("teamUserFilter").replaceChildren();
     $("teamSelection").textContent = "Indisponível";
-    renderReadiness(null,null);
+    $("clearTeamFilter").classList.add("hide");
+    resumoProntidao(false,null);
     $("teamReadiness").textContent = "Dados indisponíveis.";
     return false;
   }
@@ -1687,7 +1734,6 @@ const starGestor = (p) => {
 };
 
 // Usa as mesmas médias por pessoa da Equipa, também para a ordenação.
-const barraGestao = valor => `<span class="g-barra" data-cor="${corIndice(valor)}" aria-hidden="true"><i style="width:${valor ?? 0}%"></i></span>`;
 const ordemNumero = (a,b) => String(a.numero_operacional||"").localeCompare(String(b.numero_operacional||""),"pt",{numeric:true});
 
 export const renderUsers = () => {
@@ -1699,7 +1745,7 @@ export const renderUsers = () => {
   const valores = new Map(geral.individuais.map(({p,valor})=>[p.id,valor]));
   $("indicesEfetivo").innerHTML = [["Geral",geral],["Cordas",metricsForPeople(ativos,cordas)],["Teleférico",metricsForPeople(ativos,tele)]]
     .map(([titulo,indice])=>`<div><span>${titulo}</span><strong>${percentagem(indice.valor)}</strong>
-      ${barraGestao(indice.valor)}<small>${indice.elegiveis} ${indice.elegiveis===1?"elegível":"elegíveis"}</small></div>`).join("");
+      ${barraProntidao(indice.valor)}<small>${indice.elegiveis} ${indice.elegiveis===1?"elegível":"elegíveis"}</small></div>`).join("");
   $("efetivoTotal").textContent=ativos.length;
   $("ordemEfetivo").disabled=ativos.length<2;
   ativos.sort((a,b)=>{
@@ -1724,7 +1770,7 @@ export const renderUsers = () => {
     return `<details class="surface g-pessoa" data-pessoa="${p.id}" ${abertos.has(String(p.id))?"open":""}>
       <summary><span class="g-numero">${num}</span>
       <span class="g-identidade"><strong>${escape(nome || papel)}</strong>${nome?`<small>${papel}</small>`:""}${p.so_teleferico?"<small>Só Teleférico</small>":""}</span>
-      ${barraGestao(valor)}<strong class="g-pct" aria-label="Prontidão ${percentagem(valor)}">${percentagem(valor)}</strong></summary>
+      ${barraProntidao(valor)}<strong class="g-pct" aria-label="Prontidão ${percentagem(valor)}">${percentagem(valor)}</strong></summary>
       <div class="g-detalhe">
         <div class="g-acoes">
           <button type="button" class="secondary" data-historico="${p.id}">Ver registos</button>

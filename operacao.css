@@ -1,0 +1,183 @@
+/* Registo pessoal e equipa. Painel de apoio à direita no computador. */
+:is(#reg,#team){--margem-op:clamp(14px,1.8vw,20px)}
+#app :is(#reg,#team) .panel-head{margin:0 0 14px;min-height:44px}
+.op-layout{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(352px,1fr);align-items:start;gap:18px}
+.op-painel{min-width:0;display:grid;grid-template-columns:100%;gap:var(--gap);grid-column:2;grid-row:1}
+@media(min-width:901px) and (min-height:680px){
+  .op-painel:not(:has(details[open])){position:sticky;top:88px}
+}
+#rf,#teams{min-width:0;grid-column:1;grid-row:1}
+.op-painel :is(.manage-group,.ip),#historicoMeu{margin:0}
+.op-painel :is(#planoMeu,#planoEquipa):empty{display:none}
+.op-painel:has(.ip[open]) .ip-conteudo{overflow-wrap:anywhere}
+.op-painel :is(.ip>summary,.manage-group>summary){min-height:64px;gap:11px;padding:13px 15px}
+.op-painel .ip-icone{height:34px;flex:0 0 34px;border-radius:8px}
+.op-painel .ip-icone svg{width:21px;height:21px}
+.op-painel .ip-resumo{gap:3px}
+#app .op-painel :is(.ip-resumo strong,summary h3){font-size:.96rem;line-height:1.28;font-weight:690}
+#app .op-painel :is(.ip-resumo small,summary small){font-size:.815rem;line-height:1.35;font-weight:530;overflow-wrap:anywhere}
+.op-painel summary>.i{margin:0}
+.op-painel summary:focus-visible{outline-offset:-4px}
+.op-painel .ip-conteudo{padding:12px}
+.op-painel .ip-opcoes{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.op-painel .ip-opcoes:has(>button:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+.op-painel .ip-opcoes button{font-weight:650;font-size:.81rem;overflow-wrap:anywhere}
+.op-painel .ip-pessoa,#mineArea{font-size:1rem}
+.op-painel .ip-item{position:relative;min-height:48px;gap:7px;line-height:1.3}
+.op-painel .ip-item:has([data-ir-manobra]):hover{background:var(--soft)}
+.op-painel [data-ir-manobra]{text-align:left;background:none;min-height:0;padding:0;line-height:inherit;overflow-wrap:anywhere}
+.op-painel [data-ir-manobra] strong{color:var(--blue)}
+.op-painel [data-ir-manobra] strong:after{content:"";display:inline-block;width:6px;height:6px;margin-left:6px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);vertical-align:2px}
+.op-painel [data-ir-manobra]:after{content:"";position:absolute;inset:0}
+.op-painel [data-ir-manobra]:active{transform:none}
+.op-painel .ip-mais{border:1px solid var(--line);border-radius:8px}
+.op-painel .ip-nota{font-weight:480}
+.op-painel .ip-aviso{font-size:.78rem}
+#app .op-layout summary:not(.ip summary):after,.op-seta{display:block;flex:none;content:"";width:8px;height:8px;border:solid var(--arrow);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 0;border-radius:0}
+#app .op-layout details[open]>summary:not(.ip summary):after,#team .team-card.open .op-seta{transform:rotate(225deg);margin:4px 4px 0 0}
+
+/* Indicadores calculados para a seleção ativa */
+.op-resumo{--op-pad:15px}
+#reg .resumo-dia{padding:6px var(--op-pad);margin:0;min-height:56px;color:var(--ink);font-weight:670;font-size:.91rem;gap:8px;border-bottom:1px solid var(--line)}
+#reg .resumo-dia svg{color:var(--blue);width:18px;height:18px}
+#totalHoje{display:flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;font-size:.84rem;font-weight:650;background:transparent;padding:0 6px;min-height:44px}
+#totalHoje:enabled:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+#totalHoje:hover{background:var(--blue-soft);box-shadow:none}
+.op-metricas{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px;padding:14px var(--op-pad)}
+.op-metricas .ring{width:96px;height:96px;background:none}
+.op-metricas .ring:before{display:none}
+.op-metricas .ring-bg{stroke:var(--faint)}
+.op-metricas :is(.ring-bg,.ring-fg){stroke-width:10}
+#app .op-metricas .ring-center strong{font-size:1.33rem;line-height:1.17;letter-spacing:-.7px;font-weight:760}
+.op-metricas .ring-center small{font-size:.59rem;letter-spacing:.025em;font-weight:700}
+.op-areas{display:grid;gap:1px;min-width:0}
+.op-areas:empty:after{content:"";display:block;width:100%;height:6px;border-radius:6px;background:var(--faint);box-shadow:0 24px var(--faint)}
+.op-indice{display:grid;grid-template-columns:1fr auto 9px;min-width:0;width:100%;align-items:center;gap:0 8px;min-height:47px;text-align:left;background:transparent;border-radius:7px;padding:4px 6px;line-height:1.3;color:var(--ink);font-size:.885rem}
+.op-indice:hover{background:var(--soft)}
+.op-indice .op-seta{grid-column:3;grid-row:1/3;transform:rotate(-45deg);margin:0 0 0 1px}
+.op-indice .g-barra{grid-column:1/3;margin:2px 0;height:6px}
+.op-indice strong{font-weight:740;font-size:.92rem}
+#teamReadiness{border-top:1px solid var(--line);padding:11px var(--op-pad) 14px;color:var(--sub);font-size:.84rem;line-height:1.4}
+.op-efetivo{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:540;flex-wrap:wrap}
+.op-efetivo strong{color:var(--ink);font-weight:670}
+.op-estados{display:grid;grid-template-columns:repeat(4,minmax(max-content,1fr));padding-top:12px;margin:0 -7px}
+.op-estados div{display:grid;justify-items:center;gap:3px;padding-inline:4px}
+.op-estados div+div{border-left:1px solid var(--line)}
+.op-estados b{font-size:1.08rem;font-weight:730;line-height:1.1;color:var(--ink)}
+.op-estados span{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:560}
+.op-estados .dot{width:8px;height:8px;flex:none}
+
+/* Operacionais do turno */
+#team .filtros-equipa{display:block;position:relative;margin:0;border-bottom:1px solid var(--line)}
+#team #filtroEquipa{box-shadow:none;border:0;border-radius:14px 14px 0 0;background:none;width:100%;margin:0}
+#team #filtroEquipa summary{padding:10px var(--op-pad);gap:10px}
+#team #filtroEquipa .batch-summary-text{min-width:0}
+#team .filtros-equipa:has(#clearTeamFilter:not(.hide)) .batch-summary-text{padding-right:56px}
+#team #clearTeamFilter{position:absolute;right:36px;top:10px;min-height:44px;padding:5px 7px;border:none;box-shadow:none;color:var(--blue);background:transparent;font-size:.81rem}
+#team #clearTeamFilter:hover{background:var(--blue-soft)}
+#filtroEquipa .manage-content{padding:12px var(--op-pad) 14px}
+.tipo-tele{margin:0 0 9px;font-size:.775rem;color:var(--sub);line-height:1.45}
+#teamUserFilter{grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:6px}
+#team .team-filter-chip{position:relative;min-width:0;line-height:1.12;min-height:45px;padding:6px 3px;justify-content:center;align-items:center;gap:4px;border-radius:8px;background:var(--soft);touch-action:manipulation}
+#team .team-filter-chip input{position:absolute;inset:0;min-width:0;min-height:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#team .team-filter-chip span{font-size:.91rem;font-weight:730;flex:0 1 auto}
+#team .team-filter-chip small{color:var(--blue);font-size:.69rem;font-weight:700}
+#team .team-filter-chip:hover{border-color:var(--arrow)}
+#team .team-filter-chip:has(:focus-visible){outline:3px solid var(--blue);outline-offset:1px}
+#team .team-filter-chip:has(:checked){background:var(--action);border-color:var(--action);color:white}
+#team .team-filter-chip:has(:checked) small{color:white}
+#team .team-filter-chip:has(:checked):after{content:"";position:absolute;top:4px;right:4px;width:7px;height:4px;border:solid white;border-width:0 0 1.8px 1.8px;transform:rotate(-45deg)}
+
+/* As duas listas têm a mesma geometria e mantêm os grupos completos. */
+#myStatus,#teams{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;align-items:start;min-width:0}
+#app :is(#myStatus,#teams) .area-manobras{display:block;background:var(--tile);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin:0}
+#app :is(#myStatus,#teams) .area-manobras>h3{min-height:56px;gap:10px;font-size:1rem;font-weight:690;padding:11px var(--margem-op);letter-spacing:-.25px}
+#app :is(#myStatus,#teams) h3:after{content:none}
+:is(#myStatus,#teams) h3 .i{height:22px;width:22px;color:var(--blue)}
+#app :is(#myStatus .reg-cartao,#teams .team-card){background:var(--tile);border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;min-width:0;min-height:0}
+#app :is(#myStatus .reg-cartao,#teams .team-toggle){width:100%;align-items:center;gap:14px;min-height:69px;padding:12px var(--margem-op);line-height:1.3}
+#app :is(#myStatus .reg-cartao:enabled,#teams .team-toggle):hover{background:var(--soft)}
+#app :is(#myStatus .reg-cartao,#teams .team-toggle):focus-visible,#app .op-localizado:not(h2){outline:2px solid var(--blue);outline-offset:-3px;background:var(--blue-soft)}
+#app :is(#myStatus .reg-texto strong,#teams .team-name){font-size:.97rem;font-weight:670;letter-spacing:-.15px;overflow-wrap:anywhere}
+#app :is(#myStatus .reg-texto small,#teams .team-text small){font-size:.825rem;font-weight:510;line-height:1.35;color:var(--sub)}
+#myStatus .reg-texto{gap:4px}
+.reg-texto .dot{flex:none}
+#app .reg-acao{display:flex;gap:5px;align-items:center;justify-content:center;padding:7px 10px;min-height:34px;min-width:94px;font-size:.815rem;font-weight:670;color:var(--blue);background:var(--blue-soft);border-radius:8px}
+#myStatus .reg-cartao:disabled .reg-acao{color:var(--green);background:var(--green-bg)}
+.reg-acao svg{flex:none;width:16px;height:16px}
+#myStatus .reg-posicoes{gap:7px}
+#myStatus .reg-posicoes span{line-height:1.3;flex-direction:column;gap:3px;min-height:56px}
+#app .reg-posicoes b{font-size:.94rem}
+#myStatus[aria-busy=true] .reg-cartao:disabled .reg-acao{cursor:wait}
+#teams .team-card .team-text{flex:1}
+#teams .op-valor{width:clamp(54px,18%,105px);font-size:.94rem;font-weight:740;flex:none;text-align:right}
+#teams .op-valor .g-barra{margin:5px 0 0}
+#teams .team-card.open .team-toggle{background:var(--soft)}
+#app #teams .details-inner{border-color:transparent;padding-inline:var(--margem-op)}
+#app #teams .open .details-inner{padding-top:0;padding-bottom:15px}
+#app #teams .op-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:7px;margin:0}
+.op-pratica{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--tile)}
+.op-pratica span{display:flex;gap:7px;align-items:center;font-size:.88rem}
+.op-pratica small{font-size:.79rem;line-height:1.3;font-weight:540}
+#teams .tele-card{padding:10px!important;border-radius:8px!important;gap:9px!important}
+#teams .tele-card>div:first-child{font-size:.9rem!important}
+#teams .tele-card small{font-size:.8rem}
+.op-voltar{display:flex;align-items:center;gap:8px;justify-self:center;min-height:44px;background:transparent;color:var(--blue);padding:4px 10px;font-size:.86rem}
+.op-voltar:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(-45deg);margin-top:4px}
+.op-voltar:hover{text-decoration:underline}
+#historicoMeu .mine-row{padding:11px 0;gap:5px 10px}
+#historicoMeu .mine-row strong{font-size:.875rem;flex:1 1 152px;overflow-wrap:anywhere;line-height:1.35;font-weight:640}
+#historicoMeu .mine-row small{font-size:.81rem}
+#minePager button{min-height:44px;font-size:.81rem;padding-inline:8px}
+#minePager span{font-size:.8rem;text-align:center}
+
+@media(max-width:900px){
+  .op-layout{display:flex;flex-direction:column;gap:12px;align-items:stretch}
+  .op-painel{display:contents}
+  #historicoMeu{order:1}
+  #myStatus,#teams{gap:12px}
+}
+@media(min-width:681px) and (max-width:900px){
+  #team .op-resumo{display:grid;grid-template-columns:1fr 1fr}
+  #team .filtros-equipa{grid-column:1/-1}
+  #teamReadiness{border-top:none;border-left:1px solid var(--line);align-self:center}
+}
+@media(min-width:601px) and (max-width:900px){
+  #reg .op-resumo{display:grid;grid-template-columns:1fr 1.08fr;align-items:center}
+  #reg .resumo-dia{border-bottom:0}
+  #reg .op-metricas{border-left:1px solid var(--line);gap:12px}
+  .op-metricas{padding-inline:10px;gap:10px}
+  #reg .resumo-dia{padding-inline:10px;font-size:.84rem;gap:5px}
+  #totalHoje{padding-inline:0}
+}
+@media(max-width:600px){
+  #app :is(#reg,#team) .panel-head{min-height:38px;margin-bottom:10px}
+  .op-metricas{gap:14px;padding-block:10px}
+  .op-metricas .ring{width:90px;height:90px}
+  .op-painel :is(.ip>summary,.manage-group>summary){padding:12px 13px}
+  #myStatus .reg-posicoes span{padding-inline:1px}
+  #app :is(#myStatus .reg-cartao,#teams .team-toggle){gap:10px;padding-block:11px}
+  #app :is(#myStatus .reg-texto strong,#teams .team-name){font-size:.935rem}
+  #app :is(#myStatus .reg-texto small,#teams .team-text small){font-size:.8rem}
+  #app .reg-acao{font-size:.8rem;min-width:88px;padding:7px 9px}
+}
+@media(max-width:374px){
+  .op-resumo{--op-pad:12px}
+  #reg .resumo-dia{font-size:.82rem;gap:6px}
+  #totalHoje{font-size:.79rem;padding:0}
+  .op-metricas{gap:9px}
+  .op-metricas .ring{width:80px;height:80px}
+  #app .op-metricas .ring-center strong{font-size:1.15rem}
+  .op-metricas .ring-center small{font-size:.53rem}
+  .op-indice{padding-inline:3px;gap:0 5px}
+  #app .reg-acao{font-size:.775rem;min-width:78px;padding-inline:7px;gap:3px}
+  .reg-acao svg{width:14px;height:14px}
+  .op-estados span{font-size:.68rem}
+  #app .op-painel :is(.ip-resumo strong,summary h3){font-size:.91rem}
+  .op-painel .ip-opcoes:has(>button:nth-child(3):last-child){grid-template-columns:1fr 1fr}
+  .op-painel .ip-opcoes button:nth-child(3):last-child{grid-column:1/-1}
+}
+@media(prefers-contrast:more){
+  #app :is(#myStatus .reg-cartao,#teams .team-card){border:2px solid var(--line)}
+  #app .op-indice .g-barra,#app .op-valor .g-barra{border:1px solid var(--sub);height:8px}
+}

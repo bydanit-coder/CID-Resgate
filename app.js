@@ -11,7 +11,7 @@ import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLate
 import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
-  renderMine, renderTeam, initManage, refreshManage, renderUsers, mostrarGestao, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
+  renderMine, renderTeam, abrirManobra, initManage, refreshManage, renderUsers, mostrarGestao, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
   syncCustomDate, setTelefericoAssignment,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
   openSimpleModal, closeSimpleModal, closeModals,
@@ -175,6 +175,9 @@ const resetAuth = () => {
   $("myStatus").removeAttribute("aria-busy");
   $("teamReadiness").replaceChildren();
   $("ringPct").textContent="—";
+  $("meuRingPct").textContent="—";
+  $("areasEquipa").replaceChildren();
+  $("areasMinhas").replaceChildren();
   $("teamSelection").textContent="";
   $("clearTeamFilter").classList.add("hide");
   $("cf").inert=false;
@@ -314,7 +317,7 @@ let registoPendente = null;
 const registarHoje = async btn => {
   const sessao = state.user;
   if (!sessao || registoPendente || btn.disabled || !panelVisible("reg")) return;
-  if (!ligado()) return M("rm",semRede);
+  if (!ligado()) { M("rm",semRede); $("rm").focus(); return; }
   const m = applicableMovesForUser(sessao.id).find(x=>String(x.id)===btn.dataset.manobra);
   if (!m) return M("rm","A manobra já não está disponível. Atualiza a lista.");
   const dia = localDateKey();
@@ -322,9 +325,21 @@ const registarHoje = async btn => {
   if (atual.feito) return;
   registoPendente = sessao;
   M("rm","");
+  let posicaoLista = null;
   const saida = (texto,tipo) => {
     M("rm",texto,tipo);
-    if (panelVisible("reg")) $("rm").focus();
+    if (!panelVisible("reg")) return;
+    if (tipo!=="ok") { $("rm").focus(); return; }
+    // Manter a lista no ponto de trabalho depois de confirmar, mesmo no fim do Teleférico.
+    const linha=[...$("myStatus").querySelectorAll("[data-manobra]")].find(b=>b.dataset.manobra===btn.dataset.manobra);
+    if (linha && posicaoLista!=null && window.scrollY>0) {
+      window.scrollBy({top:linha.getBoundingClientRect().top-posicaoLista,behavior:"instant"});
+    }
+    if ($("rm").getBoundingClientRect().top < 70) toast(texto,"ok");
+    if (linha && (document.activeElement===document.body || document.activeElement===btn)) {
+      const alvo=linha.disabled ? linha.closest(".area-manobras").querySelector("h3") : linha;
+      alvo.focus({preventScroll:true});
+    }
   };
   try {
     let posicao = null;
@@ -350,8 +365,10 @@ const registarHoje = async btn => {
     const nome = m.nome+(posicao ? " · "+nomePosicao(posicao) : "");
     invalidateMyRegs(); invalidateAllRegs();
     if (ligado()) {
-      if (panelVisible("reg")) await renderMine(true);
-      else if (panelVisible("team")) await renderTeam();
+      if (panelVisible("reg")) {
+        if (btn.isConnected) posicaoLista=btn.getBoundingClientRect().top;
+        await renderMine(true,true);
+      } else if (panelVisible("team")) await renderTeam();
     } else if (btn.isConnected) {
       btn.disabled=!result.naoEnviado;
       btn.querySelector(".reg-acao").textContent=result.naoEnviado ? "Registar" : result.error ? "Por confirmar" : "Registada";
@@ -667,7 +684,39 @@ $("au").addEventListener("click", async (e) => {
   });
   $("teams").addEventListener("click", (e) => {
     const toggle = e.target.closest(".team-toggle");
-    if (toggle) toggle.setAttribute("aria-expanded", String(toggle.closest(".team-card").classList.toggle("open")));
+    if (toggle) abrirManobra(toggle.closest(".team-card"),toggle.getAttribute("aria-expanded")!=="true");
+  });
+
+  // Ao abrir um painel lateral comprido, a coluna deixa de estar fixa.
+  for (const aside of document.querySelectorAll(".op-painel")) {
+    aside.addEventListener("toggle",e=>{
+      if (!e.target.open || !matchMedia("(min-width:901px) and (min-height:680px)").matches) return;
+      const titulo=e.target.querySelector("summary");
+      if (titulo && titulo.getBoundingClientRect().top<78) titulo.scrollIntoView({block:"start"});
+    },true);
+  }
+  for (const painel of [$("reg"),$("team")]) painel.addEventListener("click",e=>{
+    const atalho=e.target.closest("[data-ir-area],[data-ir-manobra],[data-ir-resumo]");
+    if (!atalho) return;
+    const lista=painel.id==="reg" ? $("myStatus") : $("teams");
+    let alvo;
+    if (atalho.hasAttribute("data-ir-resumo")) {
+      alvo=painel.querySelector("h2");
+    } else if (atalho.dataset.irArea) {
+      alvo=lista.querySelector(`[data-area="${atalho.dataset.irArea}"] h3`);
+    } else {
+      const id=atalho.dataset.irManobra;
+      const linha=[...lista.querySelectorAll("[data-manobra],[data-equipa-id]")].find(el=>
+        (el.dataset.manobra || el.dataset.equipaId)===id);
+      if (!linha) return;
+      if (painel.id==="team") abrirManobra(linha,true);
+      alvo=linha.querySelector(".team-toggle") || linha;
+    }
+    if (!alvo) return;
+    alvo.focus({preventScroll:true});
+    alvo.scrollIntoView({block:atalho.dataset.irManobra ? "center" : "start"});
+    alvo.classList.add("op-localizado");
+    setTimeout(()=>alvo.classList.remove("op-localizado"),1700);
   });
 
   $("app").addEventListener("click", async e=>{
@@ -726,7 +775,7 @@ $("au").addEventListener("click", async (e) => {
     const tchip = e.target.closest(".tele-chip");
     if (tchip) { switchTab("tu",tchip.dataset.u); return; }
     const tog = e.target.closest(".team-toggle");
-    if (tog) { tog.setAttribute("aria-expanded",String(tog.closest(".team-card").classList.toggle("open"))); return; }
+    if (tog) { abrirManobra(tog.closest(".team-card"),tog.getAttribute("aria-expanded")!=="true"); return; }
     const card = e.target.closest(".turno-card");
     if (card) { state.overviewTurno = Number(card.dataset.t); await showOverview(); $("ovBack")?.focus(); }
   });
