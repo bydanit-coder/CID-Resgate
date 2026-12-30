@@ -54,7 +54,7 @@ function table(t) {
     cols = "",
     sorts = [],
     up = null,
-    ins = null;
+    ins = null, apagar = false;
   const q = {
     select(c) {
       cols = c;
@@ -105,6 +105,11 @@ function table(t) {
       up = a;
       return q;
     },
+    delete() {
+      if (t!=="registos") throw Error("Tabela inesperada");
+      apagar=true;
+      return q;
+    },
     insert(a) {
       ins = a;
       return q;
@@ -149,6 +154,12 @@ function table(t) {
       rows = rows.filter((x) => cond.every((f) => f(x)));
       for (const [k, d] of sorts.reverse()) rows.sort((a, b) => (a[k] < b[k] ? -d : a[k] > b[k] ? d : 0));
       const count = rows.length;
+      if (apagar) {
+        if (!cond.length) throw Error("Falta a seleção de teste");
+        window.escritas++;
+        window.tables[t]=window.tables[t].filter(r=>!rows.includes(r));
+        return resolve({ data:null, count, error:null });
+      }
       rows = rows
         .slice(lo, Math.min(hi, lo + window.cacheLimit))
         .map((r) => ({
@@ -171,10 +182,20 @@ async function rpc(name, args = {}) {
     if (args.p_acao === "cancelar") window.pending = {};
     return { data: window.pending };
   }
+  if (name === "cid_gerir") {
+    const p=profiles.find(r=>r.id===args.p_uid);
+    if (role!=="chefe_turno" || !p || p.role!=="operacional" || p.turno_id!==1 || p.id===user.id)
+      return {error:{message:"Sem permissão."}};
+    if (args.p_acao==="gestor") p.gestor=args.p_valor;
+    else if (args.p_acao==="ativo" && !args.p_valor) p.ativo=false;
+    else throw Error("Operação inesperada");
+    window.escritas++;
+    return {error:null};
+  }
   if (name === "cid_equipa")
     return {
       data: profiles
-        .filter((p) => p.turno_id === 1)
+        .filter((p) => p.turno_id === 1 && p.ativo)
         .map(({ curso_rt, email, curso_ru, ...p }) => ({ ...p, tem_rt: !!curso_rt })),
     };
   if (name === "cid_estado") return { data: tables.registos };

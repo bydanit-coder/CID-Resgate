@@ -27,7 +27,6 @@
 body{min-height:100vh}
 #totalHoje{min-height:40px;padding:4px 2px;background:transparent;color:var(--blue);font-size:.84rem;text-decoration:underline;text-underline-offset:3px}
 #totalHoje:disabled{color:var(--muted);text-decoration:none}
-#batchMovesCount,#batchUsersCount{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .resumo-dia{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--sub);font-size:.85rem;font-weight:600;margin:-2px 0 6px;flex-wrap:wrap}
 #rm{margin:0 0 12px;overflow-wrap:anywhere}
 #myStatus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -69,7 +68,6 @@ body{min-height:100vh}
 #teamReadiness{font-size:.84rem}
 #teams .team-card:last-child:nth-child(even){grid-column:1/-1}
 #teams .team-card-tall,#teams .team-toggle{min-height:70px}
-.nota-lote{font-size:.86rem;color:var(--sub);line-height:1.4}
 @media(max-width:640px){
 
   #myStatus{grid-template-columns:minmax(0,1fr)}

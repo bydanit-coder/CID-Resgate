@@ -1,5 +1,5 @@
-const CACHE_NAME = "cid-resgate-20261230-04";
-const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const CACHE_NAME = "cid-resgate-20261230-05";
+const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./gestao.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const raiz = new URL("./",self.location).href;
 const entradaAntiga = new URL("./index.html",raiz).href;
 const daApp = k => k.startsWith("cid-resgate-") || k==="t1-app-v14";

@@ -1535,6 +1535,14 @@ export const refreshManageData = async () => {
   if (teleMove) await loadTelePosData(teleMove.id);
 };
 
+export function mostrarGestao(area) {
+  for (const btn of $("manage").querySelectorAll("[data-gestao]")) {
+    const ativa = area === btn.dataset.gestao;
+    btn.setAttribute("aria-pressed", String(ativa));
+    $(btn.dataset.gestao).classList.toggle("hide", !ativa);
+  }
+}
+
 export const initManage = () => refreshManage(true);
 export const refreshManage = async (inicio=false) => {
   if (!isChief() && !state.profile?.gestor) return false;
@@ -1542,6 +1550,11 @@ export const refreshManage = async (inicio=false) => {
   if (inicio) {
     M("gm","");
     $("users").innerHTML=skList();
+    $("indicesEfetivo").replaceChildren();
+    $("efetivoTotal").textContent="";
+    $("ordemEfetivo").disabled=true;
+    $("consulta").inert=true;
+    resetFind();
     $("batchSubmit").disabled=true;
   }
   try {
@@ -1550,13 +1563,19 @@ export const refreshManage = async (inicio=false) => {
     if ($("gm").querySelector("[data-repetir-painel]")) M("gm","");
     renderBatch();
     renderFindFilters(inicio);
+    $("consulta").inert=false;
+    if (inicio && panelVisible("manage") && !$("consulta").classList.contains("hide")) $("findUser").focus();
     renderUsers();
     renderMovesList();
-    if (inicio) resetFind();
+    if (!inicio && state.find.status !== "idle") await loadFind(state.find.page, false);
     return true;
   } catch {
     if (sessao!==state.user || token!==tokens.manage) return false;
     $("users").replaceChildren();
+    $("indicesEfetivo").replaceChildren();
+    $("efetivoTotal").textContent="";
+    $("ordemEfetivo").disabled=true;
+    $("consulta").inert=true;
     // Um erro de leitura não apaga uma seleção iniciada durante esta sessão.
     $("batchSubmit").disabled=true;
     $("gm").className = "msg e";
@@ -1568,8 +1587,12 @@ export const refreshManage = async (inicio=false) => {
 const renderBatch = () => {
   const selecionados = selecaoLote();
   const batchMoves = [...state.moves].sort(byName);
-  $("batchUsers").innerHTML = state.people.filter(interno).map(p => `<label class="batch-choice"><strong>nº ${escape(p.numero_operacional || "—")}${p.so_teleferico ? ' <small style="font-weight:600;color:var(--muted)">· só teleférico</small>' : ""}</strong><input class="batch-user" type="checkbox" value="${p.id}"></label>`).join("") || '<p class="empty">Sem operacionais.</p>';
-  $("batchMoves").innerHTML = porArea(batchMoves,m => `<label class="batch-choice"><strong>${escape(m.nome)}</strong><input class="batch-move" type="checkbox" value="${m.id}"></label>`) || '<p class="empty">Sem manobras.</p>';
+  $("batchUsers").innerHTML = state.people.filter(interno).map(p =>
+    `<label class="batch-choice"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${p.so_teleferico ? '<small>Só Teleférico</small>' : ""}</label>`
+  ).join("") || '<p class="empty">Sem operacionais.</p>';
+  $("batchMoves").innerHTML = porArea(batchMoves,m =>
+    `<label class="batch-choice"><input class="batch-move" type="checkbox" value="${m.id}"><strong>${escape(m.nome)}</strong></label>`
+  ) || '<p class="empty">Sem manobras.</p>';
   for (const [classe,lista] of [["batch-user",selecionados.pessoas],["batch-move",selecionados.manobras]]) {
     for (const item of $("cf").querySelectorAll("."+classe)) item.checked=lista.includes(item.value);
   }
@@ -1585,25 +1608,43 @@ export const selecaoLote = () => {
 export const syncBatch = () => {
   const { pessoas,manobras,lote } = selecaoLote();
   const n = pessoas.length, m = manobras.length, total = lote.pares.length;
-  const escolhas = (sel,elemento) => {
-    const lista = [...$("cf").querySelectorAll(sel)];
-    const nomes = lista.filter(x=>x.checked).map(x=>x.closest("label").querySelector("strong").textContent);
-    elemento.textContent = nomes.length
-      ? nomes.slice(0,2).join(" · ")+(nomes.length>2 ? " (+"+(nomes.length-2)+")" : "")
-      : "0 de "+lista.length;
-  };
-  escolhas(".batch-user",$("batchUsersCount"));
-  escolhas(".batch-move",$("batchMovesCount"));
-  const btn = $("batchSubmit");
-  const nota = $("batchPreview");
-  const dia = $("customDateToggle").checked ? $("customDate").value : localDateKey();
+  const pessoasTotal = $("batchUsers").querySelectorAll("input").length;
+  $("batchUsersCount").textContent = n+" / "+pessoasTotal;
+  $("batchMovesCount").textContent = m+" / "+$("batchMoves").querySelectorAll("input").length;
+  $("loteUsers").disabled = !pessoasTotal;
+  $("loteUsers").textContent = n ? "Limpar" : "Todos";
+  $("loteUsers").setAttribute("aria-label",n?"Limpar operacionais":"Selecionar todos os operacionais");
+  $("loteMoves").disabled = !m;
+  $("loteMoves").setAttribute("aria-label","Limpar manobras");
+  $("lotePessoas").textContent = n;
+  $("loteManobras").textContent = m;
+  $("lotePessoas").nextElementSibling.textContent = n===1 ? "Operacional" : "Operacionais";
+  $("loteManobras").nextElementSibling.textContent = m===1 ? "Manobra" : "Manobras";
+  const btn = $("batchSubmit"), nota = $("batchPreview");
+  const hoje = localDateKey(), personalizada = $("customDateToggle").checked;
+  const dia = personalizada ? $("customDate").value : hoje;
+  $("diaDoLote").textContent = personalizada ? "Data do registo" : "Hoje · "+formatDate(hoje);
+  $("customDateToggle").nextElementSibling.textContent = personalizada ? "Usar hoje" : "Alterar";
+  $("customDateToggle").setAttribute("aria-label", personalizada ? "Usar hoje" : "Alterar data do registo");
   const aviso = excecoes(lote);
-  nota.classList.toggle("hide",!(n&&m));
-  nota.textContent = [dia ? formatDate(dia) : "Escolhe a data",aviso ? "Excluídos · "+aviso : "",
-    lote.alterado ? "Seleção desatualizada. Volta a abrir Gestão." : ""].filter(Boolean).join("  /  ");
+  nota.classList.toggle("hide",!(aviso || lote.alterado || personalizada));
+  nota.classList.toggle("aviso",!!aviso || lote.alterado);
+  nota.textContent = [personalizada ? (dia ? formatDate(dia) : "Escolhe a data") : "",
+    aviso ? "Excluídos · "+aviso : "",lote.alterado ? "Seleção desatualizada. Revê o lote." : ""].filter(Boolean).join(" · ");
+  const resumo = $("loteResumo");
+  resumo.replaceChildren();
+  for (const [seletor,titulo] of [[".batch-user","Operacionais"],[".batch-move","Manobras"]]) {
+    const lista = [...$("cf").querySelectorAll(seletor+":checked")].map(x=>x.nextElementSibling.textContent);
+    if (!lista.length) continue;
+    const linha = document.createElement("p"), descricao = document.createElement("strong");
+    descricao.textContent = titulo;
+    linha.append(descricao,lista.join(seletor === ".batch-user" ? ", " : " · "));
+    resumo.append(linha);
+  }
+  if (!n && !m) resumo.textContent="Seleciona os operacionais e as manobras para preparar o lote.";
   if (btn.classList.contains("busy")) return;
-  btn.disabled = !!$("gm").querySelector("[data-repetir-painel]") || !total || lote.alterado || !dia || dia>localDateKey();
-  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : "Seleciona operacionais e manobras";
+  btn.disabled = !!$("gm").querySelector("[data-repetir-painel]") || !total || lote.alterado || !dia || dia>hoje;
+  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? "Faltam manobras" : m ? "Falta o efetivo" : "Rever lote";
 };
 
 const renderMovesList = () => {
@@ -1645,32 +1686,60 @@ const starGestor = (p) => {
   return `<span class="user-star" data-u="${p.id}" style="display:inline-flex;cursor:pointer;color:${color};font-size:1.05rem;line-height:1;padding:0 2px" title="${title}">${filled ? "★" : "☆"}</span>`;
 };
 
-const renderUsers = () => {
-  const container = $("users");
+// Usa as mesmas médias por pessoa da Equipa, também para a ordenação.
+const barraGestao = valor => `<span class="g-barra" data-cor="${corIndice(valor)}" aria-hidden="true"><i style="width:${valor ?? 0}%"></i></span>`;
+const ordemNumero = (a,b) => String(a.numero_operacional||"").localeCompare(String(b.numero_operacional||""),"pt",{numeric:true});
+
+export const renderUsers = () => {
+  const container = $("users"), ordem = $("ordemEfetivo").value;
+  const abertos = new Set([...container.querySelectorAll(".g-pessoa[open]")].map(el=>el.dataset.pessoa));
   const ativos = state.people.filter(p => p.ativo !== false);
-  if (!ativos.length) { container.innerHTML = '<p class="empty">Sem utilizadores.</p>'; return; }
+  const cordas = state.moves.filter(m => !isSpecialMove(m)), tele = state.moves.filter(isSpecialMove);
+  const geral = metricsForPeople(ativos);
+  const valores = new Map(geral.individuais.map(({p,valor})=>[p.id,valor]));
+  $("indicesEfetivo").innerHTML = [["Geral",geral],["Cordas",metricsForPeople(ativos,cordas)],["Teleférico",metricsForPeople(ativos,tele)]]
+    .map(([titulo,indice])=>`<div><span>${titulo}</span><strong>${percentagem(indice.valor)}</strong>
+      ${barraGestao(indice.valor)}<small>${indice.elegiveis} ${indice.elegiveis===1?"elegível":"elegíveis"}</small></div>`).join("");
+  $("efetivoTotal").textContent=ativos.length;
+  $("ordemEfetivo").disabled=ativos.length<2;
+  ativos.sort((a,b)=>{
+    const x=valores.get(a.id), y=valores.get(b.id);
+    if (ordem==="numero" || x===y) return ordemNumero(a,b);
+    if (x==null || y==null) return x==null ? 1 : -1;
+    return ordem==="menor" ? x-y : y-x;
+  });
   container.innerHTML = ativos.map(p => {
     const nome = nomeFromEmail(p.email) || p.nome || "";
-    const userMoves = applicableMovesForUser(p.id).filter(m => !isSpecialMove(m)).map(m => {
-      const dt = state.latestAll.get(pairKey(p.id, m.id));
-      const [s, dot] = estadoFromRecord(dt);
-      const days = daysForRecord(dt);
-
-      const label = !dt || isFutureRecord(dt) ? "—" : diasCurtos(days);
-      return { html: `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>` };
-    });
-    const isTelef = state.moves.some(isSpecialMove) && state.specialAssignments.has(String(p.id));
-    const teleHtml = isTelef ? `<article class="mini" style="grid-column:1/-1;flex-direction:column;align-items:stretch;gap:6px;padding:8px">
-      <strong>Resgate em Teleférico · ${resumoRT(dadosRT(p.id))}</strong>
-      <div style="display:flex;gap:4px;justify-content:center">${telePosChips(p.id)}</div></article>` : "";
-    const m = metricsForPeople([p]);
-    const cor = corIndice(m.valor);
-    const badge = p.so_teleferico ? " · só teleférico" : "";
-    const mediaLabel = "Prontidão " + percentagem(m.valor);
-    const roleLabel = p.role === "chefe_cordas" ? "Chefe das cordas" : p.role === "chefe_turno" ? "Chefe de turno" : p.role === "externo" ? "Externo" : "Operacional";
-    const inner = userMoves.map(x => x.html).join("") + teleHtml;
-    return `<article class="user-box status-${cor}"><button class="user-toggle" type="button" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left"><span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong>nº ${escape(p.numero_operacional || "—")}${nome ? " · " + escape(nome) : ""}</strong>${starGold(p)}${starGestor(p)}</span><small>${roleLabel} · ${mediaLabel}${badge}</small></span><span class="arrow">⌄</span></button><div class="details"><div class="details-inner"><div class="my-status">${inner || '<p class="empty">Sem manobras.</p>'}</div></div></div>${isChefeTurno() && p.id !== state.user.id && p.role !== "externo" ? `<button class="deact-btn corner del" data-u="${p.id}" data-n="${escape(p.nome || p.numero_operacional)}" type="button" aria-label="Desativar" title="Desativar">${POWER}</button>` : ""}</article>`;
-  }).join("");
+    const num = escape(p.numero_operacional || "—"), valor = valores.get(p.id);
+    const papel = p.role==="chefe_turno" ? "Chefe de turno" : p.role==="externo" ? "Externo" : p.gestor ? "Gestor" : "Operacional";
+    const manobras = applicableMovesForUser(p.id).filter(m => !isSpecialMove(m));
+    const praticas = manobras.map(m=>{
+      const dt = state.latestAll.get(pairKey(p.id,m.id));
+      const [,dot] = estadoFromRecord(dt);
+      const quando = !dt || isFutureRecord(dt) ? "Sem registo" : daysForRecord(dt)===0 ? "Hoje" : formatDate(dt)+" · "+diasCurtos(daysForRecord(dt));
+      return `<div class="g-pratica"><i class="dot ${dot}"></i><strong>${escape(m.nome)}</strong><small>${quando}</small></div>`;
+    }).join("");
+    const rt = tele.length && state.specialAssignments.has(String(p.id));
+    const chefe = isChefeTurno() && p.id!==state.user.id && p.role==="operacional" && state.profile.turno_id===p.turno_id;
+    return `<details class="surface g-pessoa" data-pessoa="${p.id}" ${abertos.has(String(p.id))?"open":""}>
+      <summary><span class="g-numero">${num}</span>
+      <span class="g-identidade"><strong>${escape(nome || papel)}</strong>${nome?`<small>${papel}</small>`:""}${p.so_teleferico?"<small>Só Teleférico</small>":""}</span>
+      ${barraGestao(valor)}<strong class="g-pct" aria-label="Prontidão ${percentagem(valor)}">${percentagem(valor)}</strong></summary>
+      <div class="g-detalhe">
+        <div class="g-acoes">
+          <button type="button" class="secondary" data-historico="${p.id}">Ver registos</button>
+          ${chefe?`<button type="button" class="secondary g-gerir" aria-expanded="false" aria-controls="acesso-${p.id}">Gerir acesso</button>`:""}
+        </div>
+        ${chefe?`<div id="acesso-${p.id}" class="g-acoes g-acesso hide">
+          <button type="button" class="secondary user-star" data-u="${p.id}">${p.gestor?"Retirar acesso à Gestão":"Dar acesso à Gestão"}</button>
+          <button type="button" class="g-perigo del" data-u="${p.id}">${POWER}Desativar</button>
+        </div>`:""}
+        ${praticas?`<h4>Resgate com cordas <span>${percentagem(metricsForPeople([p],cordas).valor)}</span></h4><div class="g-praticas">${praticas}</div>`:""}
+        ${rt?`<h4>Teleférico</h4><p>${resumoRT(dadosRT(p.id))}</p><div class="g-posicoes">${telePosChips(p.id)}</div>`:""}
+        ${!rt&&!praticas?'<p class="empty">Sem manobras atribuídas.</p>':""}
+      </div>
+    </details>`;
+  }).join("") || '<p class="empty">Sem operacionais.</p>';
 };
 
 export const setTelefericoAssignment = async (userId, checked, checkbox) => {
@@ -1715,7 +1784,7 @@ const renderFindFilters = (reset = false) => {
   const findUser = $("findUser"), findMove = $("findMove"), findDate = $("findDate");
   const currentUser = reset ? "" : findUser.value;
   const currentMove = reset ? "" : findMove.value;
-  findUser.innerHTML = '<option value="">Todos</option>' + state.people.map(p => `<option value="${p.id}">${escape(p.nome || p.numero_operacional)}${p.so_teleferico ? " · só teleférico" : ""}</option>`).join("");
+  findUser.innerHTML = '<option value="">Todos</option>' + state.people.map(p => `<option value="${p.id}">${escape([p.numero_operacional,p.nome].filter(Boolean).join(" · "))}${p.so_teleferico ? " · só teleférico" : ""}</option>`).join("");
   const opcoes = (nome,lista) => lista.length ? `<optgroup label="${nome}">${lista.map(m=>
     `<option value="${m.id}">${escape(m.nome)}</option>`).join("")}</optgroup>` : "";
   findMove.innerHTML = '<option value="">Todas</option>' + opcoes("Resgate com cordas",state.moves.filter(m=>!isSpecialMove(m))) +
@@ -1726,6 +1795,8 @@ const renderFindFilters = (reset = false) => {
     findMove.value = [...findMove.options].some(o => o.value === currentMove) ? currentMove : "";
   }
   findDate.max = localDateKey();
+  // Se um filtro deixou de ser válido, uma pesquisa mais ampla exige uma nova seleção.
+  if (currentUser!==findUser.value || currentMove!==findMove.value) state.selected.clear();
 };
 
 const getFindFilters = () => {
@@ -1736,12 +1807,12 @@ const getFindFilters = () => {
   return { userId, moveId, date };
 };
 
-const resetFind = () => { state.find = { rows: [], total: 0, page: 1, status: "idle" }; state.selected.clear(); renderFind(); };
+const resetFind = () => { clearTimeout(flags.findTimer); ++tokens.find; state.find = { rows: [], total: 0, page: 1, status: "idle" }; state.selected.clear(); renderFind(); };
 export { resetFind };
 
 export const loadFind = async (page = 1, clearSelection = false) => {
   const filters = getFindFilters();
-  if (!filters.userId && !filters.moveId && !filters.date) { state.find = { rows: [], total: 0, page: 1, status: "idle" }; state.selected.clear(); renderFind(); return; }
+  if (!filters.userId && !filters.moveId && !filters.date) return resetFind();
   if (clearSelection) state.selected.clear();
   state.find.status = "loading"; state.find.page = page; renderFind();
   const token = ++tokens.find;
@@ -1753,38 +1824,42 @@ export const loadFind = async (page = 1, clearSelection = false) => {
     if (filters.userId) query = query.eq("user_id", filters.userId);
     if (filters.moveId) query = query.eq("manobra_id", filters.moveId);
     if (filters.date) query = query.gte("realizado_em", filters.date).lt("realizado_em", nextDateKey(filters.date));
-      // operacional/chefe de turno só localizam registos da sua equipa
-    const tLimit = visibleTurnoId();
-    if (tLimit != null) {
-    const ids = state.people.map(p => p.id);
-    if (!ids.length) { state.find = { rows: [], total: 0, page: 1, status: "done" }; renderFind(); return; }
-    query = query.in("user_id", ids);
-  }
+    // Cada pesquisa fica limitada ao efetivo visível.
+    if (visibleTurnoId() != null) {
+      const ids = state.people.map(p => p.id);
+      if (!ids.length) { resetFind(); return; }
+      query = query.in("user_id", ids);
+    }
     const { data, error, count } = await query.range(from, to);
     if (token !== tokens.find) return;
     if (error) throw error;
     state.find.rows = data || [];
     state.find.total = typeof count === "number" ? count : state.find.rows.length;
+    if (!state.find.total) state.selected.clear();
     const pages = Math.max(1, Math.ceil(state.find.total / FIND_PAGE));
     if (page > pages && state.find.total > 0) return loadFind(pages, false);
     state.find.page = page; state.find.status = "done"; renderFind();
   } catch (_) {
     if (token !== tokens.find) return;
     state.find.status = "error"; state.find.rows = []; state.find.total = 0; renderFind();
-    M("gm", "Não foi possível localizar os registos.");
   }
 };
 
 const renderFind = () => {
   const all = $("all"), st = state.find.status;
+  $("limparConsulta").disabled = st === "idle";
   if (st === "idle") all.innerHTML = "";
   else if (st === "loading") all.innerHTML = '<div class="all-list">' + skList(5, 40) + '</div>';
-  else if (st === "error") all.innerHTML = '<p class="empty">Não foi possível mostrar registos.</p>';
-  else if (!state.find.rows.length) all.innerHTML = '<p class="empty">Nenhum registo encontrado.</p>';
+  else if (st === "error") all.innerHTML = '<button class="secondary" id="repetirConsulta" type="button">Tentar novamente</button>';
+  else if (!state.find.rows.length) all.innerHTML = "";
   else {
+    const numeros = new Map(state.people.map(p=>[p.id,p.numero_operacional]));
     all.innerHTML = state.find.rows.map(x => {
       const checked = state.selected.has(String(x.id)) ? " checked" : "";
-      return `<div class="all-row"><label class="all-label"><input class="all-check" type="checkbox" value="${x.id}"${checked}><span class="all-text"><strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · " + escape(posLabel(x.posicao)) : ""}</strong><small>${escape(state.people.find(p => p.id === x.user_id)?.numero_operacional || "—")} — ${formatDate(x.realizado_em)}</small></span></label></div>`;
+      return `<label class="g-resultado"><input class="all-check" type="checkbox" value="${x.id}"${checked}>
+        <span class="g-numero">${escape(numeros.get(x.user_id) || "—")}</span>
+        <strong>${escape(x.manobras?.nome || "—")}${x.posicao ? " · Posição " + escape(posLabel(x.posicao)) : ""}</strong>
+        <small>${formatDate(x.realizado_em)}</small></label>`;
     }).join("");
   }
   const pages = Math.max(1, Math.ceil(state.find.total / FIND_PAGE));
@@ -1806,10 +1881,10 @@ export const syncSelectionUI = () => {
 
 const updateFindSummary = () => {
   let text; const st = state.find.status;
-  if (st === "idle") text = "Seleciona operacional e ou manobra e ou data para localizar registos.";
+  if (st === "idle") text = "Escolhe um operacional, uma manobra ou uma data.";
   else if (st === "loading") text = "A localizar registos…";
   else if (st === "error") text = "Não foi possível localizar registos.";
-  else text = state.find.total === 0 ? "Nenhum registo encontrado." : `${state.find.total} registo${state.find.total === 1 ? "" : "s"} encontrado${state.find.total === 1 ? "" : "s"}.`;
+  else text = state.find.total ? contagem(state.find.total) : "Nenhum registo encontrado.";
   if (st === "done" && state.selected.size) text += ` · ${state.selected.size} selecionado${state.selected.size === 1 ? "" : "s"}`;
   $("findSummary").textContent = text;
 };

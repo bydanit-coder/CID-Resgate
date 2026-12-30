@@ -300,9 +300,7 @@ def testar_rede():
 
     p = init('chefe_turno')
     tab(p, 'manage')
-    for el in p.locator('#cf summary').all():
-        el.click()
-        p.wait_for_timeout(300)
+    assert p.locator('#cf details[open]').count()==2
     p.locator('.batch-user').first.check()
     p.locator('.batch-move').first.check()
     p.check('#customDateToggle')
@@ -333,8 +331,125 @@ def testar_rede():
     p.close()
     print('Recuperação da ligação, histórico, lote e retoma OK')
 
+def gestao_turno():
+    for largura in [320,390,1280]:
+        p=init('chefe_turno',largura,toque=largura<=390)
+        p.evaluate("""() => {
+            tables.profiles[1].nome = "Operacional de teste com um nome comprido"
+            tables.manobras.push(...Array.from({length:22},(_,i)=>({
+                id:i+3, nome:i===1 ? "Manobra de instrução com uma designação extensa" : "Manobra "+(i+3), ativo:true
+            })))
+            st.movesDirty=true
+        }""")
+        tab(p,'manage')
+        def largura_correta():
+            assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
+        largura_correta()
+        assert p.locator('#cf .batch-move:visible').count()==24
+        p.click('#loteUsers')
+        assert p.locator('.batch-user:checked').count()==2
+        p.click('#loteUsers')
+        assert p.locator('.batch-user:checked').count()==0
+        p.check('.batch-user[value="u1"]')
+        p.check('.batch-move[value="1"]')
+        p.check('.batch-move[value="2"]')
+        p.check('#customDateToggle')
+        p.fill('#customDate','2026-12-24')
+        assert p.inner_text('#batchSubmit')=='Rever 2 registos'
+        if largura<=390:
+            p.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+            assert p.locator('#batchSubmit').evaluate("""b=>{
+                const r=b.getBoundingClientRect()
+                return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+            }""")
+            assert p.locator('.batch-move').last.bounding_box()['y'] < p.locator('.lote-revisao').bounding_box()['y']
+        p.click('[data-gestao=efetivo]')
+        largura_correta()
+        assert p.locator('#indicesEfetivo strong').all_text_contents()==['5%','4%','25%']  # A posição 1 tem peso 3 em 6.
+        p.select_option('#ordemEfetivo','menor')
+        assert p.locator('#users summary .g-numero').first.inner_text()=='9102'
+        p.click('[data-pessoa=u2] summary')
+        assert p.locator('.g-pessoa[open] .g-pratica').count()==23
+        assert p.locator('.g-pessoa[open] .g-posicoes>div').count()==4
+        largura_correta()
+        p.click('[data-pessoa=u2] .g-gerir')
+        p.click('[data-pessoa=u2] .user-star')
+        p.click('#confirmCancel')
+        p.click('[data-pessoa=u2] .del')
+        p.click('#passModalClose')
+        p.click('[data-historico=u2]')
+        p.wait_for_selector('.g-resultado')
+        assert p.input_value('#findUser')=='u2' and p.locator('.g-resultado').count()==1
+        p.click('#limparConsulta')
+        p.click('#findToday')
+        p.wait_for_function('st.find.total===3')
+        p.select_option('#findMove','2')
+        p.wait_for_function('st.find.total===1')
+        assert 'Posição 1' in p.inner_text('#all')
+        p.click('.g-resultado')
+        p.click('#deleteSelected')
+        p.click('#passModalClose')
+        assert p.evaluate('escritas===0 && st.selected.size===1')
+        p.click('#limparConsulta')
+        assert p.evaluate('st.selected.size===0 && !document.querySelector("#all").childElementCount')
+        largura_correta()
+        p.click('[data-gestao=cf]')
+        assert p.input_value('#customDate')=='2026-12-24' and p.locator('#cf :checked').count()==4
+        p.click('#loteMoves')
+        assert p.is_disabled('#batchSubmit') and p.locator('.batch-user:checked').count()==1
+        p.close()
+    p=init('gestor')
+    p.evaluate("""() => {
+        tables.registos.push(...Array.from({length:26},(_,i)=>({
+            id:4+i,user_id:"u2",manobra_id:1,realizado_em:"2026-11-"+String(i+1).padStart(2,"0")
+        })))
+        tables.registos.push({id:30,user_id:"u3",manobra_id:1,realizado_em:"2026-11-28"})
+    }""")
+    tab(p,'manage')
+    p.click('[data-gestao=efetivo]')
+    assert not p.locator('#users .g-gerir,#users .user-star,#users .del').count()
+    p.keyboard.press('/')
+    p.wait_for_selector('#findUser:focus')
+    p.select_option('#findMove','1')
+    p.wait_for_function('st.find.total===28')
+    p.locator('.g-resultado').first.click()
+    p.click('#allNext')
+    p.wait_for_function('st.find.page===2 && st.find.status==="done"')
+    assert p.locator('.g-resultado').count()==3
+    p.locator('.g-resultado').last.click()
+    assert p.evaluate('st.selected.size===2')
+    p.click('#deleteSelected')
+    pwok(p)
+    p.wait_for_function('st.find.total===26 && st.selected.size===0')
+    assert p.evaluate('tables.registos.length===28 && tables.registos.some(r=>r.id===30)')
+    p.evaluate('failed="registos"')
+    p.click('#findToday')
+    p.wait_for_selector('#repetirConsulta')
+    p.evaluate('failed=""')
+    p.click('#repetirConsulta')
+    p.wait_for_function('st.find.status==="done"')
+    p.close()
+
+    p=init('chefe_turno')
+    tab(p,'manage')
+    p.click('[data-gestao=efetivo]')
+    p.click('[data-pessoa=u2] summary')
+    p.click('.g-gerir')
+    p.click('.user-star')
+    p.click('#confirmOk')
+    p.wait_for_function('tables.profiles[1].gestor===true')
+    p.wait_for_selector('.user-star:text("Retirar acesso")',state='attached')
+    p.click('.g-gerir')
+    p.click('.del')
+    pwok(p)
+    p.wait_for_function('st.people.length===1')
+    assert p.locator('.batch-user').count()==1 and p.evaluate('tables.registos.length===3')
+    p.close()
+    print('Gestão com 24 manobras, lote, prontidão, histórico, paginação, acessos e confirmações OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    gestao_turno()
     p = init('operacional',320)
     p.click('#totalHoje')
     p.select_option('#mineArea','tele')
@@ -608,10 +723,10 @@ with sync_playwright() as pw:
             assert p.locator('.batch-user').count() == 2
             assert p.locator('#batchMoves .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
             assert p.locator('#findMove optgroup').count()==2
-            p.locator('#cf summary').first.click()
-            p.wait_for_timeout(300)
-            p.locator('#cf summary').last.click()
-            p.wait_for_timeout(300)
+            assert p.locator('#cf details[open]').count()==2
+            for el in p.locator('#cf summary').all():
+                el.click()
+                el.click()
             p.locator('.batch-user').first.check()
             p.locator('.batch-move').first.check()
             p.click('#batchSubmit')

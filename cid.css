@@ -42,7 +42,7 @@ button.primary:active{transform:translateY(1px);box-shadow:none}
 button.secondary{background:var(--tile);color:var(--ink);border-color:var(--line)}
 button.secondary:hover{background:var(--soft);border-color:var(--arrow);color:var(--blue)}
 button.primary:disabled,#batchSubmit:disabled{opacity:1;background:var(--faint);border-color:var(--line);color:var(--sub);filter:none}
-.surface,#auth,.reg-cartao,.manage-group,.ip,.team-card,.user-box,.readiness,.geral-indices,.relatorio{
+.surface,#auth,.reg-cartao,.manage-group,.ip,.team-card,.readiness,.geral-indices,.relatorio{
   background:var(--tile);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0
 }
 
@@ -154,7 +154,6 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 .area-manobras+.area-manobras{margin-top:8px}
 #app .area-manobras>h3{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--navy);font-size:.92rem;line-height:1.35}
 .area-manobras>h3::after{content:"";height:1px;flex:1;background:var(--line)}
-#batchMoves .area-manobras>h3{padding:10px 13px}
 .reg-cartao{padding:14px;min-height:78px;border-radius:12px;gap:12px}
 .reg-texto strong{font-size:.95rem;font-weight:680;letter-spacing:-.2px}
 .reg-acao{font-weight:650}
@@ -201,9 +200,6 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 .lista-turnos-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,342px),1fr))}
 #tu #procurarFicha{margin:0}
 #tu .pesquisa{max-width:540px}
-#manage{max-width:780px}
-#cf .batch-choice{background:var(--soft);border-color:var(--line)}
-#cf .batch-choice:has(:checked){background:var(--blue-soft);border-color:var(--blue)}
 .report-tools,.audit-tools{padding:14px;gap:10px;display:flex;align-items:center;flex-wrap:wrap}
 .report-tools>*,.audit-tools>div{flex:1 1 152px;min-width:0}
 #rpMode{flex-basis:110px}

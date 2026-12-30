@@ -11,7 +11,7 @@ import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLate
 import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
-  renderMine, renderTeam, initManage, refreshManage, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
+  renderMine, renderTeam, initManage, refreshManage, renderUsers, mostrarGestao, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
   syncCustomDate, setTelefericoAssignment,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
   openSimpleModal, closeSimpleModal, closeModals,
@@ -185,7 +185,14 @@ const resetAuth = () => {
   $("historicoMeu").open=false;
   $("mineArea").value="";
   $("totalHoje").removeAttribute("aria-label");
-  for (const d of $("manage").querySelectorAll("details")) d.open=false;
+  for (const d of $("manage").querySelectorAll("details")) d.open=!!d.closest("#cf");
+  mostrarGestao("cf");
+  $("ordemEfetivo").value="numero";
+  $("findUser").replaceChildren();
+  $("findMove").replaceChildren();
+  $("findDate").value="";
+  $("loteResumo").replaceChildren();
+  $("indicesEfetivo").replaceChildren();
   M("rm",""); M("gm","");
   $("batchPreview").textContent="";
   state.selected.clear(); state.selectedTeamUsers.clear(); state.find = { rows: [], total: 0, page: 1, status: "idle" };
@@ -258,7 +265,7 @@ const switchTab = (name,ficha=null) => {
   if (window.scrollY > 0) window.scrollTo({top:0,behavior:"instant"});
   if (name === "reg") { invalidateMyRegs(); M("rm",""); renderMine(); }
   if (name === "team") renderTeam();
-  if (name === "manage") initManage();
+  if (name === "manage") { mostrarGestao("cf"); initManage(); }
   if (name === "ov") showOverview();
   if (name === "mv") renderCordasManobras();
   if (name === "tu") mostrarTurnos(ficha);
@@ -386,16 +393,37 @@ const bindForms = () => {
     const btn=e.target.closest("[data-manobra]");
     if (btn) registarHoje(btn);
   };
-  $("cf").addEventListener("change", (e) => {
-    if (e.target.id==="customDateToggle") syncCustomDate();
+  for (const btn of $("manage").querySelectorAll("[data-gestao]")) {
+    btn.onclick = () => mostrarGestao(btn.dataset.gestao);
+  }
+  $("ordemEfetivo").onchange = renderUsers;
+  const alterarLote = () => {
+    if (!$("gm").querySelector("[data-repetir-painel]")) M("gm","");
     syncBatch();
+  };
+  $("loteUsers").onclick = () => {
+    const todos = !$("batchUsers").querySelector("input:checked");
+    for (const caixa of $("batchUsers").querySelectorAll("input")) caixa.checked=todos;
+    $("batchUsers").closest("details").open=true;
+    alterarLote();
+  };
+  $("loteMoves").onclick = () => {
+    for (const caixa of $("batchMoves").querySelectorAll("input")) caixa.checked=false;
+    alterarLote();
+  };
+  $("cf").addEventListener("change", (e) => {
+    if (e.target.id==="customDateToggle") {
+      syncCustomDate();
+      if (e.target.checked) $("customDate").focus();
+    }
+    alterarLote();
   });
   $("cf").onsubmit = async e => {
     e.preventDefault();
     const sessao = state.user;
     const btn = $("batchSubmit");
     if (!sessao || btn.disabled || btn.classList.contains("busy")) return;
-    if (!ligado()) return M("gm",semRede);
+    if (!ligado()) { M("gm",semRede); $("gm").focus(); return; }
     const {pessoas,manobras} = selecaoLote();
     const hoje = !$("customDateToggle").checked;
     const dia = hoje ? localDateKey() : $("customDate").value;
@@ -430,7 +458,6 @@ const bindForms = () => {
         (ignored ? ` ${ignored} duplicado${ignored===1?" ignorado.":"s ignorados."}` : "");
       e.target.reset();
       syncCustomDate();
-      resetFind();
       if (panelVisible("manage")) {
         const atualizado = await refreshManage();
         if (atualizado && sessao===state.user) M("gm",texto,"ok");
@@ -443,7 +470,12 @@ const bindForms = () => {
     } catch {
       if (sessao===state.user) M("gm",enviado ? "Confirma a gravação em «Localizar registo» antes de repetir." : "A verificação falhou. Não foram enviados registos. Tenta novamente.");
     } finally {
-      if (sessao===state.user) { $("cf").inert=false; setBtnBusy(btn,false); syncBatch(); }
+      if (sessao===state.user) {
+        $("cf").inert=false;
+        setBtnBusy(btn,false);
+        syncBatch();
+        if (panelVisible("manage") && $("gm").textContent) $("gm").focus();
+      }
     }
   };
 
@@ -601,14 +633,38 @@ $("au").addEventListener("click", async (e) => {
     }
   });
 
-$("users").addEventListener("click", async (e) => {
-  const star = e.target.closest(".user-star");
-  if (star) { await handleToggleGestor(star.dataset.u); return; }
-  const toggle = e.target.closest(".user-toggle");
-  if (toggle) { toggle.closest(".user-box").classList.toggle("open"); return; }
-  const del = e.target.closest(".del");
-  if (del) { await handleDeactivate(del); return; }
-});
+  $("users").addEventListener("click", async e => {
+    const gerir=e.target.closest(".g-gerir");
+    if (gerir) {
+      const caixa=$(gerir.getAttribute("aria-controls"));
+      gerir.setAttribute("aria-expanded",String(!caixa.classList.toggle("hide")));
+      return;
+    }
+    const ir = e.target.closest("[data-historico]");
+    if (ir) {
+      mostrarGestao("consulta");
+      $("findUser").value=ir.dataset.historico;
+      $("findMove").value="";
+      $("findDate").value="";
+      clearTimeout(flags.findTimer);
+      loadFind(1,true);
+      window.scrollTo({top:0,behavior:"instant"});
+      $("findUser").focus({preventScroll:true});
+      return;
+    }
+    const star = e.target.closest(".user-star");
+    if (star) {
+      const p=state.people.find(p=>String(p.id)===star.dataset.u);
+      if (!p || !isChefeTurno()) return;
+      const sessao=state.user, verbo=p.gestor ? "Retirar" : "Dar";
+      const ok=await openConfirm({title:verbo+" acesso à Gestão",message:"N.º "+p.numero_operacional+
+        (p.gestor?" vai perder o acesso à Gestão do turno.":" vai poder gerir os registos do turno."),confirmLabel:verbo+" acesso"});
+      if (ok && sessao===state.user && star.isConnected) await handleToggleGestor(star.dataset.u);
+      return;
+    }
+    const del = e.target.closest(".del");
+    if (del) await handleDeactivate(del);
+  });
   $("teams").addEventListener("click", (e) => {
     const toggle = e.target.closest(".team-toggle");
     if (toggle) toggle.setAttribute("aria-expanded", String(toggle.closest(".team-card").classList.toggle("open")));
@@ -675,16 +731,33 @@ $("users").addEventListener("click", async (e) => {
     if (card) { state.overviewTurno = Number(card.dataset.t); await showOverview(); $("ovBack")?.focus(); }
   });
 
-  ["findUser", "findMove", "findDate"].forEach(id => {
-    $(id).addEventListener("change", () => { clearTimeout(flags.findTimer); flags.findTimer = setTimeout(() => loadFind(1, true), 250); });
-  });
+  for (const id of ["findUser","findMove","findDate"]) {
+    $(id).onchange = () => {
+      // Cancelar logo a pesquisa anterior, incluindo as seleções de outras páginas.
+      resetFind();
+      flags.findTimer=setTimeout(()=>loadFind(1,true),180);
+    };
+  }
+  $("limparConsulta").onclick=()=>{
+    $("findUser").value=$("findMove").value=$("findDate").value="";
+    resetFind();
+    $("findUser").focus();
+  };
+  $("findToday").onclick=()=>{
+    clearTimeout(flags.findTimer);
+    $("findDate").value=localDateKey();
+    loadFind(1,true);
+  };
+  $("all").onclick=e=>{
+    if (e.target.closest("#repetirConsulta")) loadFind(state.find.page,false);
+  };
 
   $("deleteSelected").onclick = async () => {
     const btn = $("deleteSelected");
     if (btn.disabled) return;
     const ids = [...state.selected];
     if (!ids.length) return;
-    const ok = await openPasswordConfirm("Eliminar registos", `Eliminar ${ids.length} registo(s)? Esta ação é definitiva.`, "Eliminar");
+    const ok = await openPasswordConfirm("Eliminar registos", `Eliminar ${contagem(ids.length)}? Esta ação é definitiva.`, "Eliminar");
     if (!ok) return;
     btn.disabled = true; btn.classList.add("busy");
     try {
@@ -704,7 +777,6 @@ $("users").addEventListener("click", async (e) => {
       invalidateAllRegs(); invalidateMyRegs();
       await loadLatestAll(true);
       if (panelVisible("manage")) await refreshManage();
-      await loadFind(state.find.page, false);
       if (panelVisible("team")) renderTeam();
       if (panelVisible("reg")) renderMine();
     } catch (err) { M("gm", err.message); }
@@ -717,8 +789,15 @@ $("users").addEventListener("click", async (e) => {
   $("mineNext").onclick = () => {
     if (!$("mineNext").disabled) { state.myPage++; rerenderMinePage(); $("mine").scrollIntoView({ behavior: "smooth", block: "start" }); }
   };
-  $("allPrev").onclick = () => { if (state.find.page > 1) loadFind(state.find.page - 1, false); };
-  $("allNext").onclick = () => { const pages = Math.max(1, Math.ceil(state.find.total / FIND_PAGE)); if (state.find.page < pages) loadFind(state.find.page + 1, false); };
+  const paginaRegistos = delta => {
+    const pagina = state.find.page + delta;
+    if (pagina<1 || pagina > Math.ceil(state.find.total/FIND_PAGE)) return;
+    loadFind(pagina,false);
+    $("findSummary").focus({preventScroll:true});
+    $("findSummary").scrollIntoView({block:"start"});
+  };
+  $("allPrev").onclick = () => paginaRegistos(-1);
+  $("allNext").onclick = () => paginaRegistos(1);
 };
 
 const EMAIL_CIDADE = /^[a-z0-9]+([.\-][a-z0-9]+)*@cm-lisboa\.pt$/i;
@@ -850,9 +929,9 @@ const bindKeyboardShortcuts = () => {
     if (alvo?.offsetParent) { e.preventDefault(); alvo.focus(); }
     else if (isChefeTurno() || state.profile?.gestor) {
       e.preventDefault();
-      switchTab("manage");
-      $("findUser").closest("details").open=true;
-      $("findUser").focus();
+      if (!panelVisible("manage")) switchTab("manage");
+      mostrarGestao("consulta");
+      if (!$("consulta").inert) $("findUser").focus();
     }
   });
 };
@@ -1448,7 +1527,7 @@ const handleToggleGestor = async (uid) => {
   if (!isChefeTurno() || state.profile?.turno_id !== p.turno_id) return;
   const novo = !p.gestor;
   const { error } = await db.rpc("cid_gerir", {p_uid:uid,p_acao:"gestor",p_valor:novo});
-  if (error) return M("gm", error.message);
+  if (error) { M("gm", error.message); $("gm").focus(); return; }
   p.gestor = novo;
   toast(novo ? `nº ${p.numero_operacional} agora tem acesso à Gestão.` : `nº ${p.numero_operacional} perdeu o acesso à Gestão.`, "ok", 5000);
   if (panelVisible("manage")) await refreshManage();
@@ -1464,10 +1543,11 @@ const handleDeactivate = async (btn) => {
     `${p.numero_operacional || "—"} ficará desativado e sai das vistas da app. O histórico mantém-se. O Chefe das Cordas pode reativar a conta na ficha.`, "Desativar");
   if (!ok) return;
   const { error } = await db.rpc("cid_gerir", {p_uid:uid,p_acao:"ativo",p_valor:false});
-  if (error) return M("gm", error.message);
+  if (error) { M("gm",error.message); $("gm").focus(); return; }
   invalidatePeople();
   await refreshManage();
-  M("gm", `${p.numero_operacional} desativado.`, "ok");
+  if (!$("gm").querySelector("[data-repetir-painel]")) M("gm", `${p.numero_operacional} desativado.`, "ok");
+  $("gm").focus();
 };
 
 // Renovar as datas civis mesmo numa PWA que fica aberta de um dia para o outro.
@@ -1484,6 +1564,7 @@ const atualizarDia = async (novasDatas=false, manual=false) => {
   if (!mudou && !novasDatas) return;
   for (const id of ["findDate","customDate"]) if ($(id)) $(id).max = hoje;
   if (!state.user || !state.profile) return;
+  if (panelVisible("manage") && mudou) syncBatch();
   if (!ligado() || ocupado(manual)) {
     aviso("avisoDados", !ligado() ? "Dados por atualizar. Verifica a ligação." :
       "Dados por atualizar. Mantivemos o trabalho em curso. Quando terminares, atualiza os dados.");
