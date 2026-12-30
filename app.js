@@ -10,7 +10,7 @@ import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllR
 import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, insertRecords, registos, loadProfile, convite, signupOperacional, signupCordas, sendFirstAccessLink } from "./api.js";
 import {
   M, setBtnBusy, toast, applyLegend,
-  isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, filtrarManobras, filtrarEquipa, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
+  isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
   renderMine, renderTeam, initManage, refreshManage, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
   syncCustomDate, setTelefericoAssignment,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
@@ -173,9 +173,6 @@ const resetAuth = () => {
   mostrarDuvidas();
   aviso("avisoDados","");
   $("myStatus").removeAttribute("aria-busy");
-  $("procurarManobra").value="";
-  $("soDisponiveis").checked=false;
-  $("procurarEquipa").value="";
   $("teamReadiness").replaceChildren();
   $("ringPct").textContent="—";
   $("teamSelection").textContent="";
@@ -186,8 +183,6 @@ const resetAuth = () => {
   setBtnBusy($("batchSubmit"),false);
   $("filtroEquipa").open=false;
   $("historicoMeu").open=false;
-  $("areaReg").querySelector("input").checked=true;
-  $("areaEquipa").querySelector("input").checked=true;
   $("mineArea").value="";
   $("totalHoje").removeAttribute("aria-label");
   for (const d of $("manage").querySelectorAll("details")) d.open=false;
@@ -387,29 +382,6 @@ const bindForms = () => {
     titulo.focus({preventScroll:true});
     titulo.scrollIntoView({block:"start"});
   };
-  $("areaReg").onchange = filtrarManobras;
-  $("areaEquipa").onchange = filtrarEquipa;
-  $("procurarManobra").oninput = filtrarManobras;
-  $("soDisponiveis").onchange = filtrarManobras;
-  $("limparManobras").onclick = () => {
-    $("areaReg").querySelector("input").checked=true;
-    $("soDisponiveis").checked=false;
-    $("procurarManobra").value="";
-    filtrarManobras();
-    $("soDisponiveis").focus({preventScroll:true});
-  };
-  $("procurarEquipa").oninput = filtrarEquipa;
-  $("limparPesquisaEquipa").onclick = () => {
-    $("areaEquipa").querySelector("input").checked=true;
-    $("procurarEquipa").value="";
-    filtrarEquipa();
-    $("procurarEquipa").focus();
-  };
-  for (const campo of [$("procurarManobra"),$("procurarEquipa")]) {
-    campo.addEventListener("keydown", e => {
-      if (e.key==="Enter" && !e.isComposing) { e.preventDefault(); campo.blur(); }
-    });
-  }
   $("myStatus").onclick = e=>{
     const btn=e.target.closest("[data-manobra]");
     if (btn) registarHoje(btn);
@@ -874,8 +846,7 @@ const bindKeyboardShortcuts = () => {
   document.addEventListener("keydown", (e) => {
     if (e.target.matches("input, select, textarea")) return;
     if (e.key!=="/" || e.ctrlKey || e.metaKey || !state.user || document.querySelector(".modal-overlay:not(.hide)")) return;
-    const alvo = panelVisible("tu") ? $("procurarFicha") : panelVisible("reg") ? $("procurarManobra") :
-      panelVisible("team") ? $("procurarEquipa") : null;
+    const alvo = panelVisible("tu") ? $("procurarFicha") : null;
     if (alvo?.offsetParent) { e.preventDefault(); alvo.focus(); }
     else if (isChefeTurno() || state.profile?.gestor) {
       e.preventDefault();

@@ -441,7 +441,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <p id="fam" class="msg" role="alert"></p>
 </div>  
 <button type="button" data-automatico></button>
-<small class="versao">CID-Resgate · 29.12.2026 · R3</small>
+<small class="versao">CID-Resgate · 30.12.2026 · R4</small>
 <div id="am" class="msg" role="alert"></div>
 <div class="aviso-rede hide" id="falhaArranque" role="alert"><span></span><button type="button" class="secondary">Voltar a carregar</button></div>
 </section>
@@ -480,20 +480,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="rm" class="msg" role="status" tabindex="-1"></div>
 <div class="reg-grid">
 <div id="rf">
-  <div id="pesquisaManobras" class="filtro-manobras hide">
-    <div id="areaReg" class="filtro-area hide" role="group" aria-label="Filtrar manobras por área">
-<label><input type="radio" name="areaReg" value="" aria-controls="myStatus" checked><span>Todas</span></label>
-<label><input type="radio" name="areaReg" value="cordas" aria-controls="myStatus"><span>Cordas</span></label>
-<label><input type="radio" name="areaReg" value="tele" aria-controls="myStatus"><span>Teleférico</span></label>
-</div>
-    <div class="pesquisa"><input type="search" id="procurarManobra" autocomplete="off" enterkeyhint="search" aria-controls="myStatus" placeholder="Pesquisar manobra" aria-label="Pesquisar manobra"></div>
-    <div class="filtro-linha">
-      <label><input id="soDisponiveis" type="checkbox" aria-controls="myStatus">Só disponíveis</label>
-      <span id="contaManobras" role="status"></span>
-    </div>
-  </div>
-  <div id="myStatus" aria-label="Manobras disponíveis"></div>
-  <div id="semManobra" class="sem-resultados hide"><span>Nenhuma manobra encontrada.</span><button id="limparManobras" class="secondary" type="button">Limpar filtros</button></div>
+  <div id="myStatus" aria-label="Manobras atribuídas"></div>
 </div>
 <div id="planoMeu"></div>
 <details class="manage-group mine-group" id="historicoMeu">
@@ -542,16 +529,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div id="teamReadiness" aria-live="polite" class="readiness-legend"></div>
 </div>
 <div id="planoEquipa"></div>
-<div id="areaEquipa" class="filtro-area hide" role="group" aria-label="Filtrar manobras por área">
-<label><input type="radio" name="areaEquipa" value="" aria-controls="teams" checked><span>Todas</span></label>
-<label><input type="radio" name="areaEquipa" value="cordas" aria-controls="teams"><span>Cordas</span></label>
-<label><input type="radio" name="areaEquipa" value="tele" aria-controls="teams"><span>Teleférico</span></label>
-</div>
-<div id="pesquisaEquipa" class="pesquisa hide">
-<input type="search" id="procurarEquipa" autocomplete="off" enterkeyhint="search" placeholder="Pesquisar manobra na equipa" aria-label="Pesquisar manobra na equipa" aria-controls="teams">
-</div>
 <div id="teams" class="list"></div>
-<div id="semManobraEquipa" class="sem-resultados hide"><span role="status">Nenhuma manobra encontrada.</span><button id="limparPesquisaEquipa" type="button" class="secondary">Limpar filtros</button></div>
 </section>
 
 <section id="manage" class="panel">
@@ -782,8 +760,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>3. Registar manobra</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
-<li>Nas listas com pesquisa, <strong>Só disponíveis</strong> mostra as manobras que ainda aceitam registos hoje. O Teleférico fica visível enquanto houver uma posição disponível.</li>
+<li>Em <strong>Registar</strong>, toca no cartão da manobra. Todas as manobras que te estão atribuídas ficam visíveis, incluindo as que já registaste hoje.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
@@ -801,8 +778,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <p>Toca na contagem junto à data para abrir <strong>Os meus registos</strong>. A contagem indica apenas os registos de hoje e o histórico mostra todos os dias.</p>
 <h4>Planeamento da instrução</h4>
 <p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
-<p>Nas listas longas com as duas áreas, escolhe <strong>Todas</strong>, <strong>Cordas</strong> ou <strong>Teleférico</strong>. A escolha e a pesquisa filtram os cartões e mantêm a prontidão geral da seleção.</p>
-<p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
+<p>Em <strong>Equipa</strong>, a lista de manobras mantém-se completa. A seleção de operacionais ajusta a prontidão, as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>6. Equipa</h4>
 <ul>
 <li>No separador <strong>Equipa</strong>, podes ver o estado das manobras da equipa.</li>
@@ -845,15 +821,13 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>2. Registar</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca no cartão da manobra. A lista indica a última prática e permite pesquisar quando há mais de seis manobras.</li>
-<li>Nas listas com pesquisa, <strong>Só disponíveis</strong> mostra as manobras que ainda aceitam registos hoje. O Teleférico fica visível enquanto houver uma posição disponível.</li>
+<li>Em <strong>Registar</strong>, toca no cartão da manobra. Todas as manobras que te estão atribuídas ficam visíveis, incluindo as que já registaste hoje.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
 </ol>
 <h4>Planeamento da instrução</h4>
 <p>Em <strong>A minha instrução</strong>, as <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Abre <strong>Teleférico</strong> para consultar as posições 1, 2, T e VE. Em <strong>Os meus registos</strong> podes filtrar o histórico por área. Também podes consultar a evolução e os prazos dos cursos. O RA substitui o RU nos alertas.</p>
-<p>Nas listas longas com as duas áreas, escolhe <strong>Todas</strong>, <strong>Cordas</strong> ou <strong>Teleférico</strong>. A escolha e a pesquisa filtram os cartões e mantêm a prontidão geral da seleção.</p>
-<p>Em Equipa, a seleção de operacionais também limita as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
+<p>Em <strong>Equipa</strong>, a lista de manobras mantém-se completa. A seleção de operacionais ajusta a prontidão, as prioridades e a cobertura dos últimos 90 dias. A contagem de registos e a evolução conjunta só aparecem com acesso de gestão. Os dados pessoais dos cursos ficam fora do painel de equipa.</p>
 <h4>3. Equipa</h4>
 <ul>
 <li>O anel mostra a prontidão do turno; usa <strong>Filtrar operacionais</strong> para analisar apenas alguns.</li>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizar, situacaoHoje, prepararLote, resumoLote, contagem, excecoes } from "../registo.js";
+import { situacaoHoje, prepararLote, resumoLote, contagem, excecoes } from "../registo.js";
 
 const corda = {id:1,nome:"Elevação em corda",ativo:true};
 const tele = {id:2,nome:"Resgate em Teleférico",ativo:true,especial:true};
@@ -10,10 +10,12 @@ const exclusivo = {...p,id:"c",numero_operacional:"9103",so_teleferico:true,tem_
 const dia="2026-12-28";
 const registo = (manobra_id,posicao=null,realizado_em=dia)=>({manobra_id,posicao,realizado_em});
 
-test("A pesquisa ignora espaços exteriores, maiúsculas e acentos",()=>{
-  assert.equal(normalizar("  ELEVAÇÃO em Corda "),"elevacao em corda");
-  assert.equal(normalizar("Teleférico").includes(normalizar("telefe")),true);
-  assert.equal(normalizar(null),"");
+test("A conclusão de Cordas e das quatro posições mantém o estado individual dos cartões",()=>{
+  const dados=[registo(1), ...[1,2,3,4].map(pos=>registo(2,pos))];
+  const cartoes=[corda,tele,{...corda,id:3}];
+  const estados=cartoes.map(m=>situacaoHoje(m,dados,dia));
+  assert.deepEqual(estados.map(x=>[x.feito,x.n]),[[true,1],[true,4],[false,0]]);
+  assert.ok(cartoes.every(m=>!situacaoHoje(m,dados,"2026-12-29").feito));
 });
 
 test("Um registo normal só bloqueia a mesma manobra no mesmo dia",()=>{

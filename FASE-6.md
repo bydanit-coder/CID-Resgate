@@ -8,13 +8,11 @@ Os separadores ficam no fundo do ecrã quando há até 680 píxeis de largura e 
 
 O registo pessoal mantém dois toques. O primeiro abre a confirmação. O segundo confirma o nome e a data em **Registar hoje** ou escolhe a posição no Teleférico. Estas janelas abrem junto à base no telemóvel. Fechar, cancelar ou premir Esc interrompe a operação. O lote mantém a revisão final.
 
-## Encontrar uma manobra
+## Listas de manobras na R4
 
-Quando há mais de seis manobras, as listas permitem pesquisar sem acentos.
+Em **Registar**, todas as manobras atribuídas ao operacional ficam visíveis. As manobras já registadas no dia continuam na lista, com o registo repetido bloqueado. No Teleférico, as posições ficam disponíveis até serem registadas nesse dia.
 
-- Em **Registar**, escolhe **Só disponíveis** para esconder manobras que já não podem ser registadas hoje. Uma manobra do Teleférico permanece disponível enquanto existir pelo menos uma posição por registar nesse dia. A contagem refere-se a cartões de manobras, independentemente do número de posições.
-- Em **Equipa**, a pesquisa reduz a lista de cartões. O índice de prontidão mantém a seleção de operacionais. Para alterar a população considerada, abre **Filtrar operacionais**.
-- No computador, a tecla **/** dá foco à pesquisa disponível em Registar, Equipa ou Turnos. Em Registar e Equipa, a tecla Enter sai do campo e mantém os resultados.
+Em **Equipa**, a lista mostra todas as manobras ativas. **Filtrar operacionais** altera os dados considerados sem ocultar cartões. As duas listas mantêm as secções de Cordas e Teleférico.
 
 ## Leitura e resposta
 
@@ -45,6 +43,6 @@ CID_TEMA=light python tests/interface.py
 CID_TEMA=dark python tests/interface.py
 ```
 
-A bateria cobre 320, 390 e 1280 píxeis de largura, a rotação do ecrã simulado, as posições do Teleférico, a mudança de dia em Lisboa, os filtros e os percursos anteriores. O ensaio de toque verifica que a pesquisa e a seleção de operacionais na equipa já carregada não fazem novos pedidos ao serviço de dados.
+A bateria cobre 320, 390 e 1280 píxeis de largura, a rotação do ecrã simulado, as posições do Teleférico, a mudança de dia em Lisboa, os filtros e os percursos anteriores. O ensaio de toque verifica que os 24 cartões do cenário estão visíveis e que selecionar operacionais na equipa já carregada não faz novos pedidos ao serviço de dados.
 
 A cache dos recursos visuais passa para `cid-resgate-f6-01`. Para confirmar a atualização da aplicação instalada, testar num iPhone com uma configuração de homologação separada. Verificar os gestos junto à barra inferior, a abertura e o fecho do teclado, a leitura no exterior e os registos de cada perfil. Mantêm-se as migrações anteriores, sem alterações de permissões ou de base de dados nesta fase.

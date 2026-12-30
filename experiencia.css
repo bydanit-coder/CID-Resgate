@@ -31,7 +31,7 @@ body{min-height:100vh}
 .resumo-dia{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--sub);font-size:.85rem;font-weight:600;margin:-2px 0 6px;flex-wrap:wrap}
 #rm{margin:0 0 12px;overflow-wrap:anywhere}
 #myStatus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-#myStatus>.repetir,#myStatus>.empty,.area-manobras.unica>*,.area-manobras>.reg-tele{grid-column:1/-1}
+#myStatus>.repetir,#myStatus>.empty,#myStatus .reg-cartao:only-of-type,.area-manobras>.reg-tele{grid-column:1/-1}
 .reg-cartao{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:72px;padding:13px;border:1px solid var(--line);background:var(--tile);color:var(--navy);text-align:left;box-shadow:0 2px 4px #0e345009}
 .reg-cartao:enabled:hover,#resultadosFicha button:hover,.tele-chip:hover,.pos-escolhas button:enabled:hover{border-color:var(--blue);background:var(--soft)}
 .reg-cartao:disabled{background:var(--soft);box-shadow:none;opacity:1;cursor:default}

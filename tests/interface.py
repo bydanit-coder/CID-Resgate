@@ -201,83 +201,63 @@ def operacao_movel():
     p.emulate_media(reduced_motion='no-preference', contrast='more')
     verificar_barra(p, True)
     p.evaluate("""() => {
-        tables.manobras.push(...[3,4,5,6,7,8,9,10,11,12].map(id=>({
+        tables.manobras.push(...Array.from({length:22},(_,i)=>i+3).map(id=>({
             id,nome:id===3 ? 'Elevação em corda' : 'Teste ' + id,ativo:true
         })))
         st.movesDirty=true
     }""")
     p.tap('[data-x=reg]')
-    p.wait_for_selector('#soDisponiveis')
-    assert p.inner_text('#contaManobras') == '12 de 12'
+    p.wait_for_selector('#myStatus [data-manobra="24"]')
+    def lista_completa(painel, seletor):
+        assert not painel.locator('.filtro-area, input[type=search], #soDisponiveis, #contaManobras, .sem-resultados').count()
+        assert painel.locator('.area-manobras h3:visible').all_text_contents()==['Resgate com cordas','Teleférico']
+        assert painel.locator('[data-area=cordas] '+seletor+':visible').count()==23
+        assert painel.locator('[data-area=tele] '+seletor+':visible').count()==1
+    reg=p.locator('#reg')
+    lista_completa(reg,'.reg-cartao')
+    assert p.locator('[data-manobra="1"]').is_disabled()
     assert p.locator('.reg-cartao').first.evaluate("e=>getComputedStyle(e).borderLeftWidth") == '2px'
     chamadas=p.evaluate("calls.length")
-    p.tap('#areaReg input[value=tele]')
-    assert p.inner_text('#contaManobras')=='1 de 12' and p.is_visible('#myStatus .reg-tele')
-    p.tap('#areaReg input[value=cordas]')
-    assert p.inner_text('#contaManobras')=='11 de 12' and not p.is_visible('#myStatus .reg-tele')
-    p.tap('#soDisponiveis')
-    assert p.inner_text('#contaManobras')=='10 de 12'
-    p.tap('#areaReg input[value=""]')
-    assert p.inner_text('#contaManobras') == '11 de 12'
-    assert not p.locator('[data-manobra="1"]').is_visible()
-    p.fill('#procurarManobra','elevacao')
-    p.press('#procurarManobra','Enter')
-    assert p.inner_text('#contaManobras') == '1 de 12'
     p.tap('[data-manobra="3"]')
     p.wait_for_timeout(240)
     ok=p.locator('#confirmOk').bounding_box()
     assert ok['y']>p.viewport_size['height']*.75 and ok['height']>=48, ok
     p.tap('#confirmCancel')
     assert p.evaluate("calls.length") == chamadas and p.evaluate('tables.registos.length') == 3
-    assert p.locator('#myStatus .area-manobras h3:visible').all_text_contents()==['Resgate com cordas']
-    p.fill('#procurarManobra','teleferico')
-    assert p.locator('#myStatus .area-manobras h3:visible').all_text_contents()==['Teleférico']
+    lista_completa(reg,'.reg-cartao')
     for num in (2,3,4):
         p.tap('[data-manobra="2"]')
         p.wait_for_selector('#posModal:visible')
         assert p.locator('#posModal button.pos-option:disabled').count() == num-1
         p.tap(f'.pos-option[data-pos="{num}"]')
         p.wait_for_function('n=>tables.registos.length===n && !document.querySelector("#myStatus[aria-busy]")',arg=num+2)
-    assert p.locator('#semManobra').is_visible()
-    assert p.inner_text('#contaManobras') == '0 de 12'
-    assert not p.locator('#myStatus .area-manobras h3:visible').count()
+    lista_completa(reg,'.reg-cartao')
+    assert p.locator('[data-manobra="2"]').is_disabled()
     p.clock.set_fixed_time(datetime.datetime(2026,12,29,0,1,tzinfo=datetime.timezone.utc))
     p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     p.wait_for_selector('[data-manobra="2"]:enabled')
-    assert p.is_checked('#soDisponiveis') and p.inner_text('#contaManobras') == '1 de 12'
-    p.fill('#procurarManobra','inexistente')
-    p.tap('#limparManobras')
-    assert p.inner_text('#contaManobras') == '12 de 12' and not p.is_checked('#soDisponiveis')
+    lista_completa(reg,'.reg-cartao')
+    assert p.locator('[data-manobra="1"]').is_enabled()
     p.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
     verificar_barra(p, True)
     historico=p.locator('#historicoMeu').bounding_box()
     assert historico['y']+historico['height'] <= p.locator('#tabs').bounding_box()['y']
     p.tap('[data-x=team]')
-    p.wait_for_selector('#procurarEquipa')
+    p.wait_for_selector('#teams .team-card-tall')
+    equipa=p.locator('#team')
+    lista_completa(equipa,'.team-card')
     chamadas=p.evaluate('calls.length')
-    pct=p.inner_text('#ringPct')
-    assert '24 avaliações' in p.inner_text('#teamReadiness')
-    p.tap('#areaEquipa input[value=tele]')
-    assert p.locator('#teams .team-card:visible').count()==1 and p.is_visible('#teams .team-card-tall')
-    assert p.inner_text('#ringPct') == pct
-    p.tap('#areaEquipa input[value=cordas]')
-    assert p.locator('#teams .team-card:visible').count()==11
-    p.fill('#procurarEquipa','elevacao')
-    assert p.locator('#teams .team-card:visible').count()==1
-    assert p.locator('#teams .area-manobras h3:visible').all_text_contents()==['Resgate com cordas']
-    assert p.inner_text('#ringPct') == pct
-    p.fill('#procurarEquipa','inexistente')
-    p.tap('#limparPesquisaEquipa')
-    assert p.locator('#teams .team-card:visible').count()==12 and p.is_checked('#areaEquipa input[value=""]')
+    assert '48 avaliações' in p.inner_text('#teamReadiness')
     p.tap('#filtroEquipa summary')
     p.locator('.team-user-check[data-u="u1"]').check()
-    assert '12 avaliações' in p.inner_text('#teamReadiness')
+    assert '24 avaliações' in p.inner_text('#teamReadiness')
+    lista_completa(equipa,'.team-card')
     assert p.evaluate("calls.length") == chamadas
     assert p.evaluate("tables.registos.length") == 6
     p.set_viewport_size(dict(width=844,height=390))
     verificar_barra(p, False)
     p.close()
-    print('Toque, barra, contraste, filtros, posições e mudança de dia OK')
+    print('24 manobras nos dois separadores, toque, barra, contraste, posições e mudança de dia OK')
 
 def testar_rede():
     p = init('operacional')
@@ -544,10 +524,7 @@ with sync_playwright() as pw:
     assert meu.locator('.ip-item').count()==15
     assert 'Teleférico' not in meu.locator('.ip-saida').inner_text()
     meu.locator('.ip > summary').click()
-    p.fill('#procurarManobra','inexistente')
-    assert p.locator('#semManobra').is_visible()
-    p.fill('#procurarManobra','elevacao')
-    assert p.locator('.reg-cartao:visible').count() == 1
+    assert p.locator('#myStatus .reg-cartao:visible').count() == 17
     for acao in ['Escape','Cancel','Ok']:
         p.click('[data-manobra="3"]')
         assert p.evaluate('tables.registos.length') == 3
@@ -564,7 +541,7 @@ with sync_playwright() as pw:
     assert p.locator('#historicoMeu[open]').is_visible() and 'Elevação em corda' in p.inner_text('#mine')
     p.locator('#historicoMeu summary').click()
     p.wait_for_timeout(330)
-    p.fill('#procurarManobra','')
+    assert p.locator('#myStatus .reg-cartao:visible').count() == 17
     p.evaluate('window.scrollTo(0,480)')
     p.wait_for_timeout(240)
     verificar_barra(p, True)
@@ -577,7 +554,7 @@ with sync_playwright() as pw:
     p.click('#reg [data-repetir-painel]')
     p.wait_for_selector('[data-manobra="4"]')
     assert p.evaluate('tables.registos.length') == 4
-    print('Pesquisa, navegação e confirmação OK')
+    print('Lista completa, navegação e confirmação OK')
     p.close()
     # O relógio de Lisboa avança com o ecrã sempre aberto e uma pessoa selecionada.
     p = init('chefe_cordas', relogio=True)

@@ -121,23 +121,9 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 #totalHoje{min-height:44px;padding:0 11px;background:var(--blue-soft);border-radius:8px;margin-left:6px;text-decoration:none}
 #totalHoje:hover{box-shadow:inset 0 0 0 1px var(--arrow)}
 .reg-grid{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(335px,1fr);grid-template-rows:auto 1fr;gap:var(--gap);align-items:start}
-.reg-grid>*,#reg .ip,#historicoMeu,#app #rf .pesquisa{min-width:0;margin:0}
+.reg-grid>*,#reg .ip,#historicoMeu{min-width:0;margin:0}
 #rf{grid-column:1;grid-row:1/3}
-#pesquisaManobras{margin-bottom:8px}
-.filtro-area{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:var(--faint);margin:0 0 10px}
-.filtro-area label{position:relative;display:grid;min-width:0;cursor:pointer}
-.filtro-area input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.filtro-area span{display:grid;place-items:center;min-height:44px;background:transparent;color:var(--navy);border-radius:7px;font-size:.84rem;font-weight:700}
-.filtro-area input:checked+span{background:var(--action);color:white}
-.filtro-area input:focus-visible+span{outline:2px solid var(--blue);outline-offset:1px}
 #mineArea{margin-bottom:10px}
-.filtro-linha,.filtro-linha label{display:flex;align-items:center;gap:8px;min-height:44px}
-.filtro-linha{justify-content:space-between;margin-top:3px;color:var(--sub);font-size:.875rem}
-.filtro-linha label{cursor:pointer;font-size:.92rem;font-weight:600}
-.filtro-linha input{margin:0;width:20px;height:20px;min-height:20px;accent-color:var(--action)}
-.sem-resultados{display:grid;justify-items:center;gap:10px;padding:20px;text-align:center;color:var(--sub)}
-.sem-resultados button{max-width:210px}
-#team #pesquisaEquipa{margin:12px 0}
 #team .team-filter-chip{padding:4px 8px;gap:7px;min-height:48px;font-size:.94rem}
 #team .team-filter-chip input{width:18px;height:18px;min-height:18px;min-width:18px;accent-color:var(--action)}
 #teamUserFilter{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
@@ -166,7 +152,6 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 #myStatus{gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
 .area-manobras{display:grid;grid-column:1/-1;min-width:0;gap:inherit;grid-template-columns:inherit}
 .area-manobras+.area-manobras{margin-top:8px}
-.area-manobras.hide+.area-manobras{margin-top:0}
 #app .area-manobras>h3{grid-column:1/-1;display:flex;align-items:center;gap:12px;color:var(--navy);font-size:.92rem;line-height:1.35}
 .area-manobras>h3::after{content:"";height:1px;flex:1;background:var(--line)}
 #batchMoves .area-manobras>h3{padding:10px 13px}

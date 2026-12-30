@@ -2,9 +2,6 @@ import { aplicavel, interno } from "./prontidao.js";
 import { formatDate, isSpecialMove } from "./utils.js";
 import { nomePosicao } from "./instrucao.js";
 
-export const normalizar = valor => String(valor ?? "").trim().normalize("NFD")
-  .replace(/\p{M}/gu,"").toLocaleLowerCase("pt-PT");
-
 export function situacaoHoje(manobra, rows, data) {
   const posicoes = new Set(rows.filter(r => String(r.manobra_id) === String(manobra.id) &&
     r.realizado_em === data).map(r=>r.posicao));

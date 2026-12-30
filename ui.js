@@ -1,5 +1,5 @@
 import {ler} from "./resiliencia.js";
-import { normalizar, situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
+import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
 import { inicioJanela, frequencias } from "./instrucao.js";
@@ -196,46 +196,6 @@ function porArea(itens, desenhar, especial=isSpecialMove) {
   ).join("");
 }
 
-// A pesquisa restringe apenas os cartões já carregados, nunca o índice nem o histórico.
-function filtrarCartoes(lista, botoes, seletor, titulo, termo, disponiveis=false) {
-  const filtro = normalizar(termo);
-  const grupos = lista.querySelectorAll(".area-manobras");
-  const total = lista.querySelectorAll(seletor).length;
-  const mostrarAreas = total>6 && grupos.length>1;
-  botoes.classList.toggle("hide",!mostrarAreas);
-  if (!mostrarAreas) botoes.querySelector("input").checked = true;
-  const area = botoes.querySelector("input:checked").value;
-  let visiveis = 0;
-  for (const grupo of grupos) {
-    const incluir = !area || area === grupo.dataset.area;
-    let n = 0;
-    for (const card of grupo.querySelectorAll(seletor)) {
-      const visivel = incluir && (!disponiveis || !card.disabled) &&
-        (!filtro || normalizar(card.querySelector(titulo).textContent).includes(filtro));
-      card.classList.toggle("hide",!visivel);
-      if (visivel) n++;
-    }
-    grupo.classList.toggle("hide",n === 0);
-    grupo.classList.toggle("unica",n === 1);
-    visiveis += n;
-  }
-  return {visiveis,total};
-}
-
-export function filtrarManobras() {
-  const disponiveis = $("soDisponiveis").checked;
-  const {visiveis,total} = filtrarCartoes($("myStatus"),$("areaReg"),"[data-manobra]","strong",$("procurarManobra").value,disponiveis);
-  $("contaManobras").textContent = `${visiveis} de ${total}`;
-  $("semManobra").classList.toggle("hide", !total || visiveis>0);
-  $("semManobra").querySelector("span").textContent = disponiveis
-    ? "Sem manobras disponíveis com estes filtros." : "Nenhuma manobra encontrada.";
-}
-
-export function filtrarEquipa() {
-  const {visiveis,total} = filtrarCartoes($("teams"),$("areaEquipa"),".team-card",".team-name",$("procurarEquipa").value);
-  $("semManobraEquipa").classList.toggle("hide", !total || visiveis>0);
-}
-
 const diasCurtos = n => !Number.isFinite(n) || n<0 ? "—" : n===0 ? "Hoje" : n+" d";
 
 const ultimaPratica = (dt,ref) => {
@@ -272,8 +232,6 @@ export const renderMine = async (force = false) => {
   $("totalHoje").disabled = true;
   $("totalHoje").textContent = "A carregar…";
   $("mineArea").classList.add("hide");
-  $("semManobra").classList.add("hide");
-  $("pesquisaManobras").classList.add("hide");
   $("myStatus").innerHTML = skStatus();
   $("mine").innerHTML = skList(3, 40);
   try {
@@ -333,16 +291,9 @@ const renderMineDom = () => {
   $("totalHoje").disabled = false;
   $("totalHoje").textContent = contagem(diarias.length);
   $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
-  const pesquisa = applicable.length>6;
-  $("rf").parentElement.classList.toggle("lista-longa",pesquisa);
-  $("pesquisaManobras").classList.toggle("hide",!pesquisa);
-  if (!pesquisa) {
-    $("procurarManobra").value="";
-    $("soDisponiveis").checked=false;
-  }
+  $("rf").parentElement.classList.toggle("lista-longa",applicable.length>6);
   $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)))
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
-  filtrarManobras();
 };
 
 const renderTeamUserFilter = () => {
@@ -1547,9 +1498,6 @@ export const renderTeam = async () => {
   const atualizar = state.movesDirty || state.peopleDirty || state.allDirty || !state.allLoaded;
   if (atualizar) {
     $("planoEquipa").replaceChildren();
-    $("semManobraEquipa").classList.add("hide");
-    $("pesquisaEquipa").classList.add("hide");
-    $("areaEquipa").classList.add("hide");
     $("teams").innerHTML = skTeam();
     renderReadiness(null,null);
     $("teamReadiness").textContent = "A atualizar…";
@@ -1565,17 +1513,10 @@ export const renderTeam = async () => {
     renderTeamUserFilter();
     if (emFoco) [...$("teamUserFilter").querySelectorAll("input")].find(x=>x.dataset.u===emFoco)?.focus({preventScroll:true});
     $("teams").innerHTML = cartoesManobras(people) || '<p class="empty">Sem manobras.</p>';
-    const pesquisa = state.moves.length>6;
-    $("pesquisaEquipa").classList.toggle("hide",!pesquisa);
-    if (!pesquisa) $("procurarEquipa").value = "";
-    filtrarEquipa();
     renderReadiness(metrics.pct,metrics);
     painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
-    $("pesquisaEquipa").classList.add("hide");
-    $("areaEquipa").classList.add("hide");
-    $("semManobraEquipa").classList.add("hide");
     $("planoEquipa").replaceChildren();
     $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
     $("teamUserFilter").replaceChildren();
