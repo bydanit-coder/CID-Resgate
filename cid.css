@@ -315,3 +315,12 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 #offlineBanner.show{position:sticky;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;z-index:240}
 #offlineBanner.show~main .mast{position:static;padding-top:0}
 #offlineBanner.show~#novaVersao{padding-top:10px}
+
+.ficha-acesso{border:1px solid var(--line);border-radius:14px;background:var(--white);margin:0 0 16px}
+.ficha-acesso summary{cursor:pointer;color:var(--navy);padding:14px;background:var(--blue-pale);border-radius:13px;font-size:.92rem}
+.ficha-acesso summary span{float:right;color:var(--sub);font-weight:600;font-size:.84rem}
+.ficha-vinculo{padding:14px;display:flex;flex-wrap:wrap;gap:10px;overflow-wrap:anywhere}
+.ficha-vinculo :is(.field,p,small,.msg){width:100%;margin:0}
+.ficha-vinculo button{flex:1 1 144px;min-height:44px}
+.ficha-vinculo small,#opEmailWrap small{display:block;color:var(--sub);line-height:1.45}
+@media(max-width:375px){.ficha-acesso summary span{float:none;display:block;margin:4px 0 0 16px}}

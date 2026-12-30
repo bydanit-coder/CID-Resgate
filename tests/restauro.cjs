@@ -65,6 +65,18 @@ async function ensaiar() {
     await sql(read("tests/permissoes.sql"));
     console.log("Permissões e sucessão OK");
     await sql(read("tests/cursos.sql"));
+    const fase8 = parte => read("db/fase8"+parte+".sql").replace(/^begin;$/m, "").replace(/commit;\s*$/, "");
+    await sql(`SAVEPOINT identidade;
+      select pg_temp.sessao(null);
+      create temp table antes_treinos as table public.registos;
+      create temp table antes_cursos as table public.cursos_historico;
+      create temp table antes_audit as table public.auditoria;`);
+    await sql(fase8("a"));
+    await sql("update public.profiles set matricula=numero_operacional::integer where role<>'chefe_cordas'");
+    await sql(fase8("b"));
+    await sql(read("tests/identidade.sql"));
+    await sql("ROLLBACK TO identidade");
+    console.log("Identidade, histórico, sucessão e acessos OK");
     console.log("Cursos e revalidações OK");
     await sql(`
       INSERT INTO public.operacional_manobra(user_id,manobra_id,atribuido_por)

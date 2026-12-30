@@ -4,7 +4,7 @@ import { nomePosicao } from "./instrucao.js";
 
 const hora=new Intl.DateTimeFormat("pt-PT",{timeZone:"Europe/Lisbon",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const campos={
-  numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
+  matricula:"Matrícula",numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
   curso_ru:"RU",curso_ra:"RA",curso_rt:"RT",so_teleferico:"Só Teleférico",tele_posicao:"Posição",
   quartel:"Quartel",turno_origem:"Turno de origem",veio_cid:"Origem CID",nome:"Nome",
   realizado_em:"Treino",posicao:"Posição",manobra_id:"Manobra",user_id:"Operacional",especial:"Especial",
@@ -79,7 +79,9 @@ export function prepararAuditoria(hist,treinos,eventos,pessoas) {
         detalhes.push(legenda+" · "+valor(k,v));
       }
     }
-    if (alterado && de.email!==para.email) detalhes.push("Endereço de e-mail alterado");
+    if (ficha && alterado && (de.auth_id??null)!==(para.auth_id??null))
+      detalhes.push(!para.auth_id ? "Acesso retirado" : de.auth_id ? "Conta substituída" : "Conta associada");
+    else if (alterado && de.email!==para.email) detalhes.push("Endereço de e-mail alterado");
     const movId=para.manobra_id||de.manobra_id;
     const objeto=movId?para._manobra||de._manobra||mov(movId):!ficha?para.nome||de.nome:"";
     const inativo=ficha&&alterado&&de.ativo!==false&&para.ativo===false;

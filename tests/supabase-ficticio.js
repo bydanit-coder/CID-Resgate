@@ -1,13 +1,13 @@
 const params = new URLSearchParams(location.search),
   role = params.get("r") || "operacional",
-  user = { id: "u1", email: "teste@example.invalid" };
+  user = { id: "login1", email: "teste@example.invalid" };
 const turnos = [1, 2, 3, 4].map((id) => ({ id, nome: "T" + id })),
   manobras = [
     { id: 1, nome: "Progressão em corda", ativo: true },
     { id: 2, nome: "Resgate em Teleférico", ativo: true, especial: true },
   ];
 const profiles = [1, 2, 3, 4, 5].map((i) => ({
-  id: "u" + i,
+  id: "u" + i, auth_id: "login" + i, matricula: 8100 + i,
   numero_operacional: String(9100 + i),
   turno_id: Math.max(i - 1, 1),
   ativo: true,
@@ -17,7 +17,7 @@ const profiles = [1, 2, 3, 4, 5].map((i) => ({
   email: "exemplo" + i + "@example.invalid",
 }));
 if (role === "chefe_cordas") {
-  profiles.push({ id: "c", email: "teste@example.invalid", nome: "Chefia Teste", ativo: true, role });
+  profiles.push({ id: "c", auth_id:"c", email: "teste@example.invalid", nome: "Chefia Teste", ativo: true, role });
   user.id = "c";
 } else if (role === "gestor") profiles[0].gestor = true;
 else if (role === "inativo") profiles[0].ativo = false;
@@ -99,8 +99,8 @@ function table(t) {
     },
     single() { one=true; return q; },
     update(valores) {
-      if (t!=="profiles" || valores.ativo!==true || Object.keys(valores).length!==1) throw Error("Alteração inesperada");
-      reativar=true;
+      if (t!=="profiles" || valores.ativo!==true || valores.matricula || valores.email || valores.auth_id) throw Error("Alteração inesperada");
+      reativar=valores;
       return q;
     },
     maybeSingle() {
@@ -134,6 +134,12 @@ function table(t) {
         });
         rows = [...group.values()];
       }
+      if (ins && t==="profiles") {
+        if (role!=="chefe_cordas" || !ins.matricula || ins.id || ins.auth_id || ins.email) throw Error("Ficha inválida");
+        const id="f"+ins.matricula;
+        rows.push({...ins,id,auth_id:null,email:null});
+        return resolve({data:{id},error:null});
+      }
       if (up || ins) {
         const arr = up || ins;
         let result = [];
@@ -163,7 +169,7 @@ function table(t) {
       if (reativar) {
         if (!one||!cond.length||count!==1||role!=="chefe_cordas") throw Error("Reativação inválida");
         window.escritas++;
-        rows[0].ativo=true;
+        Object.assign(rows[0],reativar);
         return resolve({data:{id:rows[0].id},error:null});
       }
       if (apagar) {
@@ -187,6 +193,13 @@ function table(t) {
 window.pending = {};
 async function rpc(name, args = {}) {
   calls.push([name, args.p_acao]);
+  if (name==="cid_acesso") {
+    const p=profiles.find(x=>x.id===args.p_ficha);
+    if (!p || role!=="chefe_cordas" || p.auth_id!==args.p_anterior) throw Error("Acesso inválido");
+    p.email=args.p_email;
+    p.auth_id=p.email ? "conta-"+p.email.split("@")[0] : null;
+    return {error:null};
+  }
   if (name === window.failed) return { error: { message: "Falha simulada." } };
   if (name === "cid_convite") {
     if (args.p_acao === "preparar")
@@ -196,7 +209,7 @@ async function rpc(name, args = {}) {
   }
   if (name === "cid_gerir") {
     const p=profiles.find(r=>r.id===args.p_uid);
-    if (role!=="chefe_turno" || !p || p.role!=="operacional" || p.turno_id!==1 || p.id===user.id)
+    if (role!=="chefe_turno" || !p || p.role!=="operacional" || p.turno_id!==1 || p.auth_id===user.id)
       return {error:{message:"Sem permissão."}};
     if (args.p_acao==="gestor") p.gestor=args.p_valor;
     else if (args.p_acao==="ativo" && !args.p_valor) p.ativo=false;
@@ -208,7 +221,7 @@ async function rpc(name, args = {}) {
     return {
       data: profiles
         .filter((p) => p.turno_id === 1 && p.ativo)
-        .map(({ curso_rt, email, curso_ru, ...p }) => ({ ...p, tem_rt: !!curso_rt })),
+        .map(({ curso_rt, email, curso_ru, auth_id, matricula, ...p }) => ({ ...p, tem_rt: !!curso_rt })),
     };
   if (name === "cid_estado") return { data: tables.registos };
   if (name === "cid_backup")
@@ -235,7 +248,7 @@ export function createClient() {
       signOut: async () => ({ error: null }),
       signInWithPassword: async () => ({ data: { user }, error: null }),
       resetPasswordForEmail: async () => ({ error: { message: "Simulado" } }),
-      signUp: async () => ({ data: { user: { id: "fake" } } }),
+      signUp: async () => { calls.push(["signUp"]); return { data: { user: { id: "fake" } } }; },
     },
   };
 }

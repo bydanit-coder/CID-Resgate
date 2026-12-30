@@ -78,7 +78,7 @@ export const registos = controloRegistos({
 
 export const insertRecords = async rows => {
   const hoje = localDateKey();
-  const validas = rows.map(r=>({...r,criado_por:state.user?.id,realizado_em:toDateKey(r.realizado_em),posicao:r.posicao??null}));
+  const validas = rows.map(r=>({...r,criado_por:state.profile?.id,realizado_em:toDateKey(r.realizado_em),posicao:r.posicao??null}));
   if (!validas.length || validas.some(r=>!r.user_id || r.manobra_id==null || r.manobra_id==="" ||
     !r.realizado_em || r.realizado_em>hoje)) {
     return {error:new Error("Revê a data e os elementos selecionados. Nada foi enviado."),naoEnviado:true};
@@ -144,7 +144,7 @@ export const loadPeople = async (force = false) => {
       ? await ler(()=>db.rpc("cid_equipa"))
       : await fetchAllPages((from, to) =>
       db.from("profiles")
-        .select("id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
+        .select("id,matricula,auth_id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
         .order("numero_operacional").order("id")
         .range(from, to)
     );
@@ -156,10 +156,10 @@ export const loadPeople = async (force = false) => {
     const t = visibleTurnoId();
     if (t != null) {
       people = people.filter(p =>
-        (p.turno_id === t || p.id === state.user?.id) && p.role !== "chefe_cordas"
+        (p.turno_id === t || p.id === state.profile?.id) && p.role !== "chefe_cordas"
       );
     }
-    if (!people.some(p => p.id === session.id)) throw new Error("Acesso alterado. Volta a entrar.");
+    if (!people.some(p => p.id === state.profile.id)) throw new Error("Acesso alterado. Volta a entrar.");
     state.people = people;
     state.specialAssignments = new Set(people.filter(p => p.ativo && (p.tem_rt || p.curso_rt)).map(p => String(p.id)));
     state.peopleDirty = false;
@@ -190,30 +190,21 @@ export const signupCordas = async ({ email }) => {
   return { error: null };
 };
 
-export const signupOperacional = async ({ numero, email, turno, externo = false, quartel = null, turnoOrigem = null, sendLink = true }) => {
-  const tmp = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "tmp-cordas-signup" }
-  });
-  const rand = crypto.randomUUID();
-  const { data, error } = await tmp.auth.signUp({
-    email,
-    password: rand,
-    options: { data: externo ? { numero_operacional: numero, role: "externo" } : { numero_operacional: numero, turno_id: turno } }
-  });
-  if (error) return { error };
-  if (!data?.user?.id) return { error: new Error("Conta por confirmar. Revê os dados antes de repetir.") };
-  if (data.session) await tmp.auth.signOut({ scope: "local" });
-  const { error: e2 } = await db.from("profiles").insert(
-    externo
-      ? { id: data.user.id, numero_operacional: numero, email, role: "externo", quartel: quartel || null, turno_origem: turnoOrigem || null, turno_id: null, ativo: true }
-      : { id: data.user.id, numero_operacional: numero, email, role: "operacional", turno_id: turno, ativo: true }
-  ).select("id").single();
-  if (e2) return { error: new Error("Não foi possível confirmar o perfil. Confere o e-mail e as contas existentes antes de repetir.") };
-  if (sendLink) {
-    const { error: linkError } = await sendFirstAccessLink(email);
-    if (linkError) return { error: new Error("Perfil criado. O envio falhou. Abre a ficha e usa Reenviar link."), created: true };
+// A ficha já existe antes de se iniciar qualquer operação de autenticação.
+export const gerirAcesso = async (p, email) => {
+  const sessao = state.user;
+  if (email) {
+    const { error } = await signupCordas({ email });
+    if (error) return { error: new Error("Não foi possível preparar a conta. Verifica o endereço e tenta novamente na ficha.") };
   }
-  return { error: null };
+  if (state.user !== sessao) throw new Error("Sessão alterada.");
+  const { error } = await withTimeout(db.rpc("cid_acesso", {
+    p_ficha:p.id, p_anterior:p.auth_id ?? null, p_email:email
+  }));
+  if (error) return { error };
+  if (!email || state.user !== sessao) return {};
+  const { error: envio } = await sendFirstAccessLink(email);
+  return { envio };
 };
 
 export const loadExternos = async () => [];
@@ -259,7 +250,7 @@ export const loadMyData = async (force = false) => {
     const { data, error } = await fetchAllPages((from, to) =>
       db.from("registos")
         .select("id,realizado_em,manobra_id,posicao,manobras(nome)", { count: "exact" })
-        .eq("user_id", session.id)
+        .eq("user_id", state.profile.id)
         .order("realizado_em", { ascending: false }).order("id", { ascending: false })
         .range(from, to)
     );
@@ -295,7 +286,7 @@ export const loadMyData = async (force = false) => {
 
 // A criação de perfis é reservada à chefia. Nunca criar um perfil no início de sessão.
 export const loadProfile = async (user) => {
-  const { data, error } = await ler(()=>db.from("profiles").select("*").eq("id", user.id).maybeSingle());
+  const { data, error } = await ler(()=>db.from("profiles").select("*").eq("auth_id", user.id).maybeSingle());
   if (error) throw error;
   return data;
 };

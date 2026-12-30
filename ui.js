@@ -229,8 +229,8 @@ const ultimaPratica = (dt,ref) => {
 
 const cartaoRegisto = (m, meus, ref, atual) => {
   const tele = isSpecialMove(m);
-  const dt = meus.latestAll.get(pairKey(state.user.id,m.id));
-  const rt = tele && teleferico(state.user.id,meus.telePosData,ref);
+  const dt = meus.latestAll.get(pairKey(state.profile.id,m.id));
+  const rt = tele && teleferico(state.profile.id,meus.telePosData,ref);
   const cor = tele ? rt.cor : estadoFromRecord(dt)[0];
   const subtitulo = tele ? percentagem(rt.valor)+" de prontidão" : ultimaPratica(dt,ref);
   const acao = atual.feito ? "Registada" : tele ? "Posição" : "Registar";
@@ -309,9 +309,9 @@ export const rerenderMinePage = () => {
 
 const renderMineDom = () => {
   rerenderMinePage();
-  const applicable = applicableMovesForUser(state.user?.id);
+  const applicable = applicableMovesForUser(state.profile?.id);
   const ref = localDateKey(), meus = criarEstado();
-  for (const r of state.myRows) acumular(meus, { ...r, user_id:state.user.id }, ref);
+  for (const r of state.myRows) acumular(meus, { ...r, user_id:state.profile.id }, ref);
   if (state.profile && interno(state.profile)) {
     painelInstrucao("planoMeu", [state.profile], { meu:true, estado:meus, ref });
   }
@@ -321,7 +321,7 @@ const renderMineDom = () => {
   $("totalHoje").disabled = false;
   $("totalHoje").textContent = contagem(diarias.length);
   $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
-  const meuPerfil = state.people.find(p=>String(p.id)===String(state.user.id));
+  const meuPerfil = state.people.find(p=>String(p.id)===String(state.profile.id));
   resumoProntidao(true,meuPerfil ? [meuPerfil] : [],meus,ref);
   $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)),isSpecialMove,true)
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
@@ -898,7 +898,7 @@ function painelInstrucao(id,pessoas,{meu=false,ficha=false,soTele=false,turno=nu
   const autorizado = meu || comando || gestao;
   const manobras = soTele ? state.moves.filter(isSpecialMove) : state.moves;
   const ids = pessoas.map(p=>p.id);
-  const meus = meu ? state.myRows.map(r=>({...r,user_id:sessao.id})) : [];
+  const meus = meu ? state.myRows.map(r=>({...r,user_id:state.profile.id})) : [];
   const confirmar = () => {
     if (sessao !== state.user || !node.isConnected || (comando && !isCordas()) ||
         (!meu && !comando && !isChefeTurno() && !state.profile?.gestor))
@@ -981,7 +981,7 @@ export const renderCordasTurnos = async () => {
   if (state.fichaUser!=null || !isCordas()) return;
   box.innerHTML = `
     <h2>Turnos</h2>
-    <div class="pesquisa"><input id="procurarFicha" type="search" inputmode="numeric" autocomplete="off" placeholder="Procurar por número operacional" aria-label="Procurar por número operacional"></div>
+    <div class="pesquisa"><input id="procurarFicha" type="search" inputmode="numeric" autocomplete="off" placeholder="Número operacional ou matrícula" aria-label="Número operacional ou matrícula"></div>
     <div id="resultadosFicha" class="hide" aria-live="polite"></div>
     <div id="listaTurnos">
     <div class="lista-turnos-grid">
@@ -1042,6 +1042,8 @@ export const renderCordasTurnos = async () => {
 
     <details class="novo-op"><summary>Adicionar operacional</summary>
     <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
+      <div class="field"><label>Matrícula<input id="opMat" inputmode="numeric" maxlength="4" placeholder="4 algarismos" autocomplete="off"></label></div>
+      <div class="field"><label>Nome<input id="opNome" maxlength="96" autocomplete="off"></label></div>
       <div class="field"><label>Número operacional<input id="opNum" inputmode="numeric" maxlength="4"></label></div>
       <div class="field"><label>Turno</label>
         <div style="display:flex;align-items:center;gap:10px">
@@ -1050,14 +1052,15 @@ export const renderCordasTurnos = async () => {
         </div>
       </div>
       <div class="field hide" id="opQuartelWrap"><label>Quartel<input id="opQuartel" type="text" placeholder="Quartel de origem"></label></div>
-      <div class="field"><label>E-mail<input id="opEmail" type="email" placeholder="nome.sobrenome@cm-lisboa.pt"></label></div>
+      <div class="field" id="opEmailWrap"><label>E-mail de acesso (opcional)<input id="opEmail" type="email" autocomplete="off" placeholder="nome.sobrenome@cm-lisboa.pt"></label>
+        <small>Deixa em branco para criar só a ficha. Podes associar uma conta mais tarde.</small></div>
       <button id="opAdd" class="primary" type="button">+ Registar operacional</button>
     </div>
     </details>
     </div>
     <div id="tum" class="msg" role="alert"></div>`;
   const pesquisa = $("procurarFicha"), resultados = $("resultadosFicha");
-  const membros = [...selecionar(state.people),...extAll];
+  const membros = state.people.filter(p=>p.role!=="chefe_cordas");
   pesquisa.value = state.pesquisaFicha || "";
   pesquisa.oninput = () => {
     const termo = pesquisa.value.trim();
@@ -1065,10 +1068,10 @@ export const renderCordasTurnos = async () => {
     $("listaTurnos").classList.toggle("hide",!!termo);
     resultados.classList.toggle("hide",!termo);
     if (!termo) { resultados.replaceChildren(); return; }
-    const encontrados = membros.filter(p=>String(p.numero_operacional || "").includes(termo));
-    resultados.innerHTML = encontrados.map(p=>`<button type="button" class="ficha-btn" data-u="${escape(p.id)}">
-      <strong>N.º ${escape(p.numero_operacional)}</strong>
-      <span>${p.role==="externo"?"Externo":"T"+escape(p.turno_id)} <b aria-hidden="true">›</b></span></button>`).join("") ||
+    const encontrados = membros.filter(p=>[p.numero_operacional,p.matricula].some(n=>String(n || "").includes(termo)));
+    resultados.innerHTML = encontrados.map(p=>`<button type="button" class="ficha-btn" ${p.ativo?`data-u="${escape(p.id)}"`:`data-retomar-mat="${escape(p.matricula)}"`}>
+      <strong>N.º ${escape(p.numero_operacional)} · Mat. ${escape(p.matricula)}</strong>
+      <span>${!p.ativo?"Reativar":p.role==="externo"?"Externo":"T"+escape(p.turno_id)} <b aria-hidden="true">›</b></span></button>`).join("") ||
       '<p class="empty">Nenhum operacional encontrado.</p>';
   };
   pesquisa.oninput();
@@ -1260,7 +1263,7 @@ const teleMove = state.moves.find(m => isSpecialMove(m));
 if (teleMove) await loadTelePosData(teleMove.id);
 await loadCursoHist(uid);
 if (state.fichaUser!==uid || !isCordas()) return;
-const nome = nomeFromEmail(p.email) || p.nome || "";
+const nome = p.nome || nomeFromEmail(p.email) || "";
 const moves = state.moves.filter(m => !isSpecialMove(m) && !p.so_teleferico);
 const rows = moves.map(m => {
   const dt = state.latestAll.get(pairKey(p.id, m.id));
@@ -1300,7 +1303,6 @@ box.innerHTML = `
       ${isExterno ? `
         <button id="fichaOrigem" ${mi}>Turno</button>
         <button id="fichaNum" ${mi}>Alterar número</button>
-        <button id="fichaLink" ${mi}>Reenviar link</button>
         ${p.turno_id
           ? `<button id="fichaRemoverCID" ${mi}>Remover da CID</button>`
           : `<button id="fichaImport" ${mi}>Importar para a CID</button>`}
@@ -1308,7 +1310,6 @@ box.innerHTML = `
       ` : `
         <button id="fichaTurno" ${mi}>Trocar de turno</button>
         <button id="fichaNum" ${mi}>Alterar número</button>
-        <button id="fichaLink" ${mi}>Reenviar link</button>
         ${isCordas() && p.role === "operacional"
           ? `<button id="fichaChief" ${mi}>★ Chefe de turno</button>`
           : ""}
@@ -1333,6 +1334,20 @@ box.innerHTML = `
     </div>
   ` : ""}
 </div>
+<details class="ficha-acesso">
+  <summary><strong>Matrícula ${escape(p.matricula)}</strong><span>${isExterno?"Acesso suspenso":p.auth_id?"Conta associada":"Sem conta"}</span></summary>
+  <div class="ficha-vinculo">
+    ${p.auth_id ? `<p>Conta associada <strong>${escape(p.email)}</strong></p>` : ""}
+    ${isExterno ? `<p>Os externos ficam sem acesso à app. A ficha mantém os treinos e cursos.</p>` : `
+      <div class="field"><label>${p.auth_id?"Novo e-mail de acesso":"E-mail de acesso"}<input id="emailAcesso" type="email" autocomplete="off" placeholder="nome.sobrenome@cm-lisboa.pt"></label></div>
+      <button id="ligarConta" class="primary" type="button">${p.auth_id?"Substituir conta":"Associar conta"}</button>
+      ${p.auth_id ? '<button id="fichaLink" type="button" class="secondary">Reenviar link</button>' : ""}
+    `}
+    ${p.auth_id ? '<button id="retirarConta" class="secondary mi-danger" type="button">Retirar acesso</button>' : ""}
+    <small>O histórico permanece na ficha, mesmo sem conta.</small>
+    <div id="msgAcesso" class="msg" role="alert"></div>
+  </div>
+</details>
 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px">
   ${ curso("RA", "curso_ra", !!p.curso_ra, !p.curso_ru && !p.curso_ra)
   + curso("RU", "curso_ru", !!p.curso_ra, false)
@@ -1581,7 +1596,7 @@ export const syncCustomDate = () => {
 const starGold = (p) => p.role === "chefe_turno" ? `<span style="display:inline-flex;color:var(--yellow);font-size:1rem;line-height:1" title="Chefe de turno">★</span>` : "";
 const starGestor = (p) => {
   if (p.role !== "operacional" || p.ativo === false) return "";
-  if (!isChefeTurno() || state.profile?.turno_id !== p.turno_id || p.id === state.user.id) return "";
+  if (!isChefeTurno() || state.profile?.turno_id !== p.turno_id || p.id === state.profile.id) return "";
   const filled = !!p.gestor;
   const color = filled ? "var(--red)" : "var(--sub)";
   const title = filled ? "Tem acesso à Gestão — tocar para retirar" : "Sem acesso à Gestão — tocar para dar";
@@ -1610,7 +1625,7 @@ export const renderUsers = () => {
     return ordem==="menor" ? x-y : y-x;
   });
   container.innerHTML = ativos.map(p => {
-    const nome = nomeFromEmail(p.email) || p.nome || "";
+    const nome = p.nome || nomeFromEmail(p.email) || "";
     const num = escape(p.numero_operacional || "—"), valor = valores.get(p.id);
     const papel = p.role==="chefe_turno" ? "Chefe de turno" : p.role==="externo" ? "Externo" : p.gestor ? "Gestor" : "Operacional";
     const manobras = applicableMovesForUser(p.id).filter(m => !isSpecialMove(m));
@@ -1621,7 +1636,7 @@ export const renderUsers = () => {
       return `<div class="g-pratica"><i class="dot ${dot}"></i><strong>${escape(m.nome)}</strong><small>${quando}</small></div>`;
     }).join("");
     const rt = tele.length && state.specialAssignments.has(String(p.id));
-    const chefe = isChefeTurno() && p.id!==state.user.id && p.role==="operacional" && state.profile.turno_id===p.turno_id;
+    const chefe = isChefeTurno() && p.id!==state.profile.id && p.role==="operacional" && state.profile.turno_id===p.turno_id;
     return `<details class="surface g-pessoa" data-pessoa="${p.id}" ${abertos.has(String(p.id))?"open":""}>
       <summary><span class="g-numero">${num}</span>
       <span class="g-identidade"><strong>${escape(nome || papel)}</strong>${nome?`<small>${papel}</small>`:""}${p.so_teleferico?"<small>Só Teleférico</small>":""}</span>
