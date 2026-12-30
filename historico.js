@@ -1,6 +1,7 @@
-import { hoje } from "./datas.js";
+import { prazos, JANELA } from "./instrucao.js";
+import { hoje, iso } from "./datas.js";
 import { isSpecialMove } from "./utils.js";
-import { criarEstado, acumular, interno, prontidao, aplicavel, resultado } from "./prontidao.js";
+import { criarEstado, acumular, interno, prontidao, aplicavel, resultado, media, posicoes, teleferico } from "./prontidao.js";
 
 // Um registo de treino tem dia, sem hora. Vale a composição no fim desse dia em Lisboa.
 // A falta de uma cadeia auditável é assinalada, sem inventar uma data de transferência.
@@ -62,58 +63,84 @@ export function historico({ people, moves, turnos, eventos, referencia = hoje() 
   return { consultar, composicao };
 }
 
-export function relatorio(hist, registos, periodo) {
+// O efetivo é o de cada data de corte. A atividade segue o turno do dia do treino.
+export function relatorio(hist, registos, periodo, turno="") {
   const { inicio, fim, cortes } = periodo;
+  const inclui = id => !turno || String(id)===String(turno);
   const regs = registos.filter(r => r.realizado_em <= fim)
     .sort((a,b) => a.realizado_em.localeCompare(b.realizado_em));
-  const estado = criarEstado();
-  let i=0, estimado=false;
-  const series = new Map();
-  let ultimo;
-  for (const [coluna,corte] of cortes.entries()) {
-    const { key } = corte;
+  const estado = criarEstado(), series = new Map(), evolucao=[];
+  let i=0, ultimo;
+  for (const [coluna,{key}] of cortes.entries()) {
     while (i < regs.length && regs[i].realizado_em <= key) acumular(estado,regs[i++],key);
-    const base = hist.composicao(key);
-    estimado ||= base.estimado;
-    const tele = base.moves.filter(isSpecialMove);
-    const per = base.turnos.map(t => {
-      const pessoas = base.people.filter(p => p.turno_id === t.id);
-      const m = prontidao(pessoas,base.moves,estado,key);
-      const rt = prontidao(pessoas,tele,estado,key);
-      if (!series.has(t.id)) series.set(t.id,{ name:t.nome, values:cortes.map(() => null) });
-      const serie = series.get(t.id);
-      serie.name = t.nome;
-      serie.values[coluna] = m.pct;
-      return { t, m, rt };
+    const base=hist.composicao(key);
+    const turnos=base.turnos.filter(t=>inclui(t.id));
+    const people=base.people.filter(p=>inclui(p.turno_id));
+    const moves=base.moves;
+    const geral=prontidao(people,moves,estado,key);
+    evolucao.push({key,pct:geral.pct,estimado:base.estimado});
+    const per=turnos.map(t=>{
+      const pessoas=people.filter(p=>p.turno_id===t.id);
+      const m=prontidao(pessoas,moves,estado,key);
+      if (!series.has(t.id)) series.set(t.id,{name:t.nome,values:cortes.map(()=>null)});
+      const serie=series.get(t.id);
+      serie.name=t.nome;
+      serie.values[coluna]=m.pct;
+      return { t,m,pessoas };
     });
-    ultimo = { ...base, per };
+    ultimo={turnos,people,moves,geral,per,estimado:base.estimado};
   }
-  const { people, moves, per, turnos } = ultimo;
-  const geral = prontidao(people,moves,estado,fim);
-  const rt = prontidao(people,moves.filter(isSpecialMove),estado,fim);
-  const risco = geral.individuais.filter(x => x.pct < 50).sort((a,b) => a.valor-b.valor);
-  const risk = moves.map(m => {
-    const elegiveis = people.filter(p => aplicavel(p,m));
-    const bad = elegiveis.filter(p => ["r","k"].includes(resultado(p,m,estado,fim).cor)).length;
-    return { m, bad, n:elegiveis.length };
-  }).filter(x => x.bad).sort((a,b) => b.bad-a.bad).slice(0,5);
+  const { people,moves,per,turnos,geral }=ultimo;
+  const tele=moves.filter(isSpecialMove), cordas=moves.filter(m=>!isSpecialMove(m));
+  for (const linha of per) {
+    linha.rt=prontidao(linha.pessoas,tele,estado,fim);
+    linha.rc=prontidao(linha.pessoas,cordas,estado,fim);
+  }
+  const rt=prontidao(people,tele,estado,fim), rc=prontidao(people,cordas,estado,fim);
+  const risco=geral.individuais.filter(x=>x.pct<50).sort((a,b)=>a.valor-b.valor);
+  const manobras=cordas.map(m=>{
+    const aptos=people.filter(p=>aplicavel(p,m));
+    const praticas=aptos.map(p=>resultado(p,m,estado,fim));
+    const sem=praticas.filter(x=>!x.data).length;
+    const bad=praticas.filter(x=>x.cor==="r"||x.cor==="k").length;
+    return {m,bad,sem,n:aptos.length,valor:media(praticas.map(x=>x.valor))};
+  }).sort((a,b)=>b.bad-a.bad || b.sem-a.sem || a.m.nome.localeCompare(b.m.nome,"pt"));
+  const praticasRT=rt.individuais.map(({p})=>({p,pos:teleferico(p.id,estado.telePosData,fim).pos}));
+  const posicoesRT=posicoes.map((n,i)=>{
+    const itens=praticasRT.map(({p,pos})=>({p,pratica:pos[i]}));
+    return {n,total:itens.length,sem:itens.filter(x=>!x.pratica.data).map(x=>x.p),
+      antigas:itens.filter(x=>x.pratica.data && ["r","k"].includes(x.pratica.cor)).length};
+  });
 
-  const atividade = new Map(turnos.map(t => [t.id,{ nome:t.nome, n:0 }]));
-  let semVinculo=0, totalAct=0;
+  const grupo=nome=>({nome,n:0,participantes:new Set(),dias:new Set()});
+  const atividade=new Map(turnos.map(t=>[t.id,grupo(t.nome)])), total=grupo("");
+  let semVinculo=0, atividadeEstimada=false;
   for (const r of regs) {
-    if (r.realizado_em < inicio) continue;
-    const pessoa = hist.consultar("profiles",r.user_id,r.realizado_em);
-    estimado ||= pessoa.estimado;
-    if (!pessoa.valor) { semVinculo++; continue; }
-    if (!interno(pessoa.valor)) continue;
-    const id = pessoa.valor.turno_id;
+    if (r.realizado_em<inicio) continue;
+    const pessoa=hist.consultar("profiles",r.user_id,r.realizado_em);
+    if (!pessoa.valor) {semVinculo++;continue;}
+    const id=pessoa.valor.turno_id;
+    if (!interno(pessoa.valor)||!inclui(id)) continue;
+    atividadeEstimada ||= pessoa.estimado;
     if (!atividade.has(id)) {
-      const t = hist.consultar("turnos",id,r.realizado_em);
-      atividade.set(id,{ nome:t.valor?.nome || "T"+id, n:0 });
+      const t=hist.consultar("turnos",id,r.realizado_em);
+      atividadeEstimada ||= t.estimado;
+      atividade.set(id,grupo(t.valor?.nome||"T"+id));
     }
-    atividade.get(id).n++;
-    totalAct++;
+    for (const alvo of [atividade.get(id),total]) {
+      alvo.n++;
+      alvo.participantes.add(String(r.user_id));
+      alvo.dias.add(r.realizado_em);
+    }
   }
-  return { geral, rt, per, risco, risk, atividade:[...atividade.values()], semVinculo, totalAct,
-    series:[...series.values()].filter(s => s.values.some(v => v != null)), estimado };
+  const contar=g=>({nome:g.nome,n:g.n,dias:g.dias.size,participantes:g.participantes.size});
+  const semTreino=geral.individuais.map(x=>x.p).filter(p=>!total.participantes.has(String(p.id)));
+  const [ano,mes,dia]=fim.split("-").map(Number);
+  const ate=iso(ano,mes,dia+JANELA);
+  const cursos=prazos(people,fim).filter(c=>c.fim && c.fim<=ate)
+    .map(c=>({...c,tipo:c.tipo.toUpperCase(),caducado:c.dias<0}));
+  return {geral,rt,rc,per,risco,manobras,posicoesRT,cursos,ate,semTreino,
+    atividade:[...atividade.values()].map(contar),semVinculo,totalAct:total.n,atividadeTotal:contar(total),
+    evolucao,series:[...series.values()].filter(s=>s.values.some(v=>v!=null)),
+    estimado:atividadeEstimada || evolucao.some(x=>x.estimado),atividadeEstimada,fechoEstimado:ultimo.estimado};
 }

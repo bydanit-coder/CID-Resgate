@@ -54,7 +54,7 @@ function table(t) {
     cols = "",
     sorts = [],
     up = null,
-    ins = null, apagar = false;
+    ins = null, apagar = false, reativar = false;
   const q = {
     select(c) {
       cols = c;
@@ -95,6 +95,12 @@ function table(t) {
     },
     limit(n) {
       hi = n;
+      return q;
+    },
+    single() { one=true; return q; },
+    update(valores) {
+      if (t!=="profiles" || valores.ativo!==true || Object.keys(valores).length!==1) throw Error("Alteração inesperada");
+      reativar=true;
       return q;
     },
     maybeSingle() {
@@ -154,11 +160,17 @@ function table(t) {
       rows = rows.filter((x) => cond.every((f) => f(x)));
       for (const [k, d] of sorts.reverse()) rows.sort((a, b) => (a[k] < b[k] ? -d : a[k] > b[k] ? d : 0));
       const count = rows.length;
+      if (reativar) {
+        if (!one||!cond.length||count!==1||role!=="chefe_cordas") throw Error("Reativação inválida");
+        window.escritas++;
+        rows[0].ativo=true;
+        return resolve({data:{id:rows[0].id},error:null});
+      }
       if (apagar) {
         if (!cond.length) throw Error("Falta a seleção de teste");
         window.escritas++;
         window.tables[t]=window.tables[t].filter(r=>!rows.includes(r));
-        return resolve({ data:null, count, error:null });
+        return resolve({ data:one?rows[0]:null, count, error:null });
       }
       rows = rows
         .slice(lo, Math.min(hi, lo + window.cacheLimit))

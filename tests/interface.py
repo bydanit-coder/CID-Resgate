@@ -526,8 +526,84 @@ def registo_e_equipa():
         p.close()
     print('Prontidão individual e de equipa, atalhos, lista completa, filtros e continuidade após guardar OK')
 
+def relatorios_e_auditoria():
+    import csv
+    p=init('chefe_cordas',390,toque=True)
+    p.evaluate("""() => {
+      const alvo=tables.profiles[1];
+      const depois={...tables.profiles[4],ativo:false};
+      tables.auditoria=[
+        {id:1,tabela:'profiles',operacao:'UPDATE',registo_id:alvo.id,dados_antigos:{...alvo,numero_operacional:"32",turno_id:2},dados_novos:alvo,criado_em:'2026-12-19T10:20:00Z',user_numero:'123'},
+        {id:2,tabela:'profiles',operacao:'UPDATE',registo_id:depois.id,dados_antigos:tables.profiles[4],dados_novos:depois,criado_em:'2026-12-18T10:20:00Z',user_numero:'123'}
+      ];
+      tables.profiles[4]=depois;
+      for(let i=1;i<=26;i++) tables.registos.push({...tables.registos[1],id:100+i,
+        realizado_em:'2026-12-'+String(i).padStart(2,'0'),criado_em:'2026-12-27T23:45:00Z',criado_por:'u2'});
+      window.cacheLimit=7;
+    }""")
+    tab(p,'au')
+    p.wait_for_selector('#auNext')
+    assert p.locator('.ra-entrada').count()==25
+    assert not p.locator('#auRefinar').evaluate('e=>e.open')
+    p.select_option('#rpTurno','1')
+    p.click('#rpGen')
+    p.wait_for_selector('#rpOut .relatorio')
+    assert p.locator('#rpOut [data-quadro=m] tbody tr').count()==1
+    assert p.locator('#rpOut [data-quadro=posicoes] tbody tr').count()==4
+    assert p.locator('#rpOut .indicadores strong').nth(2).inner_text()=='29'
+    antes=p.inner_html('#rpOut')
+    leituras=p.evaluate('calls.length')
+    p.click('#auNext')
+    assert p.locator('.ra-entrada').count()==4
+    p.click('#auRefinar summary')
+    p.select_option('#auTipo','late')
+    p.fill('#auNum','9101')
+    p.fill('#auPor','9102')
+    p.select_option('#auMove','1')
+    assert p.locator('.ra-contagens b').first.inner_text()=='26'
+    with p.expect_download() as ev:
+        p.click('#auCsv')
+    with open(ev.value.path(),encoding='utf-8-sig') as file:
+        linhas=list(csv.reader(file))
+    assert len(linhas)==27 and all(l[2]=='9101' and l[6]=='9102' for l in linhas[1:])
+    p.click('#auLimpar')
+    p.click('[data-auditar=alteracoes]')
+    p.fill('#auNum','32')
+    p.select_option('#auTurno','2')
+    assert '32 → 9102' in p.inner_text('.ra-entradas') and 'T2 → T1' in p.inner_text('.ra-entradas')
+    assert p.locator('.ra-entrada').count()==1 and p.inner_html('#rpOut')==antes
+    assert p.evaluate('calls.length')==leituras
+    p.fill('#auTo','2026-11-30')
+    p.click('#auFilter')
+    assert 'anterior' in p.inner_text('#auMsg') and p.is_disabled('#auCsv')
+    assert not p.is_visible('#auResultados') and p.evaluate('calls.length')==leituras
+    p.click('#rpAudit')
+    p.wait_for_selector('#auNext')
+    assert p.input_value('#auTurno')=='1' and p.input_value('#auTo')=='2026-12-28'
+    assert p.inner_html('#rpOut')==antes
+    p.locator('.audit-del').first.click()
+    assert '910' in p.inner_text('#passModalDesc')
+    p.click('#passModalClose')
+    assert p.evaluate('escritas')==0
+    p.locator('.audit-del').first.click()
+    pwok(p)
+    p.wait_for_selector('#auNext')
+    assert p.evaluate('escritas')==1 and p.evaluate('tables.registos.length')==28
+    assert not p.inner_html('#rpOut') and p.input_value('#auTurno')=='1'
+    p.click('#auLimpar')
+    p.click('[data-auditar=alteracoes]')
+    p.click('.audit-reat')
+    pwok(p)
+    p.wait_for_selector('.audit-reat',state='detached')
+    assert p.evaluate('escritas===2 && tables.profiles[4].ativo')
+    assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
+    p.close()
+    print('Relatórios por turno, histórico, paginação, datas, filtros locais, CSV completo e confirmações OK')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    relatorios_e_auditoria()
     registo_e_equipa()
     gestao_turno()
     p = init('operacional',320)
@@ -778,7 +854,7 @@ with sync_playwright() as pw:
     assert any((row[0] == '2026-12-12' and row[2:5] == ['20', 'T2', 'À data'] and ('[T]' in row[5]) for row in rows))
     p.click('#rpGen')
     p.wait_for_selector('.relatorio')
-    assert 'T2 · 1' in p.inner_text('.relatorio')
+    assert p.locator('#rpOut [data-quadro=atividade] tr').filter(has_text='T2').locator('td').last.inner_text()=='1'
     p.click('#rpPrint')
     assert p.evaluate("window.printed===document.querySelector('#rpOut').innerHTML")
     p.evaluate("document.querySelector('#printArea').innerHTML=printed")

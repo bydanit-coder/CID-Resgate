@@ -1,5 +1,5 @@
-const CACHE_NAME = "cid-resgate-20261230-icone-resgate-1";
-const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./gestao.css","./operacao.css","./tema.js","./icons/cid.svg","./icons/icon-512.png","./icons/resgate.svg","./icons/resgate-180.png","./icons/resgate-192.png","./icons/resgate-512.png","./icons/resgate-maskable-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
+const CACHE_NAME = "cid-resgate-20261230-07";
+const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./gestao.css","./operacao.css","./relatorios.css","./relatorios.js","./auditoria.js","./tema.js","./icons/cid.svg","./icons/icon-512.png","./icons/resgate.svg","./icons/resgate-180.png","./icons/resgate-192.png","./icons/resgate-512.png","./icons/resgate-maskable-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const raiz = new URL("./",self.location).href;
 const entradaAntiga = new URL("./index.html",raiz).href;
 const daApp = k => k.startsWith("cid-resgate-") || k==="t1-app-v14";

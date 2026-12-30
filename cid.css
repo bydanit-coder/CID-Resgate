@@ -168,12 +168,8 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
 .lista-turnos-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,342px),1fr))}
 #tu #procurarFicha{margin:0}
 #tu .pesquisa{max-width:540px}
-.report-tools,.audit-tools{padding:14px;gap:10px;display:flex;align-items:center;flex-wrap:wrap}
-.report-tools>*,.audit-tools>div{flex:1 1 152px;min-width:0}
 #rpMode{flex-basis:110px}
 #rpMonth,#rpYear{flex-basis:196px}
-.report-tools .primary,.report-tools .secondary{flex:0 0 auto;min-width:100px;width:auto}
-.audit-tools>select{flex:1 1 180px}
 .relatorio{padding:12px}
 .modal-content{background:var(--tile);border:1px solid var(--line);overflow:hidden}
 .modal-overlay{background:rgba(3,14,26,.65)}
@@ -209,7 +205,6 @@ html[data-theme=dark] .modo .i:first-child,html:not([data-theme=dark]) .modo .i:
   .geral-indices strong,.geral-indices small{align-self:center;text-align:center}
   .geral-indices strong{font-size:.98rem!important}
   .geral-indices small{font-size:.79rem}
-  .report-tools .primary,.report-tools .secondary{flex:1 0 auto}
   #tabs.comando .tab .i{display:none}
   #tabs .tab{font-size:.82rem}
   #tabs.comando .tab{font-size:.8rem}

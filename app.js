@@ -19,7 +19,7 @@ import {
   renderAuditReport, exportAuditCSV,
   openConfirm, bindConfirmModal,
   renderOverview, renderCordasManobras, renderCordasTurnos, renderOperacionalFicha,
-  limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
+  editarDatasAudit, resetAuditFilters, invalidaRelatorio, limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
 import {
@@ -528,65 +528,73 @@ const bindDelegated = () => {
     const en = e.target.closest(".mv-enable"); if (en) { await handleMvSetAtivo(en, true); return; }
   });
 
-  // Invalidar ao editar. Se esperarmos pela perda de foco, ocultar Imprimir
-  // pode deslocar o botão Gerar entre o início e o fim do clique.
-  $("au").addEventListener("input", (e) => {
-    if (["rpMode","rpMonth","rpYear"].includes(e.target.id)) {
-      $("rpOut").replaceChildren();
-      $("rpPrint").classList.add("hide");
+  const aoEditar=(e)=>{
+    const id=e.target.id;
+    if (["rpMode","rpMonth","rpYear","rpTurno"].includes(id)) {
+      invalidaRelatorio();
+      const anual=$("rpMode").value==="anual";
+      $("rpMesLabel").classList.toggle("hide",anual);
+      $("rpAnoLabel").classList.toggle("hide",!anual);
+    } else if (["auFrom","auTo"].includes(id)) editarDatasAudit();
+    else if (["auNum","auPor","auTurno","auMove","auTipo"].includes(id)) auditPager(0);
+  };
+  $("au").addEventListener("input",e=>{ if(e.target.tagName!=="SELECT") aoEditar(e); });
+  $("au").addEventListener("change",e=>{
+    if(e.target.tagName==="SELECT") aoEditar(e);
+  });
+  const irPara=id=>{
+    $(id).focus({preventScroll:true});
+    $(id).scrollIntoView({block:"start"});
+  };
+  $("au").addEventListener("click", async e=>{
+    const btn=e.target.closest("button");
+    if (!btn||btn.disabled||!isCordas()) return;
+    if (btn.dataset.raIr) return irPara(btn.dataset.raIr);
+    if (btn.dataset.auditar) return setAuditMode(btn.dataset.auditar);
+    if (btn.classList.contains("audit-del")) return handleAuditDelete(btn);
+    if (btn.classList.contains("audit-reat")) return handleAuditReactivate(btn);
+    if (btn.id==="auFilter") return applyAuditFilters();
+    if (btn.id==="auLimpar") return resetAuditFilters();
+    if (btn.id==="auPrev"||btn.id==="auNext") return auditPager(btn.id==="auPrev"?-1:1);
+    if (btn.id==="auCsv") return exportCordasAuditCSV();
+    if (btn.id==="rpPrint") return printReport();
+    if (btn.id==="rpAudit") {
+      const intervalo=$("rpOut").querySelector(".relatorio")?.dataset;
+      if (!intervalo) return;
+      $("auFrom").value=intervalo.inicio;
+      $("auTo").value=intervalo.fim;
+      resetAuditFilters();
+      $("auTurno").value=$("rpTurno").value;
+      irPara("auTitulo");
+      if (await applyAuditFilters()) setAuditMode("manobras");
+      return;
+    }
+    if (btn.id==="rpGen") {
+      const out=$("rpOut"),inputs=[$("rpMode"),$("rpMonth"),$("rpYear"),$("rpTurno")];
+      invalidaRelatorio();
+      setBtnBusy(btn,true,"A gerar…");
+      inputs.forEach(el=>el.disabled=true);
+      try {
+        invalidateMoves(); invalidatePeople(); invalidateAllRegs();
+        const html=await buildCommandReport(...inputs.map(el=>el.value));
+        if (html && out.isConnected && isCordas()) {
+          out.innerHTML=html;
+          $("rpAcoes").classList.remove("hide");
+        }
+      } catch (e) {
+        out.textContent=e instanceof RangeError?e.message:"Relatório indisponível. Confirma a ligação e tenta novamente.";
+      } finally {
+        inputs.forEach(el=>el.disabled=false);
+        setBtnBusy(btn,false);
+      }
+      return;
+    }
+    if (btn.id==="bkExport") {
+      setBtnBusy(btn,true,"A exportar…");
+      await exportBackupJSON();
+      setBtnBusy(btn,false);
     }
   });
-  $("au").addEventListener("change", (e) => {
-    if (e.target.id === "auMode") { setAuditMode(e.target.value); return; }
-    if (e.target.id === "rpMode") {
-      const annual = e.target.value === "anual";
-      $("rpMonth").classList.toggle("hide", annual);
-      $("rpYear").classList.toggle("hide", !annual);
-    }
-  });
-
-$("au").addEventListener("click", async (e) => {
-  if (e.target.closest("#auFilter")) {
-    await applyAuditFilters($("auFrom").value, $("auTo").value, $("auTurno").value, $("auMove")?.value || "", $("auNum")?.value || "");
-    return;
-  }
-  const adel = e.target.closest(".audit-del");
-  if (adel) { await handleAuditDelete(adel); return; }
-  const areat = e.target.closest(".audit-reat");
-  if (areat) { await handleAuditReactivate(areat); return; }
-  if (e.target.closest("#auPrev")) { auditPager(-1); return; }
-  if (e.target.closest("#auNext")) { auditPager(1); return; }
-  if (e.target.closest("#auCsv")) { exportCordasAuditCSV(); return; }
-  if (e.target.closest("#rpGen")) {
-    const btn = e.target.closest("#rpGen");
-    if (btn.disabled) return;
-    setBtnBusy(btn, true, "A gerar…");
-    const out=$("rpOut"), print=$("rpPrint");
-    const inputs=[$("rpMode"),$("rpMonth"),$("rpYear")];
-    print.classList.add("hide"); out.replaceChildren();
-    inputs.forEach(el => el.disabled = true);
-    try {
-      invalidateMoves(); invalidatePeople(); invalidateAllRegs();
-      const html = await buildCommandReport(inputs[0].value, inputs[1].value, Number(inputs[2].value));
-      if (out.isConnected && isCordas()) { out.innerHTML = html; print.classList.remove("hide"); }
-    } catch (e) {
-      out.textContent = e instanceof RangeError ? e.message : "Relatório indisponível. Confirma a ligação e tenta novamente.";
-    } finally {
-      inputs.forEach(el => el.disabled = false);
-      setBtnBusy(btn, false);
-    }
-    return;
-  }
-  if (e.target.closest("#rpPrint")) { printReport(); return; }
-  if (e.target.closest("#bkExport")) {
-    const btn = e.target.closest("#bkExport");
-    if (btn.disabled) return;
-    setBtnBusy(btn, true, "A exportar…");
-    await exportBackupJSON();
-    setBtnBusy(btn, false);
-    return;
-  }
-});
 
   $("tu").addEventListener("click", async (e) => {
   if (e.target.closest("#fichaMenuBtn")) { const m = $("fichaMenu"); if (m) m.classList.toggle("hide"); return; }
@@ -1149,33 +1157,33 @@ const openImportModal = async () => new Promise(resolve => {
   modal.classList.remove("hide");
 });
 
+const toastErroAuditoria=texto=>toast(texto,"err",5000);
 const handleAuditReactivate = async (btn) => {
-  const uid = btn.dataset.u;
+  const uid = btn.dataset.u, sessao=state.user;
   const p = state.people.find(x => String(x.id) === String(uid));
-  if (!p) return M("gm", "Perfil não encontrado.");
-  if (p.ativo !== false) return M("gm", "Este operacional já está ativo.");
+  if (!p) return toastErroAuditoria("Perfil não encontrado.");
+  if (p.ativo !== false) return toastErroAuditoria("Este operacional já está ativo.");
   const clash = state.people.find(x => x.ativo !== false && String(x.numero_operacional) === String(p.numero_operacional) && String(x.id) !== uid);
-  if (clash) return M("gm", `O nº ${p.numero_operacional} já está em uso — altera primeiro o número de um dos dois.`);
+  if (clash) return toastErroAuditoria(`O nº ${p.numero_operacional} já está em uso — altera primeiro o número de um dos dois.`);
   const ok = await openPasswordConfirm("Reativar operacional", `Reativar o nº ${p.numero_operacional} com os dados antigos?`, "Reativar");
-  if (!ok) return;
-  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid).select("id").single();
-  if (error) return M("gm", error.message);
+  if (!ok || !isCordas() || state.user!==sessao || !btn.isConnected) return;
+  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid).eq("ativo",false).select("id").single();
+  if (error) return toastErroAuditoria(error.message);
   invalidatePeople();
   toast(`nº ${p.numero_operacional} reativado.`, "ok", 5000);
-  await applyAuditFilters();
+  await applyAuditFilters(true);
 };
 
 const handleAuditDelete = async (btn) => {
-  const id = btn.dataset.i;
-  const ok = await openPasswordConfirm("Eliminar registo", "Eliminar este registo? A ação fica registada na auditoria.", "Eliminar");
-  if (!ok) return;
+  const id = btn.dataset.i, sessao=state.user;
+  const ok = await openPasswordConfirm("Eliminar registo", `${btn.dataset.desc}. A eliminação fica registada na auditoria.`, "Eliminar");
+  if (!ok || !isCordas() || state.user!==sessao || !btn.isConnected) return;
   const numeric = /^\d+$/.test(id);
   const { error } = await db.from("registos").delete().eq("id", numeric ? Number(id) : id).select("id").single();
-  if (error) return M("gm", error.message);
+  if (error) return toastErroAuditoria(error.message);
   toast("Registo eliminado.", "ok");
   invalidateAllRegs(); invalidateMyRegs();
-  await loadLatestAll(true);
-  await applyAuditFilters();
+  await applyAuditFilters(true);
   if (panelVisible("team")) renderTeam();
   if (panelVisible("reg")) renderMine();
 };

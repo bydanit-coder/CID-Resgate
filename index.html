@@ -259,36 +259,12 @@ input,select{min-height:48px;padding:10px 11px}
   top: -9999px;
 }
 
-/* Indicadores de prontidão e relatório mensal/anual */
-.relatorio{color:var(--ink);font-size:.86rem;line-height:1.45;overflow-wrap:anywhere;min-width:0}
-.relatorio .indicadores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:12px 0}
-.relatorio .indicadores>div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
-.relatorio .indicadores strong,.relatorio .indicadores small{display:block}
-.relatorio .indicadores strong{font-size:1.2rem;font-variant-numeric:tabular-nums}
-.relatorio section{break-inside:avoid}
-.relatorio .indices{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.relatorio .indices :is(th,td){text-align:center;padding:6px 3px;border-bottom:1px solid var(--line)}
-.relatorio .indices th:first-child{text-align:left}
-.relatorio .indices thead{background:var(--blue-soft);display:table-header-group}
-.relatorio .nota-historico{border-left:3px solid var(--yellow);background:var(--yellow-bg);padding:8px}
-.relatorio h3{margin:18px 0 7px;font-size:1rem}
-.relatorio small,.team-text small{color:var(--sub)}
-.relatorio>div:first-child small{color:white}
-.team-text small{display:block;margin-top:4px;font-size:.74rem;font-weight:600}
+.team-text small{color:var(--sub);display:block;margin-top:4px;font-size:.74rem;font-weight:600}
 .team-card .op-chip{flex-wrap:wrap}
 .my-status .mini.rt-pessoal{flex-direction:column;align-items:stretch}
 .my-status .mini.rt-pessoal span{justify-content:center}
 .my-status .mini.rt-pessoal strong{flex:auto}
-@media screen and (max-width:560px){
-  .relatorio .indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .relatorio .indices{font-size:.74rem}
-  .relatorio .indices :is(th,td){padding:5px 2px}
-}
 @media print {
-  .relatorio{font-size:9pt}
-  .relatorio tr,.relatorio h3{break-inside:avoid}
-  .relatorio h3{break-after:avoid}
-
   body > * { display: none !important; }
   #printArea {
     display: block !important;
@@ -361,6 +337,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./cid.css">
 <link rel="stylesheet" href="./gestao.css">
 <link rel="stylesheet" href="./operacao.css">
+<link rel="stylesheet" href="./relatorios.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
@@ -658,11 +635,11 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>6. Relatórios e Auditoria</h4>
 <ul>
-<li>O relatório mensal ou anual calcula a prontidão no último dia do período, até hoje. A atividade é atribuída ao turno no dia do treino. A auditoria permite recuperar alterações de turno, número e manobra. As estimativas ficam assinaladas.</li>
-<li>Usa <strong>Imprimir / PDF</strong> depois de gerar o relatório.</li>
-<li><strong>Auditoria</strong> em dois modos: <em>Manobras</em> (registos efetuados) e <em>Outros Registos</em> (criações, desativações, mudanças de número ou turno, eliminações). Filtros por período, turno, manobra e número.</li>
-<li>Registos introduzidos com data anterior aparecem com <strong>⚠</strong> na coluna <em>Registado</em>; a coluna <em>Por</em> indica quem efetuou cada ação.</li>
-<li>Podes <strong>eliminar registos</strong> e <strong>reativar operacionais</strong> diretamente da auditoria.</li>
+<li>Escolhe o mês ou o ano e a Companhia ou um turno. <strong>Gerar relatório</strong> calcula a prontidão no fecho do período, até hoje. Cada operacional elegível tem o mesmo peso. A atividade conta no turno do dia do treino. Os números podem ser estimados quando falta histórico.</li>
+<li>Usa <strong>Imprimir / PDF</strong> para o relatório ou <strong>Ver período na auditoria</strong> para conferir as datas. A auditoria mostra também os externos. As datas da auditoria são independentes das do relatório.</li>
+<li><strong>Treinos</strong> usa a data da prática. <strong>Registado depois</strong> identifica uma introdução em dia posterior. <strong>Alterações</strong> usa a data e hora da ação em Lisboa e apresenta os valores anteriores e novos, quando disponíveis.</li>
+<li>Depois de alterar o intervalo, usa <strong>Aplicar datas</strong>. Os filtros por turno, número, manobra, autor e tipo de evento são imediatos. O CSV inclui todas as páginas do resultado filtrado.</li>
+<li>Podes eliminar um treino ou reativar um operacional inativo após confirmação. Estas ações invalidam o relatório aberto.</li>
 <li><strong> CSV</strong> exporta a auditoria; <strong>📦 Backup</strong> exporta os dados da aplicação. As contas de autenticação exigem recuperação separada. Guarda os ficheiros em local seguro.</li>
 </ul>
 <h4>7. Transferir chefia</h4>

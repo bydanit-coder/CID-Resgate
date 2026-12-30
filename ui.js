@@ -1,3 +1,5 @@
+import { apresentarRelatorio } from "./relatorios.js";
+import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
 import {ler} from "./resiliencia.js";
 import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
@@ -427,11 +429,6 @@ export const nomeFromEmail = (email) => {
   return used.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(" ");
 };
 
-const auditPosBadge = (r) => {
-  const col = CORES[estadoFromRecord(r.data)[0]];
-  return ` <span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:5px;background:${col.bg};border:1px solid ${col.bd};vertical-align:middle;font-size:.68rem;font-weight:700;color:${col.bd}">${posLabel(r.posicao)}</span>`;
-};
-
 const posLabel = (p) => p === 3 ? "T" : p === 4 ? "VE" : String(p);
 const POS_INFO = { 1: { t: "P1", d: "Posição 1 — Resgatador" }, 2: { t: "P2", d: "Posição 2 — Resgatador" }, 3: { t: "P3", d: "Posição 3 — Terra" } };
 const teleBadge = (p) => {
@@ -603,15 +600,6 @@ export const renderCordasManobras = async () => {
     <div id="mvm" class="msg" role="alert"></div>`;
 };
 
-let lastReportHTML = "";
-let auditRows = [];
-let auditFilters = { from: "", to: "", turno: "", move: "", num: "", mode: "manobras" };
-let auditPage = 1;
-const AUDIT_PAGE = 200;
-let auditAlterRows = [];
-
-const monthStr = () => hoje().slice(0,7);
-
 // Usa o histórico de perfis e manobras exclusivamente na área do Chefe das Cordas.
 const carregarHistorico = async (turnos, referencia) => {
   if (!isCordas()) throw new Error("Sem acesso.");
@@ -627,265 +615,219 @@ const carregarHistorico = async (turnos, referencia) => {
   return historico({ people:state.people, moves:catalogo.data, turnos, eventos:alteracoes.data, referencia });
 };
 
-const loadAuditData = async () => {
-  const turnos = await loadTurnos();
-  await loadMoves();
-  await loadPeople();
-  const from = auditFilters.from || `${monthStr()}-01`;
-  const to = auditFilters.to || localDateKey();
-  const { data, error } = await fetchAllPages((lo,hi) => db.from("registos")
-    .select("id,realizado_em,user_id,manobra_id,criado_em,criado_por,posicao", { count: "exact" })
-    .gte("realizado_em", from)
-    .lte("realizado_em", to)
-    .order("realizado_em", { ascending: false }).order("id").range(lo,hi));
-  if (error) throw error;
-  const pMap = new Map(state.people.map(p => [String(p.id), p]));
-  const hist = await carregarHistorico(turnos, hoje());
-  auditRows = (data || []).map(r => {
-    const pessoa = hist.consultar("profiles",r.user_id,r.realizado_em);
-    const manobra = hist.consultar("manobras",r.manobra_id,r.realizado_em);
-    const p = pessoa.valor || pMap.get(String(r.user_id));
-    const m = manobra.valor || state.moves.find(item => item.id === r.manobra_id);
-    const turno = p?.turno_id == null ? null : hist.consultar("turnos",p.turno_id,r.realizado_em);
-    const estimado = pessoa.estimado || manobra.estimado || turno?.estimado || !pessoa.valor || !manobra.valor;
-    const regDate = r.criado_em ? hoje(new Date(r.criado_em)) : "";
-    return {
-      id: r.id,
-      data: r.realizado_em,
-      regDate,
-      estimado, turno: turno?.valor?.nome || (p?.turno_id ? "T"+p.turno_id : ""),
-      turno_id: p?.turno_id || null,
-      num: p?.numero_operacional || "—",
-      manobra: m?.nome || "—",
-      manobra_id: r.manobra_id, posicao: r.posicao || null,
-      user_id: r.user_id,
-      criador: (pMap.get(String(r.criado_por))?.numero_operacional || pMap.get(String(r.criado_por))?.nome || nomeFromEmail(pMap.get(String(r.criado_por))?.email)) || "—"
+let pedidoAudit=0, pedidoReport=0;
+let auditPage=1, auditMode="manobras", auditData=null;
+const AUDIT_PAGE=25;
+const monthStr=()=>hoje().slice(0,7);
+const icRA=d=>`<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+const opcoes=(lista,legenda)=>`<option value="">${legenda}</option>`+lista.map(([id,nome])=>`<option value="${escape(id)}">${escape(nome)}</option>`).join("");
+const tipoAudit=()=>auditMode==="manobras"
+  ? opcoes([["late","Registados depois"],["estimado","Identificação estimada"]],"Todos")
+  : opcoes([["INSERT","Criações"],["UPDATE","Alterações"],["DELETE","Eliminações"],["reativar","Por reativar"],
+    ["profiles","Fichas"],["manobras","Manobras"],["registos","Treinos"],["turnos","Turnos"],["operacional_manobra","Atribuições"],
+    ["cursos","Cursos"],["teleferico_externos","Externos"]],"Todos");
+
+const baseAuditoria=()=>`<header class="ra-topo"><h2 id="rpTitulo" tabindex="-1">Relatórios</h2>
+  <button type="button" class="ra-link" data-ra-ir="auTitulo">Auditoria ↓</button></header>
+  <section class="surface ra-rel" aria-labelledby="rpNome">
+    <div class="ra-titulo">${icRA("M4 20V4h10l6 6v10H4Z M14 4v6h6 M8 16v-2m4 2v-5m4 5v-2")}<div>
+      <h3 id="rpNome">Relatório de prontidão</h3><small>Atividade, evolução, manobras e validade dos cursos</small></div></div>
+    <div class="ra-periodo">
+      <label>Período<select id="rpMode"><option value="mensal">Mensal</option><option value="anual">Anual</option></select></label>
+      <label id="rpMesLabel">Mês<input type="month" id="rpMonth" min="2000-01" max="${monthStr()}" value="${monthStr()}"></label>
+      <label id="rpAnoLabel" class="hide">Ano<input type="number" id="rpYear" min="2000" max="${hoje().slice(0,4)}" value="${hoje().slice(0,4)}"></label>
+      <label>Âmbito<select id="rpTurno"><option value="">Companhia</option></select></label>
+      <button id="rpGen" class="primary" type="button">Gerar relatório</button>
+    </div>
+    <div id="rpAcoes" class="ra-acoes hide">
+      <button id="rpPrint" class="secondary" type="button">Imprimir / PDF</button>
+      <button id="rpAudit" class="ra-link" type="button">Ver período na auditoria ↓</button>
+    </div></section>
+  <div id="rpOut" aria-live="polite"></div>
+  <header class="ra-topo"><h2 id="auTitulo" tabindex="-1">Auditoria</h2>
+    <button class="ra-link" type="button" data-ra-ir="rpTitulo">Relatórios ↑</button></header>
+  <section class="surface ra-audit" aria-labelledby="auTitulo">
+    <div class="ra-datas">
+      <label>Início<input type="date" id="auFrom" value="${monthStr()}-01" max="${hoje()}"></label>
+      <label>Fim<input type="date" id="auTo" value="${hoje()}" max="${hoje()}"></label>
+      <button id="auFilter" class="secondary" type="button">Aplicar datas</button>
+      <button id="auCsv" class="secondary" type="button" disabled>${icRA("M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5")} CSV</button>
+    </div>
+    <p id="auMsg" role="status"></p>
+    <div id="auPainel" class="hide">
+      <div id="auMode" class="ra-vistas" role="group" aria-label="Tipo de auditoria">
+        <button type="button" data-auditar="manobras" aria-pressed="true">Treinos <span></span></button>
+        <button type="button" data-auditar="alteracoes" aria-pressed="false">Alterações <span></span></button>
+      </div>
+      <details class="ra-refinar" id="auRefinar">
+        <summary>${icRA("M3 5h18l-7 8v5l-4 2v-7Z")}<b>Filtrar resultados</b><span id="auAtivos"></span></summary>
+        <div class="ra-filtros">
+        <label>Turno<select id="auTurno"></select></label>
+        <label>N.º operacional<input id="auNum" inputmode="numeric" placeholder="Todos" maxlength="12" type="search"></label>
+        <label id="auMoveLabel">Manobra<select id="auMove"></select></label>
+        <label>Autor<input type="search" id="auPor" placeholder="Todos" maxlength="65"></label>
+        <label>Mostrar<select id="auTipo">${tipoAudit()}</select></label>
+        <button id="auLimpar" class="ra-link" type="button">Limpar filtros</button>
+      </div></details>
+      <div id="auResultados"></div>
+    </div>
+  </section>`;
+export const invalidaRelatorio=()=>{
+  pedidoReport++;
+  $("rpOut")?.replaceChildren();
+  $("rpAcoes")?.classList.add("hide");
+  $("printArea")?.replaceChildren();
+};
+export const limparRelatorios=()=>{
+  invalidaRelatorio();
+  pedidoAudit++;
+  auditPage=1; auditMode="manobras"; auditData=null;
+};
+
+const filtrosLocais=()=>({turno:$("auTurno").value,num:$("auNum").value,por:$("auPor").value,
+  tipo:$("auTipo").value,move:auditMode==="manobras"?$("auMove").value:""});
+const atuaisAudit=()=>filtrarAuditoria(auditData[auditMode],filtrosLocais());
+const entradaAudit=r=>{
+  const treino=auditMode==="manobras";
+  const quando=treino?(r.reg?formatDate(r.reg)+(r.hora?" · "+r.hora:""):"Sem data"):r.hora;
+  const pessoa=[r.num==="—"?"":"N.º "+r.num,r.turno].filter(Boolean).join(" · ")||"—";
+  const rotulo=treino?`${r.desc} · ${pessoa} · ${formatDate(r.data)}`:"";
+  return `<li class="ra-entrada">
+    <div class="ra-quando"><b>${formatDate(r.data)}</b><small>${treino?"Registo · ":""}${quando}</small>
+      ${r.late?'<span class="ra-atraso">Registado depois</span>':""}</div>
+    <div class="ra-oque"><strong>${escape(r.desc)}</strong>
+      ${r.detalhes?.length?`<ul>${r.detalhes.map(d=>`<li>${escape(d)}</li>`).join("")}</ul>`:""}</div>
+    <div class="ra-quem"><b>${escape(pessoa)}${r.estimado?" *":""}</b><small>Por ${escape(r.por)}</small></div>
+    ${r.delId!=null?`<button class="secondary audit-del" data-i="${escape(r.delId)}" data-desc="${escape(rotulo)}" type="button" aria-label="Eliminar registo · ${escape(rotulo)}" title="Eliminar registo">${icRA("M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 10v7m4-7v7")}</button>`:""}
+    ${r.reatId!=null?`<button class="secondary audit-reat" data-u="${escape(r.reatId)}" type="button">Reativar</button>`:""}
+  </li>`;
+};
+const renderAuditTable=()=>{
+  if (!auditData || !isCordas()) return;
+  const treino=auditMode==="manobras",rows=atuaisAudit();
+  const paginas=Math.max(1,Math.ceil(rows.length/AUDIT_PAGE));
+  auditPage=Math.min(Math.max(1,auditPage),paginas);
+  const start=(auditPage-1)*AUDIT_PAGE;
+  const metrica=(valor,legenda)=>`<div><b>${valor}</b><span>${legenda}</span></div>`;
+  const filtros=filtrosLocais();
+  const marcas=[filtros.turno&&$("auTurno").selectedOptions[0].textContent,filtros.num.trim()&&"N.º "+filtros.num,
+    filtros.move&&$("auMove").selectedOptions[0].textContent,filtros.por.trim()&&"Por "+filtros.por,
+    filtros.tipo&&$("auTipo").selectedOptions[0].textContent].filter(Boolean);
+  $("auAtivos").textContent=marcas.join(" · ");
+  $("auCsv").disabled=!rows.length;
+  $("auResultados").innerHTML=`<div class="ra-contagens" role="status">
+    ${metrica(rows.length,treino?"Registos":"Eventos")}
+    ${treino?metrica(new Set(rows.map(r=>r.uid)).size,"Participantes")+metrica(new Set(rows.map(r=>r.data)).size,"Dias de treino")+metrica(rows.filter(r=>r.late).length,"Registados depois"):
+        metrica(rows.filter(r=>r.op==="INSERT").length,"Criações")+metrica(rows.filter(r=>r.op==="UPDATE").length,"Alterações")+metrica(rows.filter(r=>r.op==="DELETE").length,"Eliminações")}</div>
+    <p class="ra-explica">${formatDate($("auFrom").value)} a ${formatDate($("auTo").value)} · ${treino?"Por data de treino, incluindo externos.":"Por data e hora da ação em Lisboa."}${rows.some(r=>r.estimado)?" * Identificação estimada.":""}</p>
+    ${rows.length?`<ul class="ra-entradas">${rows.slice(start,start+AUDIT_PAGE).map(entradaAudit).join("")}</ul>`:'<p class="empty">Sem resultados para estas datas e filtros.</p>'}
+    ${paginas>1?`<div class="ra-paginas">
+      <button id="auPrev" class="secondary" type="button" ${auditPage===1?"disabled":""}>Anterior</button>
+      <span>${auditPage} / ${paginas}</span>
+      <button id="auNext" class="secondary" type="button" ${auditPage===paginas?"disabled":""}>Seguinte</button></div>`:""}`;
+};
+
+export function setAuditMode(mode) {
+  if(!auditData || !["manobras","alteracoes"].includes(mode)) return;
+  if (mode!==auditMode) {
+    auditMode=mode;
+    $("auTipo").innerHTML=tipoAudit();
+  }
+  $("auMoveLabel").classList.toggle("hide",mode!=="manobras");
+  for (const b of $("auMode").querySelectorAll("button")) {
+    b.setAttribute("aria-pressed",String(b.dataset.auditar===mode));
+    b.querySelector("span").textContent=auditData[b.dataset.auditar].length;
+  }
+  auditPage=1;
+  renderAuditTable();
+}
+export const auditPager=delta=>{
+  auditPage=delta?auditPage+delta:1;
+  renderAuditTable();
+  if (delta) {
+    const origem=$("auResultados").querySelector("li");
+    if (origem) { origem.tabIndex=-1; origem.focus({preventScroll:true}); origem.scrollIntoView({block:"start"}); }
+  }
+};
+export const resetAuditFilters=()=>{
+  for(const id of ["auTurno","auNum","auMove","auPor","auTipo"]) $(id).value="";
+  auditPager(0);
+};
+export const editarDatasAudit=()=>{
+  pedidoAudit++;
+  auditData=null;
+  $("auPainel").classList.add("hide");
+  $("auCsv").disabled=true;
+  $("auMsg").textContent=validarIntervalo($("auFrom").value,$("auTo").value)||"Aplica as datas para atualizar os resultados.";
+};
+export async function applyAuditFilters(aposEscrita=false) {
+  if (!isCordas()||!$("auFrom")) return false;
+  if (aposEscrita) invalidaRelatorio();
+  const from=$("auFrom").value,to=$("auTo").value,user=state.user;
+  editarDatasAudit();
+  const pedido=pedidoAudit;
+  if (validarIntervalo(from,to)) return false;
+  $("auMsg").textContent="A consultar a auditoria…";
+  const valido=()=>user===state.user && isCordas() && pedido===pedidoAudit;
+  try {
+    const [turnos,,treinos,eventos]=await Promise.all([loadTurnos(),loadPeople(),
+      fetchAllPages((lo,hi)=>db.from("registos")
+        .select("id,realizado_em,user_id,manobra_id,criado_em,criado_por,posicao",{count:"exact"})
+        .gte("realizado_em",from).lte("realizado_em",to).order("realizado_em",{ascending:false}).order("id").range(lo,hi)),
+      fetchAllPages((lo,hi)=>db.from("auditoria")
+        .select("id,tabela,operacao,registo_id,dados_antigos,dados_novos,criado_em,user_id,user_numero",{count:"exact"})
+        .gte("criado_em",inicioLisboa(from)).lt("criado_em",inicioLisboa(nextDateKey(to)))
+        .order("criado_em",{ascending:false}).order("id").range(lo,hi))]);
+    if(!valido()) return false;
+    if(treinos.error||eventos.error) throw new Error("Auditoria indisponível.");
+    const hist=await carregarHistorico(turnos,hoje());
+    if(!valido()) return false;
+    auditData=prepararAuditoria(hist,treinos.data,eventos.data,state.people);
+    const moves=new Map(auditData.manobras.map(r=>[r.move,r.nome]));
+    const preencher=(id,lista,label)=>{
+      const el=$(id),valor=el.value;
+      el.innerHTML=opcoes(lista,label);
+      if ([...el.options].some(o=>o.value===valor)) el.value=valor;
     };
-  });
-};
-
-const loadAuditAlterations = async () => {
-  const from = auditFilters.from || `${monthStr()}-01`;
-  const to = auditFilters.to || localDateKey();
-  const start = inicioLisboa(from), end = inicioLisboa(nextDateKey(to));
-  const { data, error } = await fetchAllPages((lo,hi) => db.from("auditoria").select("*", { count: "exact" })
-    .gte("criado_em",start).lt("criado_em",end)
-    .order("criado_em", { ascending: false }).order("id").range(lo,hi));
-  if (error) throw error;
-  auditAlterRows = data;
-};
-
-const alterPersonId = (a) => a.tabela === "registos" ? ((a.dados_antigos && a.dados_antigos.user_id) || (a.dados_novos && a.dados_novos.user_id)) : a.registo_id;
-
-const describeAlter = (a) => {
-  const op = String(a.operacao || "").toUpperCase();
-  const old = a.dados_antigos || {}, nw = a.dados_novos || {};
-  const numRaw = nw.numero_operacional || old.numero_operacional;
-  const num = numRaw ? `nº ${numRaw}` : (nw.nome || old.nome || nomeFromEmail(nw.email || old.email) || "—");
-  const roleLbl = (r) => r === "externo" ? "externo" : r === "chefe_turno" ? "chefe de turno" : r === "chefe_cordas" ? "Chefe das Cordas" : "operacional";
-  if (a.tabela === "profiles") {
-    if (op === "INSERT") return `${num} criado (${roleLbl(nw.role)})`;
-    if (op === "DELETE") return `${num} removido`;
-    if (old.ativo !== nw.ativo) {   const base = nw.ativo === false ? `${num} desativado` : `${num} reativado`;   const trocouNum = old.numero_operacional !== nw.numero_operacional ? ` (nº ${old.numero_operacional || "—"} → ${nw.numero_operacional || "—"})` : "";   return base + trocouNum; }
-    if (old.role !== nw.role) {
-      if (nw.role === "chefe_cordas") return `${num} assume a Chefia das Cordas`;
-      if (old.role === "chefe_cordas") return `${num} deixa a Chefia das Cordas`;
-      if (nw.role === "chefe_turno") return `${num} promovido a Chefe de turno ${nw.turno_id ? "T" + nw.turno_id : ""}`;
-      if (old.role === "chefe_turno" && nw.role === "operacional") return `${num} passa a operacional`;
-      if (nw.role === "externo") return `${num} tornado externo (${nw.quartel || "—"}${nw.turno_origem ? " · " + nw.turno_origem : ""})`;
-      if (old.role === "externo" && nw.role === "operacional") return `${num} importado para a CID ${nw.turno_id ? "T" + nw.turno_id : ""}`;
-      return `${num} · papel: ${roleLbl(old.role)} → ${roleLbl(nw.role)}`;
+    const ts=turnos.map(t=>[t.id,t.nome]);
+    preencher("auTurno",ts,"Todos");
+    if ($("rpTurno").options.length===1) preencher("rpTurno",ts,"Companhia");
+    preencher("auMove",[...moves].sort((a,b)=>a[1].localeCompare(b[1],"pt")),"Todas");
+    $("auPainel").classList.remove("hide");
+    $("auMsg").textContent="";
+    setAuditMode(auditMode);
+    return true;
+  } catch {
+    if (valido()) {
+      auditData=null;
+      $("auMsg").textContent="Auditoria indisponível. Tenta novamente em Aplicar datas.";
     }
-    if (old.numero_operacional !== nw.numero_operacional) return `nº ${old.numero_operacional} → ${nw.numero_operacional}`;
-    if (old.turno_id !== nw.turno_id) return `${num} · mudança de turno ${old.turno_id ? "T" + old.turno_id : "—"} → ${nw.turno_id ? "T" + nw.turno_id : "—"}`;
-    if (old.curso_rt !== nw.curso_rt) return `${num} · Curso RT → ${nw.curso_rt || "(limpo)"}`;
-    if (old.curso_ru !== nw.curso_ru) return `${num} · Curso RU → ${nw.curso_ru || "(limpo)"}`;
-    if (old.curso_ra !== nw.curso_ra) return `${num} · Curso RA → ${nw.curso_ra || "(limpo)"}`;
-    if (old.gestor !== nw.gestor) return nw.gestor ? `${num} recebeu acesso à Gestão` : `${num} perdeu o acesso à Gestão`;
-    if (old.so_teleferico !== nw.so_teleferico) return `${num} · "só teleférico" ${nw.so_teleferico ? "ativado" : "removido"}`;
-    return `${num} · perfil alterado`;
+    return false;
   }
-  if (a.tabela === "manobras") {
-    if (op === "INSERT") return `Manobra criada: ${nw.nome || "—"}`;
-    if (op === "DELETE") return `Manobra eliminada: ${old.nome || "—"}`;
-    if (old.nome !== nw.nome) return `Manobra renomeada: ${old.nome} → ${nw.nome}`;
-    if (old.ativo !== nw.ativo) return nw.ativo ? `Manobra reativada: ${nw.nome || old.nome || "—"}` : `Manobra desativada: ${old.nome || nw.nome || "—"}`;
-    return `Manobra alterada: ${nw.nome || old.nome || "—"}`;
-  }
-  if (a.tabela === "registos") {
-    if (op === "DELETE") {
-      const da = a.dados_antigos || {};
-      const mNome = da._manobra || moveLabel(da.manobra_id);
-      const pNome = da._pessoa || "";
-      const data = da.realizado_em ? formatDate(da.realizado_em) : "";
-      return `Registo eliminado: ${mNome}${pNome ? " · nº " + pNome : ""}${data ? " · feito em " + data : ""}`;
-    }
-    if (op === "UPDATE") return `Registo alterado: ${moveLabel((a.dados_novos || {}).manobra_id)} → ${(a.dados_novos || {}).realizado_em || ""}`;
-    return `Registo: ${op}`;
-  }
-  if (a.tabela === "turnos") return old.nome !== nw.nome ? `Turno renomeado: ${old.nome} → ${nw.nome}` : `Turno alterado: ${nw.nome || old.nome || "—"}`;
-  return `${a.tabela} · ${op}`;
+}
+
+export const exportCordasAuditCSV=()=>{
+  if (!isCordas()||!auditData) return;
+  const linhas=atuaisAudit();
+  if (!linhas.length) return;
+  const url=URL.createObjectURL(new Blob([csvAuditoria(linhas)],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");
+  a.href=url;
+  a.download=`auditoria_${auditMode}_${$("auFrom").value}_${$("auTo").value}.csv`;
+  a.click(); setTimeout(()=>URL.revokeObjectURL(url),30000);
 };
-
-const filteredAlter = () => auditAlterRows.filter(a => {
-  const op = String(a.operacao || "").toUpperCase();
-  if (a.tabela === "registos" && op === "INSERT") return false;
-  if (a.tabela === "operacional_manobra") return false;
-  const p = state.people.find(x => String(x.id) === String(alterPersonId(a)));
-  if (auditFilters.turno && (!p || String(p.turno_id) !== auditFilters.turno)) return false;
-  if (auditFilters.num && !(p && String(p.numero_operacional || "").includes(auditFilters.num))) return false;
-  return true;
-});
-const buildAuditCombined = (mode) => {
-  const pById = (id) => state.people.find(x => String(x.id) === String(id));
-  const out = [];
-  if (mode === "manobras") filteredAudit().forEach(r => out.push({
-    sort: (r.data || "") + "T" + (r.id || ""),
-    data: r.data,
-    reg: r.regDate || "",
-    late: !!r.regDate && r.regDate !== r.data,
-    num: r.num, turno:r.turno, estimado:r.estimado,
-    descRaw: r.manobra + (r.posicao ? " [" + posLabel(r.posicao) + "]" : ""),
-    descHtml: escape(r.manobra) + (r.posicao ? auditPosBadge(r) : ""),
-    por: r.criador,
-    delId: r.id,
-    reatId: null
-  }));
-  if (mode === "alteracoes") filteredAlter().forEach(a => {
-    const p = pById(String(alterPersonId(a)));
-    const d = new Date(a.criado_em);
-    const dateStr = isNaN(d) ? "—" : hoje(d);
-    const desc = describeAlter(a);
-    const isDeact = a.tabela === "profiles" && a.dados_novos && a.dados_novos.ativo === false;
-    out.push({
-      sort: a.criado_em,
-      data: dateStr,
-      reg: "",
-      late: false,
-      num: p?.numero_operacional || "—",
-      descRaw: desc,
-      descHtml: escape(desc),
-      por: a.user_numero || pById(String(a.user_id))?.numero_operacional || pById(String(a.user_id))?.nome || nomeFromEmail(pById(String(a.user_id))?.email) || (a.user_id ? "—" : "SQL"),
-      delId: null,
-      reatId: isDeact && p && p.ativo === false ? p.id : null
-    });
-  });
-  out.sort((a, b) => a.sort < b.sort ? 1 : -1);
-  return out;
-};
-export const setAuditMode = (mode) => { auditFilters.mode = mode; renderAuditTable(); };
-
-const filteredAudit = () => auditRows.filter(r => {
-  if (auditFilters.turno && String(r.turno_id) !== auditFilters.turno) return false;
-  if (auditFilters.move && String(r.manobra_id) !== auditFilters.move) return false;
-  if (auditFilters.num && !String(r.num || "").includes(auditFilters.num)) return false;
-  return true;
-});
-
-const renderAuditTable = () => {
-  const mode = auditFilters.mode || "manobras";
-  const rows = buildAuditCombined(mode);
-  const turnoOpts = state.turnos_cache || [];
-  const moveOpts = [...(state.moves || [])];
-  for (const r of auditRows) {
-    if (!moveOpts.some(m => m.id === r.manobra_id)) moveOpts.push({ id:r.manobra_id, nome:r.manobra });
-  }
-  const pages = Math.max(1, Math.ceil(rows.length / AUDIT_PAGE));
-  if (auditPage > pages) auditPage = pages;
-  const pageRows = rows.slice((auditPage - 1) * AUDIT_PAGE, auditPage * AUDIT_PAGE);
-  $("au").innerHTML = `<h2>Relatórios</h2>
-    <div class="report-tools surface">
-      <select id="rpMode" aria-label="Tipo de relatório"><option value="mensal">Mensal</option><option value="anual">Anual</option></select>
-      <input type="month" id="rpMonth" aria-label="Mês" min="2000-01" max="${monthStr()}" value="${monthStr()}">
-      <input type="number" id="rpYear" aria-label="Ano" class="hide" min="2000" max="${hoje().slice(0,4)}" value="${hoje().slice(0,4)}">
-      <button id="rpGen" class="primary" type="button">Gerar</button>
-      <button id="rpPrint" class="secondary hide" type="button">Imprimir / PDF</button>
-    </div>
-    <div id="rpOut" style="margin-top:14px"></div>
-       <h2 style="margin-top:26px">Auditoria</h2>
-    <div class="audit-tools surface">
-      <div style="display:flex;flex-direction:column;gap:2px">
-        <small class="muted" style="font-size:.7rem">Início</small>
-        <input type="date" id="auFrom" value="${auditFilters.from || `${monthStr()}-01`}">
-      </div>
-      <span class="muted" style="align-self:flex-end;padding-bottom:6px">→</span>
-      <div style="display:flex;flex-direction:column;gap:2px">
-        <small class="muted" style="font-size:.7rem">Fim</small>
-        <input type="date" id="auTo" value="${auditFilters.to || localDateKey()}" max="${localDateKey()}">
-      </div>
-      <select id="auTurno" style="align-self:flex-end"><option value="">Todos os turnos</option>${turnoOpts.map(t => `<option value="${t.id}" ${auditFilters.turno == t.id ? "selected" : ""}>${escape(t.nome)}</option>`).join("")}</select>
-      <select id="auMode" style="align-self:flex-end">
-        <option value="manobras" ${mode == "manobras" ? "selected" : ""}>Manobras</option>
-        <option value="alteracoes" ${mode == "alteracoes" ? "selected" : ""}>Outros Registos</option>
-      </select>
-      <button id="auFilter" class="secondary" type="button" style="align-self:flex-end">Filtrar</button>
-      <button id="auCsv" class="secondary" type="button" style="align-self:flex-end">⬇ CSV</button>
-    </div>
-    <p class="muted">${rows.length} registo${rows.length === 1 ? "" : "s"} no período.</p>
-    ${rows.some(r => r.estimado) ? '<small>* Identificação estimada com os dados disponíveis. O histórico está incompleto.</small>' : ""}
-    <div style="max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px">
-      <table style="width:100%;border-collapse:collapse;font-size:.82rem">
-        <thead style="position:sticky;top:0;background:var(--mast);color:white">
-          <tr><th style="padding:8px;text-align:left">Data</th><th style="padding:8px;text-align:left">Registado</th><th style="padding:8px;text-align:left">Nº</th><th style="padding:8px;text-align:left">Manobras e registos</th><th style="padding:8px;text-align:left">Por</th><th style="padding:8px"></th></tr>
-        </thead>
-        <tbody>
-          ${pageRows.map(r => `<tr style="border-top:1px solid var(--line)">
-            <td style="padding:6px 8px">${r.data}</td>
-            <td style="padding:6px 8px">${r.reg ? (r.late ? `<span style="color:var(--yellow);font-weight:700" title="Registo tardio">${r.reg} ⚠</span>` : r.reg) : "—"}</td>
-            <td style="padding:6px 8px">${escape(r.num)}${r.turno ? " · "+escape(r.turno) : ""}${r.estimado ? " *" : ""}</td>
-            <td style="padding:6px 8px">${r.descHtml}</td>
-            <td style="padding:6px 8px">${escape(r.por)}</td>
-            <td style="padding:6px 8px;text-align:center;white-space:nowrap">
-              ${r.delId ? `<button class="secondary audit-del" data-i="${r.delId}" type="button" aria-label="Eliminar registo" title="Eliminar registo" style="min-height:0;padding:2px 8px">🗑</button>` : ""}
-              ${r.reatId ? `<button class="secondary audit-reat" data-u="${r.reatId}" type="button" aria-label="Reativar operacional" title="Reativar operacional" style="min-height:0;padding:2px 8px">↺</button>` : ""}
-            </td>
-          </tr>`).join("") || `<tr><td colspan="6" style="padding:14px;text-align:center;color:var(--muted)">Sem registos.</td></tr>`}
-        </tbody>
-      </table>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-      <button id="auPrev" class="secondary" type="button" ${auditPage <= 1 ? "disabled" : ""}>Anterior</button>
-      <span class="muted">Página ${auditPage} de ${pages}</span>
-      <button id="auNext" class="secondary" type="button" ${auditPage >= pages ? "disabled" : ""}>Seguinte</button>
-    </div>
+export const renderCordasAuditoria=async()=>{
+  if (!state.user||!isCordas()) return false;
+  limparRelatorios();
+  $("au").innerHTML=baseAuditoria()+`
     <h2 style="margin-top:26px">Backup</h2>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button id="bkExport" class="primary" type="button">📦 Exportar backup (JSON)</button>
       <button id="bkExportSql" class="primary" type="button">🗄️ Exportar backup (SQL p/ restore)</button>
     </div>
     <p class="muted" style="margin-top:6px">Cópia das oito tabelas da aplicação. Guarda-a em local seguro. O restauro SQL requer uma base vazia com o mesmo esquema e as identidades de autenticação já repostas.</p>`;
-};
-
-export const limparRelatorios = () => {
-  lastReportHTML = "";
-  auditRows = []; auditAlterRows = [];
-  auditFilters = { from: "", to: "", turno: "", move: "", num: "", mode: "manobras" };
-  state.turnos_cache = [];
-};
-
-export const renderCordasAuditoria = async () => {
-  const session = state.user;
-  auditFilters.from = auditFilters.from || `${monthStr()}-01`;
-  auditFilters.to = auditFilters.to || localDateKey();
-  try {
-    state.turnos_cache = await loadTurnos();
-    await Promise.all([loadAuditData(), loadAuditAlterations()]);
-    if (session === state.user) renderAuditTable();
-  } catch {
-    auditRows = []; auditAlterRows = [];
-    $("au").innerHTML = repetir("au","Auditoria indisponível.");
-  }
-};
-
-export const exportCordasAuditCSV = () => {
-  const rows = buildAuditCombined(auditFilters.mode || "tudo");
-  const L = [["Data", "Registado", "Numero", "Turno", "Identificação", "Descricao", "Por"].map(v => `"${v}"`).join(",")];
-  rows.forEach(r => L.push([r.data, r.reg || "", r.num, r.turno, r.estimado == null ? "" : r.estimado ? "Estimada" : "À data", r.descRaw, r.por].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(",")));
-  const blob = new Blob(["\uFEFF" + L.join("\n")], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = `auditoria_${auditFilters.from || monthStr()}.csv`;
-  a.click(); URL.revokeObjectURL(url);
+  $("auRefinar").open=matchMedia("(min-width:961px)").matches;
+  return applyAuditFilters();
 };
 
 const exportBackup = async (sql) => {
@@ -915,34 +857,28 @@ document.addEventListener("click", e => {
   if (e.target.closest("#bkExportSql")) exportBackup(true);
 });
 
-export const applyAuditFilters = async (from, to, turno, move, num) => {
-  auditFilters.from = from || auditFilters.from;
-  auditFilters.to = to || auditFilters.to;
-  auditFilters.turno = turno || "";
-  auditFilters.move = move || "";
-  auditFilters.num = (num || "").trim();
-  auditPage = 1;
-  try {
-    await Promise.all([loadAuditData(), loadAuditAlterations()]);
-    renderAuditTable();
-  } catch {
-    auditRows = []; auditAlterRows = [];
-    $("au").innerHTML = repetir("au","Auditoria indisponível.");
-  }
-};
-export const auditPager = (delta) => { auditPage += delta; renderAuditTable(); };
-
-export const printReport = () => {
-  let pa = document.getElementById("printArea");
-  if (!pa) { pa = document.createElement("div"); pa.id = "printArea"; document.body.appendChild(pa); }
-  pa.innerHTML = lastReportHTML;
-  // esconde a preview antes de imprimir (evita duplicar)
-  const out = $("rpOut"); const saved = out ? out.style.display : "";
-  if (out) out.style.display = "none";
+export function printReport() {
+  const out=$("rpOut"),area=$("printArea");
+  if (!isCordas()||!out?.querySelector(".relatorio")) return;
+  area.innerHTML=out.innerHTML;
   window.print();
-  // restaura depois
-  setTimeout(() => { if (out) out.style.display = saved; pa.innerHTML = ""; }, 500);
-};
+  // Os navegadores móveis podem devolver o controlo antes do fim da pré-visualização.
+}
+window.addEventListener("afterprint",()=>$("printArea")?.replaceChildren());
+
+export async function buildCommandReport(mode,month,year,turno="") {
+  if (!isCordas()) return;
+  const pedido=++pedidoReport, sessao=state.user, ref=hoje();
+  const intervalo=periodo(mode,month,year,ref);
+  const [turnos]=await Promise.all([loadTurnos(),loadPeople()]);
+  if (!isCordas()||sessao!==state.user||pedido!==pedidoReport) return;
+  const [hist,treinos]=await Promise.all([carregarHistorico(turnos,ref),fetchAllRegistos(intervalo.fim)]);
+  if (!isCordas()||sessao!==state.user||pedido!==pedidoReport) return;
+  const r=relatorio(hist,treinos,intervalo,turno);
+  const nome=turno?(r.per[0]?.t.nome||turnos.find(t=>String(t.id)===turno)?.nome||"Turno"):"";
+  const chefe=state.profile.nome||state.profile.numero_operacional||"Chefe das Cordas";
+  return apresentarRelatorio(r,intervalo,ref,chefe,nome);
+}
 
 const fetchAllRegistos = async fim => {
   const { data,error } = await fetchAllPages((lo,hi) => db.from("registos")
@@ -1007,87 +943,6 @@ function painelInstrucao(id,pessoas,{meu=false,ficha=false,soTele=false,turno=nu
     obterFrequencias:autorizado ? obterFrequencias : null
   });
 }
-
-const TURNOS_COLORS = ["var(--blue)", "var(--green)", "var(--yellow)", "var(--red)"];
-
-const lineChart = (series, labels) => {
-  const W = 560, H = 220, P = 30, n = labels.length;
-  const x = i => P + i * (W - 2 * P) / Math.max(1, n - 1);
-  const y = v => H - P - (v / 100) * (H - 2 * P);
-  let grid = "";
-  [0, 25, 50, 75, 100].forEach(g => { grid += `<line x1="${P}" y1="${y(g)}" x2="${W-P}" y2="${y(g)}" stroke="var(--line)"/><text x="${P-6}" y="${y(g)+3}" font-size="9" fill="var(--sub)" text-anchor="end">${g}</text>`; });
-  const step = Math.ceil(n / 6);
-  const xlab = labels.map((l, i) => i % step === 0 ? `<text x="${x(i)}" y="${H-8}" font-size="9" fill="var(--sub)" text-anchor="middle">${l}</text>` : "").join("");
-  if (!series.length) return '<p>Sem elegíveis durante o período.</p>';
-  const lines = series.map(s => {
-    let path = "", circles = "";
-    s.values.forEach((v,i) => {
-      if (v == null) return;
-      path += (s.values[i-1] == null ? "M" : "L") + x(i) + " " + y(v) + " ";
-      circles += `<circle cx="${x(i)}" cy="${y(v)}" r="2.4" fill="${s.color}"><title>${escape(s.name)} · ${labels[i]} · ${v}%</title></circle>`;
-    });
-    return `<path fill="none" stroke="${s.color}" stroke-width="2" d="${path}"/>${circles}`;
-  }).join("");
-  const legend = series.map(s => `<span style="margin-right:10px"><i style="display:inline-block;width:10px;height:10px;background:${s.color};border-radius:2px"></i> ${escape(s.name)}</span>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grid}${lines}${xlab}</svg><div style="font-size:.75rem">${legend}</div>`;
-};
-
-export const buildCommandReport = async (mode, month, year) => {
-  lastReportHTML = "";
-  const referencia = hoje(), sessao = state.user;
-  const intervalo = periodo(mode,month,year,referencia);
-  const [turnos] = await Promise.all([loadTurnos(),loadPeople()]);
-  const [hist, treinos] = await Promise.all([
-    carregarHistorico(turnos,referencia),fetchAllRegistos(intervalo.fim)
-  ]);
-  if (!isCordas() || state.user !== sessao) throw new Error("Sessão alterada.");
-  const r = relatorio(hist,treinos,intervalo);
-  const series = r.series.map((s,i) => ({...s,color:TURNOS_COLORS[i % TURNOS_COLORS.length]}));
-  const chefe = state.profile?.nome || state.profile?.numero_operacional || "—";
-  const kpi = (l,v) => `<div><strong>${v}</strong><small>${l}</small></div>`;
-  const tabela = campo => `<table class="indices" data-quadro="${campo}">
-    <thead><tr><th>Turno</th><th>Índice</th><th>Elegíveis</th><th>V</th><th>A</th><th>R</th><th>P</th></tr></thead>
-    <tbody>${r.per.map(linha => {
-      const m = linha[campo];
-      return `<tr><th>${escape(linha.t.nome)}</th><td>${percentagem(m.valor)}</td><td>${m.elegiveis}</td>
-        ${["g","y","r","k"].map(c => `<td style="color:${CORES[c].bd}">${m.varp[c]}</td>`).join("")}</tr>`;
-    }).join("")}</tbody></table>`;
-  const cabecalho = `${formatDate(intervalo.inicio)} a ${formatDate(intervalo.fim)}`;
-  lastReportHTML = `<div class="relatorio">
-    <div style="background:var(--mast);color:#fff;padding:14px;border-radius:8px">
-      <strong>Relatório de Prontidão — Resgate por Cordas</strong><br>
-      <small>${cabecalho} · Emitido em ${formatDate(referencia)} · Chefe das Cordas · ${escape(chefe)}</small>
-    </div>
-    <div class="indicadores">
-      ${kpi("Companhia",percentagem(r.geral.valor))}${kpi("Elegíveis",r.geral.elegiveis)}
-      ${kpi("Registos no período",r.totalAct)}${kpi("Teleférico",percentagem(r.rt.valor))}
-    </div>
-    <p>Prontidão em ${formatDate(intervalo.fim)}. ${r.geral.total ? percentagem(100*r.geral.g/r.geral.total) + " das avaliações de manobra a verde." : "Sem elegíveis."} Cada operacional elegível tem o mesmo peso. Externos excluídos. O traço indica que não há elegíveis.</p>
-    ${r.estimado ? '<p class="nota-historico">Histórico parcial. Quando falta o histórico de uma ficha, de um turno ou de uma manobra, usa-se a informação disponível. Os valores desses períodos são estimativas.</p>' : ""}
-    <section><h3>Prontidão por turno</h3>${tabela("m")}
-      <small>V, A, R e P indicam o número de operacionais em verde, amarelo, vermelho e preto, respetivamente.</small>
-    </section>
-    <section><h3>Prontidão no Teleférico · ${elegiveis(r.rt)}</h3>${tabela("rt")}
-      <small>A posição 1 vale 50%. As posições 2, T e VE dividem o restante em partes iguais.</small>
-    </section>
-    <section><h3>Tendência de prontidão · ${mode === "mensal" ? "12 meses" : "5 anos"}</h3>
-      ${lineChart(series, intervalo.cortes.map(c => c.label))}
-    </section>
-    <section><h3>Manobras com mais operacionais a vermelho ou preto</h3>
-    ${r.risk.map(x => `<div style="margin:5px 0">${escape(x.m.nome)} · <strong>${x.bad} de ${x.n}</strong>
-      <div style="height:5px;background:var(--line)"><div style="height:5px;width:${100*x.bad/x.n}%;background:var(--red)"></div></div></div>`).join("") || '<p>Sem ocorrências.</p>'}</section>
-    <h3>Operacionais com prontidão inferior a 50%</h3>
-    <p>${r.risco.map(x => `<span style="display:inline-block;color:${CORES[corIndice(x.valor)].bd};margin:2px 6px">N.º ${escape(x.p.numero_operacional)} · T${escape(x.p.turno_id)} · ${x.pct}%</span>`).join("") || "Nenhum."}</p>
-    <section><h3>Atividade no período</h3>
-    <p>${r.atividade.map(t => `${escape(t.nome)} · <strong>${t.n}</strong>`).join(" &nbsp; ")} </p>
-    <small>Cada posição registada conta uma vez no turno do dia do treino. A análise usa os registos de treino existentes na data de emissão.</small>
-    ${r.semVinculo ? `<p>Registos excluídos por falta de vínculo identificável · ${r.semVinculo}</p>` : ""}
-    </section><section><h3>Observações</h3>
-    <div style="border:1px solid var(--line);border-radius:8px;min-height:60px"></div>
-    <p style="margin-top:30px">_____________________________<br>O Chefe das Cordas</p></section>
-  </div>`;
-  return lastReportHTML;
-};
 
 export const loadTelePosData = async () => {
   await loadLatestAll();
