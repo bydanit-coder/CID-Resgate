@@ -2,6 +2,7 @@
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
  */
+import { renderCordasManobras, limparCatalogo, ocupadoCatalogo } from "./catalogo.js";
 import { ligado } from "./resiliencia.js";
 import { contagem, situacaoHoje, prepararLote, resumoLote } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
@@ -18,7 +19,7 @@ import {
   loadFind, resetFind, updateOnlineStatus, rerenderMinePage,
   renderAuditReport, exportAuditCSV,
   openConfirm, bindConfirmModal,
-  renderOverview, renderCordasManobras, renderCordasTurnos, renderOperacionalFicha,
+  renderOverview, renderCordasTurnos, renderOperacionalFicha,
   editarDatasAudit, resetAuditFilters, invalidaRelatorio, limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
@@ -164,6 +165,7 @@ const startSession = async () => {
 };
 
 const resetAuth = () => {
+  limparCatalogo();
   state.user = null; state.profile = null; state.moves = []; state.people = [];
   state.latestAll = new Map(); state.latestMine = new Map(); state.myRows = []; state.myPage = 1;
   state.pesquisaFicha=""; state.origemTele=false;
@@ -273,44 +275,6 @@ const switchTab = (name,ficha=null) => {
   if (name === "mv") renderCordasManobras();
   if (name === "tu") mostrarTurnos(ficha);
   if (name === "au") renderCordasAuditoria();
-};
-
-const handleMvCreate = async () => {
-  const nome = $("mvNew").value.trim();
-  if (!nome) return M("mvm", "Indica um nome para a manobra.");
-  const ok = await openPasswordConfirm("Nova manobra", `Criar a manobra "${nome}"?`, "Criar");
-  if (!ok) return;
-  const { error } = await db.from("manobras").insert({ nome });
-  if (error) return M("mvm", error.message);
-  invalidateMoves();
-  await renderCordasManobras();
-  M("mvm", "Manobra criada.", "ok");
-};
-
-const handleMvRename = async (btn) => {
-  const novo = await openTextModal("Novo nome da manobra", btn.dataset.n);
-  if (novo === undefined || !novo || !novo.trim()) return;
-  if (novo.trim() === btn.dataset.n) return;
-  const ok = await openPasswordConfirm("Renomear manobra",
-    `Renomear "${btn.dataset.n}" para "${novo.trim()}"?`, "Renomear");
-  if (!ok) return;
-  const { error } = await db.from("manobras").update({ nome: novo.trim() }).eq("id", btn.dataset.i).select("id").single();
-  if (error) return M("mvm", error.message);
-  invalidateMoves();
-  await renderCordasManobras();
-  M("mvm", "Manobra renomeada.", "ok");
-};
-
-const handleMvSetAtivo = async (btn, ativo) => {
-  const ok = await openPasswordConfirm(ativo ? "Reativar manobra" : "Desativar manobra",
-    `${ativo ? "Reativar" : "Desativar"} "${btn.dataset.n}"? ${ativo ? "" : "Os registos existentes são mantidos."}`,
-    ativo ? "Reativar" : "Desativar");
-  if (!ok) return;
-  const { error } = await db.from("manobras").update({ ativo }).eq("id", btn.dataset.i).select("id").single();
-  if (error) return M("mvm", error.message);
-  invalidateMoves();
-  await renderCordasManobras();
-  M("mvm", ativo ? "Manobra reativada." : "Manobra desativada.", "ok");
 };
 
 let registoPendente = null;
@@ -520,13 +484,6 @@ const bindDelegated = () => {
   $("out").onclick = async () => { await db.auth.signOut(); resetAuth(); M("am", "Sessão terminada.", "ok"); };
   $("manualBtn").onclick = () => openSimpleModal(isCordas() ? "manualCordasModal" : isChefeTurno() ? "manualChefeModal" : "manualOperacionalModal");
   document.querySelectorAll("[data-x]").forEach(b => { b.onclick = () => switchTab(b.dataset.x); });
-
-  $("mv").addEventListener("click", async (e) => {
-    if (e.target.closest("#mvAdd")) { await handleMvCreate(); return; }
-    const rn = e.target.closest(".mv-rename"); if (rn) { await handleMvRename(rn); return; }
-    const ds = e.target.closest(".mv-disable"); if (ds) { await handleMvSetAtivo(ds, false); return; }
-    const en = e.target.closest(".mv-enable"); if (en) { await handleMvSetAtivo(en, true); return; }
-  });
 
   const aoEditar=(e)=>{
     const id=e.target.id;
@@ -1046,7 +1003,7 @@ const bindPullToRefresh = () => {
       // Evitar que um gesto apague um lote ou uma ficha em preparação.
       if ((currentTab==="manage" && $("cf").querySelector("input:checked")) ||
           (currentTab==="tu" && document.querySelector(".novo-op[open]")) ||
-          (currentTab==="mv" && $("mvNew")?.value) || currentTab==="au") return;
+          (currentTab==="mv" && ocupadoCatalogo()) || currentTab==="au") return;
       toast("A atualizar…", "info", 1500);
       invalidateAllRegs(); invalidateMyRegs(); invalidateMoves(); invalidatePeople();
       let ok;
@@ -1079,7 +1036,7 @@ let retomaEmCurso=null, ultimaRetoma=0;
 function ocupado(manual) {
   if (registos.emCurso() || registoPendente || document.querySelector(".modal-overlay:not(.hide),.busy") ||
       $("origemModal")?.getClientRects().length || document.querySelector(".panel.on .novo-op[open],.panel.on .ficha-acesso[open]") ||
-      (panelVisible("mv") && $("mvNew")?.value) || (panelVisible("manage") && $("newmove")?.value)) return true;
+      (panelVisible("mv") && ocupadoCatalogo()) || (panelVisible("manage") && $("newmove")?.value)) return true;
   return !manual && (panelVisible("au") ||
     (panelVisible("manage") && ($("cf").querySelector("input:checked") || state.selected.size)));
 }
@@ -1324,19 +1281,6 @@ const openPosModal = (label, feitas=[]) => new Promise(resolve => {
   box.classList.remove("hide");
   updateModalOverflow();
   $("posModalClose").focus();
-});
-
-const openTextModal = (title, current) => new Promise(resolve => {
-  const modal = $("textModal"); const input = $("textModalInput");
-  $("textModalTitle").textContent = title;
-  input.value = current || "";
-  input.placeholder = title;
-  const done = (v) => { modal.classList.add("hide"); resolve(v); };
-  $("textModalOk").onclick = () => done(input.value);
-  $("textModalClose").onclick = () => done(undefined);
-  modal.onclick = (e) => { if (e.target === modal) done(undefined); };
-  modal.classList.remove("hide");
-  setTimeout(() => input.focus(), 50);
 });
 
 const openNumModal = (current) => new Promise(resolve => {

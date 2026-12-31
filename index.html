@@ -338,6 +338,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./gestao.css">
 <link rel="stylesheet" href="./operacao.css">
 <link rel="stylesheet" href="./relatorios.css">
+<link rel="stylesheet" href="./manobras.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
@@ -371,7 +372,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <p id="fam" class="msg" role="alert"></p>
 </div>  
 <button type="button" data-automatico></button>
-<small class="versao">CID-Resgate · 30.12.2026 · R4</small>
+<small class="versao">CID-Resgate · 31.12.2026 · R9</small>
 <div id="am" class="msg" role="alert"></div>
 <div class="aviso-rede hide" id="falhaArranque" role="alert"><span></span><button type="button" class="secondary">Voltar a carregar</button></div>
 </section>
@@ -631,8 +632,9 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>5. Manobras</h4>
 <ul>
-<li>Criar, renomear, desativar e reativar manobras.</li>
-<li>A manobra <strong>Resgate em Teleférico</strong> é especial: não pode ser renomeada nem desativada.</li>
+<li>Escolhe a Companhia ou um turno para ver a prontidão e o último treino dos operacionais elegíveis. A ordenação por treino mais antigo mostra primeiro as manobras sem registos. O travessão na prontidão indica que faltam dados ou operacionais elegíveis.</li>
+<li>Abre uma manobra para consultar as datas por operacional. Em <strong>Teleférico</strong>, escolhe a posição 1, 2, T ou VE. A manobra está protegida.</li>
+<li>Usa <strong>Nova</strong> para criar uma manobra de cordas. Na ficha podes renomear ou desativar. Para recuperar uma manobra, abre <strong>Desativadas</strong> no fim da lista e escolhe <strong>Reativar</strong>. As alterações aplicam-se à Companhia e preservam o histórico.</li>
 </ul>
 <h4>6. Relatórios e Auditoria</h4>
 <ul>
@@ -915,15 +917,6 @@ details summary:hover { background: rgba(18,97,160,.05); }
     <p id="externoMsg" class="msg" role="alert"></p>
     <button id="externoOk" class="primary" type="button">Guardar</button>
   </div>
-</div>
-<div id="textModal" class="modal-overlay hide" role="dialog" aria-modal="true">
-<div class="modal-content" style="max-width:430px">
-<div class="modal-header"><h3 id="textModalTitle">Texto</h3><button id="textModalClose" class="modal-close" type="button" aria-label="Fechar">×</button></div>
-<div class="modal-body">
-<div class="field"><label>Valor<input id="textModalInput" type="text"></label></div>
-<button id="textModalOk" class="primary" type="button">Guardar</button>
-</div>
-</div>
 </div>
 <div id="cursoModal" class="modal-overlay hide" role="dialog" aria-modal="true">
 <div class="modal-content" style="max-width:430px">

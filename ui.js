@@ -1,6 +1,5 @@
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
-import {ler} from "./resiliencia.js";
 import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
@@ -543,61 +542,6 @@ const renderTurnoDetail = (turnos) => {
     <div id="planoTurno"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px">${cards}</div>`;
   painelInstrucao("planoTurno",people,{turno:t.id,turnos});
-};
-
-export const renderCordasManobras = async () => {
-  const box = $("mv");
-  box.innerHTML = skList(3, 60);
-  const { data, error } = await ler(()=>db.from("manobras").select("id,nome,ativo,especial").order("nome")).catch(error=>({error}));
-  if (error) { box.innerHTML = repetir("mv","Não foi possível obter as manobras."); return false; }
-
-  const ativas = (data || []).filter(m => m.ativo);
-  const inativas = (data || []).filter(m => !m.ativo);
-
-  const linha = (m, isEsp = false) => `
-    <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--white);box-shadow:var(--shadow-soft);position:relative">
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:800;font-size:.9rem;color:var(--navy);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escape(m.nome)}</div>
-        ${isEsp ? `<small style="font-size:.68rem;color:var(--muted);font-weight:650">Manobra especial — protegida</small>` : ""}
-      </div>
-      ${isEsp
-        ? `<span style="display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:10px;background:var(--blue-soft);border:1px solid var(--line-dark);font-size:.68rem;font-weight:800;color:var(--navy);white-space:nowrap">🔒 Protegida</span>`
-        : `<div style="display:flex;gap:5px">
-            <button class="secondary mv-rename" data-i="${m.id}" data-n="${escape(m.nome)}" type="button" style="min-height:32px;min-width:32px;padding:0;font-size:.85rem" title="Renomear" aria-label="Renomear">✏️</button>
-            ${m.ativo
-              ? `<button class="deact-btn mv-disable" data-i="${m.id}" data-n="${escape(m.nome)}" type="button" title="Desativar" aria-label="Desativar">${POWER}</button>`
-              : `<button class="secondary mv-enable" data-i="${m.id}" data-n="${escape(m.nome)}" type="button" style="min-height:32px;min-width:32px;padding:0;font-size:.85rem;color:var(--green);border-color:var(--green)" title="Reativar" aria-label="Reativar">✓</button>`}
-          </div>`}
-    </div>`;
-
-  box.innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
-      <h2>Manobras</h2>
-      <span style="padding:2px 9px;border-radius:10px;background:var(--blue-soft);color:var(--navy);font-size:.72rem;font-weight:800;border:1px solid var(--line)">${ativas.length} ativa${ativas.length === 1 ? "" : "s"}</span>
-    </div>
-
-    <div style="display:flex;gap:8px;margin-bottom:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--white);box-shadow:var(--shadow-soft);align-items:center">
-      <input id="mvNew" placeholder="Nome da nova manobra" style="flex:1;min-width:0">
-      <button id="mvAdd" class="primary" type="button" style="flex:0 0 auto;width:auto;padding:10px 18px">+ Criar</button>
-    </div>
-
-    <div style="display:grid;gap:8px">
-      ${porArea(ativas,m=>linha(m,isSpecialMove(m))) || '<p class="empty">Sem manobras ativas.</p>'}
-    </div>
-
-    ${inativas.length ? `
-    <details style="margin-top:20px;border:1px solid var(--line);border-radius:10px;background:var(--blue-pale);overflow:hidden">
-      <summary style="cursor:pointer;padding:12px 14px;font-weight:800;font-size:.85rem;color:var(--navy);user-select:none;display:flex;align-items:center;gap:8px">
-        <span style="padding:2px 8px;border-radius:10px;background:var(--line);color:var(--navy);font-size:.68rem;font-weight:800">${inativas.length}</span>
-        Desativadas
-      </summary>
-      <div style="padding:10px 14px 14px;display:grid;gap:8px">
-        ${inativas.map(m => linha(m, false)).join("")}
-      </div>
-    </details>
-    ` : ""}
-
-    <div id="mvm" class="msg" role="alert"></div>`;
 };
 
 // Usa o histórico de perfis e manobras exclusivamente na área do Chefe das Cordas.

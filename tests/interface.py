@@ -526,6 +526,96 @@ def registo_e_equipa():
         p.close()
     print('Prontidão individual e de equipa, atalhos, lista completa, filtros e continuidade após guardar OK')
 
+def catalogo_manobras():
+    p=init('chefe_cordas',390,toque=True)
+    p.evaluate("""() => {
+      tables.manobras[0].especial=false;
+      tables.manobras.push(...Array.from({length:22},(_,i)=>({id:i+3,ativo:true,especial:false,nome:"Ancoragem "+(i+1)})),
+        {id:25,nome:"Desvio com maca",ativo:false,especial:false});
+      tables.manobras[3].nome="Movimentação de maca com grua e mudança de direção";
+      window.cacheLimit=6;
+    }""")
+    tab(p,'mv')
+    p.wait_for_selector('.mc-linha')
+    assert p.locator('.mc-linha:visible').count()==24
+    assert p.locator('#mvBusca').is_hidden() and p.locator('#mvFicha').is_hidden()
+    assert p.locator('.mc-linha').first.bounding_box()['height']>=44
+    assert p.locator('[data-mv="1"] b').inner_text()=='40%'
+    p.select_option('#mvTurno','1')
+    assert p.locator('[data-mv="1"] b').inner_text()=='100%'
+    p.select_option('#mvOrdem','prontidao')
+    p.click('#mvLupa')
+    p.fill('#mvBusca','teleferico')
+    assert p.locator('.mc-linha:visible').count()==1
+    p.click('[data-mv="2"]')
+    assert p.locator('.mv-rename,.mv-disable').count()==0
+    assert 'Protegida' in p.inner_text('#mvFicha') and '25%' in p.inner_text('#mvFicha')
+    p.click('[data-mv-pos="4"]')
+    assert 'Posição VE' in p.inner_text('.mc-equipa') and '2 sem registo' in p.inner_text('.mc-equipa')
+    p.click('#mvVoltar')
+    assert p.input_value('#mvBusca')=='teleferico'
+    p.click('#mvLupa')
+    p.click('[data-mv="1"]')
+    p.click('.mv-rename')
+    p.fill('#mvNew','  DESVIO   com maca ')
+    p.click('#mvAdd')
+    assert 'desativada' in p.inner_text('#mvm')
+    p.click('#mvOutra')
+    p.click('.mv-enable')
+    pwok(p)
+    p.wait_for_selector('.mv-disable')
+    assert p.evaluate("tables.manobras.find(x=>x.id===25).ativo && escritas===1")
+    p.click('#mvVoltar')
+    p.click('#mvNova')
+    p.fill('#mvNew','PROGRESSAO em corda')
+    p.press('#mvNew','Enter')
+    assert 'Já existe' in p.inner_text('#mvm')
+    p.fill('#mvNew','Nova   prática')
+    p.press('#mvNew','Enter')
+    p.click('#passModalClose')
+    p.wait_for_selector('#mvEditor[open]')
+    assert p.input_value('#mvNew')=='Nova   prática' and p.evaluate('escritas===1')
+    p.click('#mvAdd')
+    pwok(p)
+    p.wait_for_selector('#mvTitulo:text("Nova prática")')
+    p.click('.mv-rename')
+    p.fill('#mvNew','Treino <novo> & cordas')
+    p.click('#mvAdd')
+    pwok(p)
+    assert p.inner_text('#mvTitulo')=='Treino <novo> & cordas' and not p.locator('#mvTitulo novo').count()
+    p.click('.mv-disable')
+    pwok(p)
+    p.wait_for_selector('.mv-enable')
+    p.click('#mvVoltar')
+    assert p.locator('#mvArquivo[open] [data-mv="26"]').count()==1
+    assert p.evaluate('escritas===4 && tables.registos.length===3')
+    p.click('[data-mv="1"]')
+    p.click('.mv-disable')
+    p.evaluate("tables.manobras[0].nome='Mudança concorrente'")
+    pwok(p)
+    p.wait_for_selector('#mvTitulo:text("Mudança concorrente")')
+    assert p.evaluate('tables.manobras[0].ativo && escritas===4')
+    p.close()
+    p=init('chefe_cordas',1280)
+    p.evaluate("failed='cid_estado'")
+    tab(p,'mv')
+    p.wait_for_selector('#mv .repetir')
+    assert 'indisponíveis' in p.inner_text('#mv') and '0%' not in p.inner_text('#mv')
+    p.evaluate("failed=''")
+    p.click('#mv [data-repetir-painel]')
+    p.wait_for_selector('#mvFicha .mc-anel')
+    p.click('[data-mv="2"]')
+    assert 'Teleférico' in p.inner_text('#mvTitulo')
+    assert p.locator('#mvLista').is_visible() and p.locator('#mvFicha').is_visible()
+    p.select_option('#mvTurno','4')
+    assert 'Sem operacionais elegíveis' in p.inner_text('#mvFicha')
+    p.fill('#mvBusca','xxx')
+    assert 'Nenhuma manobra' in p.inner_text('#mvLista')
+    p.click('#mvLimpar')
+    assert p.locator('.mc-linha').count()==2
+    p.close()
+    print('OK catálogo, indicadores, proteção do teleférico, duplicados, edição e concorrência')
+
 def identidade():
     p=init('chefe_cordas',360,toque=True)
     tab(p,'tu')
@@ -648,6 +738,7 @@ def relatorios_e_auditoria():
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    catalogo_manobras()
     identidade()
     relatorios_e_auditoria()
     registo_e_equipa()

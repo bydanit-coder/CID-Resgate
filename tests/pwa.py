@@ -23,6 +23,10 @@ class Site(SimpleHTTPRequestHandler):
             self.send_header("Location", "/")
             self.end_headers()
             return
+        # Os dois sw.js de ensaio podem ser escritos no mesmo segundo.
+        # O servidor local usa Last-Modified sem frações e pode responder 304 por engano.
+        if self.path == "/sw.js":
+            del self.headers["If-Modified-Since"]
         super().do_GET()
 
 
@@ -61,11 +65,18 @@ def recuperar_instalacao(ctx, url, pasta):
         p.wait_for_selector("#myStatus .reg-tele")
         p.click("#myStatus .reg-tele")
         p.wait_for_selector("#posModal:visible")
+        # Terminar o registo da página anterior antes de substituir o ficheiro.
+        # reg.active pode ainda apontar para a instalação antiga ao concluir update().
+        p.evaluate("""async()=>{
+            const reg=await navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"});
+            window.instalacaoAntiga=reg.active;
+        }""")
         sw.write_text(corrigido)
         p.evaluate("""async()=>{
-            const reg = await navigator.serviceWorker.getRegistration();
+            const reg=await navigator.serviceWorker.getRegistration();
             await reg.update();
-            const novo = reg.installing || reg.waiting || reg.active;
+            const novo=reg.installing || reg.waiting || reg.active;
+            if (novo===window.instalacaoAntiga) throw Error("O servidor devolveu a versão anterior");
             await new Promise((ok,fail)=>{
               const verificar=()=>{
                 if (novo.state==="activated") ok();
@@ -118,13 +129,17 @@ def ensaio(url, pasta):
         v1 = p.evaluate("async () => (await caches.keys())[0]")
         recursos = p.evaluate("""async nome => (await (await caches.open(nome)).keys())
                      .map(req=>new URL(req.url).pathname.split('/').pop())""", v1)
-        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js",""} <= set(recursos)
+        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js","manobras.css","manobras.js","catalogo.js",""} <= set(recursos)
         assert "index.html" not in recursos
         assert "supabase-config.js" not in recursos
         q = ctx.new_page()
         res = q.goto(url + "/")
         assert res.status == 200 and res.from_service_worker and res.request.redirected_from is None
         q.wait_for_selector("#myStatus .reg-tele")
+        q.goto(url + "/?r=chefe_cordas")
+        q.click('[data-x="mv"]')
+        q.click('#mvNova')
+        q.fill('#mvNew','Treino em preparação')
         p.bring_to_front()
 
         # Uma publicação de ensaio enquanto a posição está por confirmar.
@@ -140,6 +155,8 @@ def ensaio(url, pasta):
         assert p.evaluate("async()=>!(await (await fetch('./index.html')).text()).includes('data-nova')")
         p.close()
         assert q.evaluate("async()=>!!(await navigator.serviceWorker.getRegistration()).waiting")
+        assert q.is_visible('#mvEditor') and q.input_value('#mvNew')=='Treino em preparação'
+        assert q.evaluate("escritas===0")
         q.close()
 
         p = ctx.new_page()

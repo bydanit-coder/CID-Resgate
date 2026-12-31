@@ -54,7 +54,7 @@ function table(t) {
     cols = "",
     sorts = [],
     up = null,
-    ins = null, apagar = false, reativar = false;
+    ins = null, edicao = null, apagar = false, reativar = false;
   const q = {
     select(c) {
       cols = c;
@@ -99,6 +99,7 @@ function table(t) {
     },
     single() { one=true; return q; },
     update(valores) {
+      if (t==="manobras") { edicao=valores;return q; }
       if (t!=="profiles" || valores.ativo!==true || valores.matricula || valores.email || valores.auth_id) throw Error("Alteração inesperada");
       reativar=valores;
       return q;
@@ -134,6 +135,13 @@ function table(t) {
         });
         rows = [...group.values()];
       }
+      if (ins && t==="manobras") {
+        if (!one||role!=="chefe_cordas"||Object.keys(ins).join()!=="nome") throw Error("Criação inesperada");
+        const id=1+Math.max(0,...rows.map(x=>Number(x.id)));
+        rows.push({id,...ins,ativo:true,especial:false});
+        window.escritas++;
+        return resolve({data:{id},error:null});
+      }
       if (ins && t==="profiles") {
         if (role!=="chefe_cordas" || !ins.matricula || ins.id || ins.auth_id || ins.email) throw Error("Ficha inválida");
         const id="f"+ins.matricula;
@@ -166,6 +174,13 @@ function table(t) {
       rows = rows.filter((x) => cond.every((f) => f(x)));
       for (const [k, d] of sorts.reverse()) rows.sort((a, b) => (a[k] < b[k] ? -d : a[k] > b[k] ? d : 0));
       const count = rows.length;
+      if (edicao) {
+        if (role!=="chefe_cordas"||!one||cond.length<4||rows[0]?.especial) throw Error("Edição inesperada");
+        if (count!==1) return resolve({error:{message:"Conflito"}});
+        Object.assign(rows[0],edicao);
+        window.escritas++;
+        return resolve({data:{id:rows[0].id},error:null});
+      }
       if (reativar) {
         if (!one||!cond.length||count!==1||role!=="chefe_cordas") throw Error("Reativação inválida");
         window.escritas++;
