@@ -973,7 +973,7 @@ box.innerHTML = `
       <button id="fichaCompanhia" ${mi}>Trocar de companhia</button>
       ${isExterno?`<button id="fichaOrigem" ${mi}>Turno de origem</button>`:`<button id="fichaTurno" ${mi}>Trocar de turno</button>`}
       <button id="fichaNum" ${mi}>Alterar número</button>
-      ${isCordas() && p.role==="operacional"?`<button id="fichaChief" ${mi}>★ Chefe de turno</button>`:""}
+      ${isCordas() && p.ativo && p.turno_id && ["operacional","chefe_turno"].includes(p.role)?`<button id="fichaChief" ${mi}>${p.role==="chefe_turno"?"Retirar chefia de turno":"★ Nomear chefe de turno"}</button>`:""}
       <button id="fichaDesat" class="secondary mi-danger" type="button" style="min-height:44px;padding:8px 12px;width:100%;justify-content:flex-start;font-size:.82rem;font-weight:700">Desativar</button>
     </div>
   </div>

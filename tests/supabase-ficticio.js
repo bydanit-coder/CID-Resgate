@@ -257,6 +257,16 @@ async function rpc(name, args = {}) {
     if (args.p_acao === "cancelar") window.pending = {};
     return { data: window.pending };
   }
+  if(name==="cid_definir_chefia_turno"){
+    const p=profiles.find(r=>r.id===args.p_uid);
+    if(role!=="chefe_cordas"||!p?.ativo||p.turno_id!==args.p_turno||p.versao_efetivo!==args.p_versao||
+      p.role!==(args.p_incluir?"operacional":"chefe_turno")) return {error:{message:"Atualiza a ficha"}};
+    if(!args.p_incluir&&!profiles.some(x=>x.id!==p.id&&x.ativo&&x.turno_id===p.turno_id&&x.role==="chefe_turno"))
+      return {error:{message:"Nomeia outro chefe antes de retirar a última chefia do turno."}};
+    Object.assign(p,{role:args.p_incluir?"chefe_turno":"operacional",gestor:false,versao_efetivo:p.versao_efetivo+1});
+    window.escritas++;
+    return {error:null};
+  }
   if(name==="cid_decidir_cordas"){
     const p=profiles.find(r=>r.id===args.p_uid);
     if(role!=="chefe_turno"||!p?.ativo||p.turno_id!==1||p.versao_efetivo!==args.p_versao||typeof args.p_incluir!=="boolean") return {error:{message:"Atualiza a ficha"}};

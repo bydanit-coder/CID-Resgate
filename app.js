@@ -1503,17 +1503,20 @@ const bindFirstAccess = () => {
 
 const handleTornarChefeTurno = async () => {
   const p = personF(state.fichaUser);
-  if (!p || p.ativo === false || p.role !== "operacional" || !isCordas()) return;
-  const sessao=state.user;
-  const ok = await openPasswordConfirm("Tornar chefe de turno",
-    `O nº ${p.numero_operacional} passa a Chefe de turno T${p.turno_id}. O chefe atual passa a operacional.`,
-    "Tornar chefe");
+  if (!p || !p.ativo || !p.turno_id || !["operacional","chefe_turno"].includes(p.role) || !isCordas()) return;
+  const sessao=state.user, incluir=p.role==="operacional";
+  const titulo=incluir?"Nomear chefe de turno":"Retirar chefia de turno";
+  const mensagem=incluir
+    ? `O n.º ${p.numero_operacional} passa a chefe do turno ${p.turno_id}. Os restantes chefes mantêm as suas funções. A prontidão e os cursos não mudam.`
+    : `O n.º ${p.numero_operacional} deixa de ser chefe do turno ${p.turno_id}. Mantém a ficha, a conta, os cursos e a participação nas equipas.`;
+  const ok = await openPasswordConfirm(titulo,mensagem,incluir?"Nomear chefe":"Retirar chefia");
   if (!ok || state.user!==sessao || !isCordas() || state.fichaUser!==p.id) return;
-  const { error } = await db.rpc("cid_chefe_turno", {p_uid:p.id,p_turno:p.turno_id});
-  if (error) return M("tum", error.message);
+  const { error } = await db.rpc("cid_definir_chefia_turno", {p_uid:p.id,p_turno:p.turno_id,p_incluir:incluir,p_versao:p.versao_efetivo});
+  if (state.user!==sessao || !isCordas()) return;
   invalidatePeople();
-  await renderOperacionalFicha(p.id);
-  M("tum", `nº ${p.numero_operacional} é agora Chefe de turno T${p.turno_id}.`, "ok");
+  if (state.fichaUser===p.id) await renderOperacionalFicha(p.id);
+  if (error) return M("tum", error.message);
+  M("tum", incluir?`N.º ${p.numero_operacional} nomeado chefe do turno ${p.turno_id}.`:`Chefia do n.º ${p.numero_operacional} retirada.`, "ok");
 };
 
 async function decidirCordas(botao){

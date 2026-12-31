@@ -1135,8 +1135,45 @@ def relatorios_e_auditoria():
     print('Relatórios por turno, histórico, paginação, datas, filtros locais, CSV completo e confirmações OK')
 
 
+def chefias_simultaneas():
+    for largura in [320,390,1280]:
+        p=init("chefe_cordas",largura,toque=largura<=390)
+        p.evaluate("""()=>{Object.assign(tables.profiles[0],{role:"chefe_turno",versao_efetivo:1});
+          Object.assign(tables.profiles[1],{numero_operacional:"110",curso_ru:null,curso_ra:null,curso_rt:null,
+            qualificacoes:[],acompanhamento:[],equipa_cordas:false,equipa_rt:false,cordas_definido:false,versao_efetivo:1});
+          st.peopleDirty=true;}""")
+        tab(p,'tu')
+        p.click('[data-ef=diretorio]')
+        p.fill('#procurarFicha','8102')
+        p.click('#resultadosFicha .ficha-btn')
+        p.click('#fichaMenuBtn')
+        assert 'Nomear chefe' in p.inner_text('#fichaChief')
+        p.click('#fichaChief')
+        p.click('#passModalClose')
+        assert p.evaluate("tables.profiles[1].role==='operacional'&&tables.profiles[0].role==='chefe_turno'")
+        p.click('#fichaMenuBtn') if not p.is_visible('#fichaChief') else None
+        p.click('#fichaChief')
+        assert 'restantes chefes' in p.inner_text('#passModal')
+        pwok(p)
+        p.wait_for_function("tables.profiles[1].role==='chefe_turno'")
+        assert p.evaluate("tables.profiles[0].role==='chefe_turno'&&!tables.profiles[1].equipa_cordas&&!tables.profiles[1].equipa_rt&&!tables.profiles[1].cordas_definido")
+        p.click('#fichaMenuBtn')
+        assert 'Retirar chefia' in p.inner_text('#fichaChief')
+        p.click('#fichaChief')
+        pwok(p)
+        p.wait_for_function("tables.profiles[1].role==='operacional'")
+        assert p.evaluate("tables.profiles[0].role==='chefe_turno'&&tables.profiles[1].qualificacoes.length===0")
+        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+2")
+        p.close()
+        print('Chefias partilhadas ·',largura,tema_inicial)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    chefias_simultaneas()
+    if os.environ.get('CID_ONLY_CHEFIAS'):
+        assert not erros, erros
+        browser.close()
+        raise SystemExit(0)
     prontidao_turno()
     trocar_companhia()
     nova_ficha()
