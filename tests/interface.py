@@ -1370,14 +1370,18 @@ def area_pessoal():
         assert b.inner_text()=="Área pessoal" and p.inner_text("#regTitulo")=="Área pessoal"
         assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
         assert b.evaluate("""e=>{const s=e.querySelector('span').getBoundingClientRect(),r=e.getBoundingClientRect();return s.left>=r.left-1&&s.right<=r.right+1&&s.top>=r.top-1&&s.bottom<=r.bottom+1}""")
+        assert p.inner_text('#historicoMeu h3')=="O meu histórico"
+        assert p.get_attribute('#mineArea','aria-label')=="Filtrar o meu histórico por área"
         p.click('#totalHoje')
         assert p.is_visible('#mine')
+        assert p.locator('#historicoMeu').evaluate('e=>e.open')
+        assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
         p.click('[data-x="team"]')
         b.click()
         assert p.is_visible('#regTitulo')
         p.click('#manualBtn')
         m=p.locator('#manualOperacionalModal:visible,#manualChefeModal:visible')
-        assert m.is_visible() and "Área pessoal" in m.inner_text()
+        assert m.is_visible() and "Área pessoal" in m.inner_text() and "O meu histórico" in m.inner_text()
         assert p.evaluate('escritas===0')
         p.close()
     p=init("chefe_cordas")
