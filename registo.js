@@ -1,4 +1,4 @@
-import { aplicavel, interno } from "./prontidao.js";
+import { podeTreinar, membroCID, emCordas } from "./prontidao.js";
 import { formatDate, isSpecialMove } from "./utils.js";
 import { nomePosicao } from "./instrucao.js";
 
@@ -16,24 +16,27 @@ export function prepararLote(pessoas,manobras,idsP,idsM) {
     const chaves = new Set(ids.map(String));
     return lista.filter(x => chaves.has(String(x.id)));
   };
-  const pessoasAtivas = porId(pessoas.filter(interno),idsP);
+  const pessoasAtivas = porId(pessoas.filter(membroCID),idsP);
   const ativas = porId(manobras.filter(m=>m.ativo!==false),idsM);
   const alterado = pessoasAtivas.length !== idsP.length || ativas.length !== idsM.length;
   const pares = [];
-  let semRT=0, soTele=0;
+  let semRT=0;
+  const pontuais=new Set();
   for (const p of pessoasAtivas) for (const m of ativas) {
-    if (aplicavel(p,m)) pares.push({p,m});
-    else if (isSpecialMove(m)) semRT++;
-    else soTele++;
+    if (!podeTreinar(p,m)) { semRT++; continue; }
+    pares.push({p,m});
+    if(!isSpecialMove(m)&&!emCordas(p)) pontuais.add(p.id);
   }
-  return { pares, semRT, soTele, alterado };
+  return { pares, semRT, pontuais:pontuais.size, alterado };
 }
 
 export const contagem = n => `${n} registo${n===1?"":"s"}`;
 export function excecoes(lote) {
-  return [lote.semRT ? `Fora do dispositivo · ${lote.semRT}` : "", lote.soTele ? `Só Teleférico · ${lote.soTele}` : ""]
-    .filter(Boolean).join("  /  ");
+  return lote.semRT ? `Fora do dispositivo · ${lote.semRT}` : "";
 }
+
+export const avisoPontuais=lote=>lote.pontuais
+  ? `Cordas · ${lote.pontuais} ${lote.pontuais===1?"operacional fora da equipa":"operacionais fora da equipa"}. O treino fica no histórico sem alterar a prontidão.` : "";
 
 export function resumoLote(lote, data) {
   const grupos = new Map();
@@ -44,6 +47,6 @@ export function resumoLote(lote, data) {
   }
   const linhas = [...grupos.values()].map(g=>g.nome+" · "+g.numeros.join(", "));
   const aviso = excecoes(lote);
-  return [formatDate(data)+" · "+contagem(lote.pares.length),...linhas,
+  return [formatDate(data)+" · "+contagem(lote.pares.length),...linhas,avisoPontuais(lote),
     aviso ? "Excluídos do lote\n"+aviso : "", "Os duplicados serão ignorados."].filter(Boolean).join("\n\n");
 }

@@ -26,7 +26,6 @@
 #tu .op-identidade input,#tu .op-identidade select,#tu #opEmail{font-size:1rem;font-weight:500;min-height:46px;padding:9px 10px}
 #tu .op-ficha #opConfig fieldset{margin:0;padding:7px 12px 12px;background:var(--tile)}
 #tu .op-ficha #opConfig legend{color:var(--ink);font-weight:730}
-#tu #opConfig .ef-escolhas{gap:4px 18px}
 #tu #opConfig .ef-qual{grid-template-columns:1fr 1fr 1.4fr;gap:0}
 #tu #opConfig .ef-qual b{padding:7px 0}
 #tu #opConfig .ef-qual strong{font-size:.9rem}
@@ -52,8 +51,6 @@
   #tu .op-numeros input{padding:7px}
   #tu .op-aberto>span{padding-inline:8px}
   #tu .op-rodape button{font-size:.82rem;padding-inline:7px}
-  #tu #opConfig .ef-escolhas{gap:3px 8px}
-  #tu #opConfig .ef-escolhas label{font-size:.81rem}
 }
 #tu .ef-nav{display:grid;grid-template-columns:1fr 1fr 1.26fr;padding:4px;background:var(--faint);border-radius:11px;gap:3px}
 #tu .ef-nav button{min-width:0;padding:5px 2px;background:none;color:var(--sub);font-size:clamp(.79rem,3.54vw,.93rem);min-height:42px;border-radius:8px}
@@ -196,11 +193,13 @@
 #tu .ef-membro .ef-pessoa{padding-bottom:8px}
 #tu .ef-selecao{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 14px 12px}
 #tu .ef-selecao>span{min-width:0;flex:1}
-#tu .ef-selecao .ef-cordas{min-height:44px;padding:8px 12px;font-size:.81rem;max-width:100%}
-#tu .ef-cordas[aria-pressed=true]{color:var(--green);background:var(--green-bg);border-color:var(--green)}
 #tu .ef-turno-medidas{line-height:1.45;align-items:flex-start}
 @media(min-width:700px){
  #tu .ef-membro{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,32%);align-items:center}
  #tu .ef-membro .ef-pessoa{padding:14px}
  #tu .ef-selecao{padding:10px 14px;border-inline-start:1px solid var(--line)}
 }
+
+#tu .ef-leitura{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:14px 16px}
+#tu .ef-leitura span{color:var(--blue);font-weight:750}
+#tu .ef-leitura small{grid-column:1/-1}

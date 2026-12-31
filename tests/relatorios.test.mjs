@@ -100,3 +100,13 @@ test("Agendamento aparece em Cursos sem repetir qualificações inalteradas",()=
   assert.equal(filtrado[0].detalhes.length,1);
   assert.match(filtrado[0].detalhes[0],/RT · Agendado/);
 });
+
+test("O relatório conta o treino pontual na atividade e mantém as médias",()=>{
+  const fora={...a,id:"p",equipa_cordas:false,equipa_rt:false,cordas_definido:false};
+  const antes=relatorio(hist([a]),treinos,mes);
+  const comTreino=relatorio(hist([a,fora]),[...treinos,treino(5,"p",1)],mes);
+  assert.deepEqual(comTreino.geral,antes.geral);
+  assert.deepEqual(comTreino.rc,antes.rc);
+  assert.equal(comTreino.atividadeTotal.n,antes.atividadeTotal.n+1);
+  assert.equal(comTreino.atividadeTotal.participantes,2);
+});

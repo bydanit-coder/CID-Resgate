@@ -1,5 +1,6 @@
-import {limparEfetivo,irRevalidacoes,lerEquipas} from "./efetivo-ui.js";
-import {modalidades,companhias} from "./efetivo.js";
+import {limparEfetivo,irRevalidacoes,lerCursos} from "./efetivo-ui.js";
+import {emCordas,porDefinir,membroCID} from "./prontidao.js";
+import {companhias,origem as companhiaAtual} from "./efetivo.js";
 /**
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
@@ -380,6 +381,14 @@ const bindForms = () => {
     btn.onclick = () => mostrarGestao(btn.dataset.gestao);
   }
   $("ordemEfetivo").onchange = renderUsers;
+  $("gruposEfetivo").onclick=ev=>{
+    const filtro=ev.target.closest("[data-listar]");
+    if(!filtro)return;
+    const box=$("gruposEfetivo");
+    box.dataset.grupo=box.dataset.grupo===filtro.dataset.listar?"todos":filtro.dataset.listar;
+    renderUsers();
+    box.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
   const alterarLote = () => {
     if (!$("gm").querySelector("[data-repetir-painel]")) M("gm","");
     syncBatch();
@@ -592,9 +601,7 @@ const bindDelegated = () => {
   if (e.target.closest("#fichaTurno")) { openTurnoModal(); return; }
   const cb = e.target.closest(".curso-btn"); if (cb) { await openCursoHist(state.fichaUser, cb.dataset.c); return; }
   if (e.target.closest("#fichaOrigem")) { await handleTurnoOrigem(); return; }
-  if (e.target.closest("#fichaImport")) { await handleImportCID(); return; }
-  if (e.target.closest("#fichaRemoverCID")) { await handleRemoverCID(); return; }
-  if (e.target.closest("#fichaExt")) { await handleTornarExterno(); return; }
+  if (e.target.closest("#fichaCompanhia")) { await trocarCompanhia(); return; }
   if (e.target.closest("#fichaNum")) { await handleFichaRenumber(); return; }
   if (e.target.closest("#fichaLink")) { await handleReenviarLink(); return; }
   if (e.target.closest("#fichaChief")) { await handleTornarChefeTurno(); return; }
@@ -603,6 +610,8 @@ const bindDelegated = () => {
 });
 
   $("users").addEventListener("click", async e => {
+    const escolha=e.target.closest("[data-decidir]");
+    if(escolha) return decidirCordas(escolha);
     const gerir=e.target.closest(".g-gerir");
     if (gerir) {
       const caixa=$(gerir.getAttribute("aria-controls"));
@@ -1067,7 +1076,7 @@ const handleTuChange = async (sel) => {
   const val = Number(sel.value);
   if (val === person.turno_id) return;
   const ok = await openPasswordConfirm("Mover operacional",
-    `Mover o nº ${person.numero_operacional} para outro turno? A chefia dos turnos afetados será normalizada.`, "Mover");
+    `Mover o nº ${person.numero_operacional} para outro turno? Cordas fica por definir no novo turno. A chefia dos turnos afetados será atualizada.`, "Mover");
   if (!ok) { await renderCordasTurnos(); return; }
   const patch = person.role === "chefe_turno" ? { turno_id: val, role: "operacional" } : { turno_id: val };
   const { error } = await db.from("profiles").update(patch).eq("id", uid).select("id").single();
@@ -1076,16 +1085,6 @@ const handleTuChange = async (sel) => {
   await renderCordasTurnos();
   M("tum", "Mudança aplicada.", "ok");
 };
-
-const openImportModal = async () => new Promise(resolve => {
-  const modal = $("importModal");
-  loadTurnos().then(ts => { $("importSel").innerHTML = ts.map(t => `<option value="${t.id}">${escape(t.nome)}</option>`).join(""); });
-  const done = (v) => { modal.classList.add("hide"); resolve(v); };
-  $("importOk").onclick = () => done(Number($("importSel").value));
-  $("importClose").onclick = () => done(null);
-  modal.onclick = (e) => { if (e.target === modal) done(null); };
-  modal.classList.remove("hide");
-});
 
 const fichaProtegida=p=>!!(p?.auth_id || p?.gestor || p?.role==="chefe_turno" || p?.role==="chefe_cordas");
 const toastErroAuditoria=texto=>toast(texto,"err",5000);
@@ -1170,13 +1169,8 @@ const handleAddOperacional = async () => {
   const erro=email && validarEmailAcesso(email);
   if (erro) return M("tum",erro);
   const origem=externo && turno ? (await loadTurnos()).find(t=>t.id===turno)?.nome : null;
-  const equipas=lerEquipas("op");
-  if(externo){
-    equipas.equipa_cordas=false;
-    // A inscrição anterior de uma ficha externa sobrevive à reativação.
-    equipas.equipa_rt=anterior?.role==="externo" && !!anterior.equipa_rt;
-  } else if(equipas.qualificacoes.includes("rt")) equipas.equipa_rt=true;
-  const dados={...equipas,companhia:externo?companhia:null,numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
+  const cursos=lerCursos("op");
+  const dados={...cursos,companhia:externo?companhia:null,numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
     turno_id:externo?null:turno,veio_cid:false,quartel:externo?quartel||null:null,turno_origem:origem || null};
   const titulo=anterior?"Reativar ficha":"Criar ficha";
   const pessoa=anterior ? (anterior.nome || nomeFromEmail(anterior.email) || "Ficha existente") : nome;
@@ -1187,7 +1181,10 @@ const handleAddOperacional = async () => {
     (externo && (anterior.companhia!==companhia || anterior.turno_origem!==dados.turno_origem)));
   const confirmar=permitir||transferencia||fichaProtegida(anterior)
     ?openPasswordConfirm:confirmarRotina;
-  const ok=await confirmar(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${modalidades(dados)}. ${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
+  const situacao=externo?"":(!anterior||transferencia||anterior.cordas_definido===false
+    ?"Cordas por definir pelo chefe de turno. ":"Mantém a decisão de Cordas. ")+
+    (cursos.qualificacoes.includes("rt")?"Inclui o teleférico. ":"");
+  const ok=await confirmar(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${situacao}${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
   if (!ok || sessao!==state.user || !isCordas()) return;
   if(anterior) dados.nome=nome || anterior.nome || null;
   const q=anterior ? db.from("profiles").update(dados).eq("id",anterior.id).eq("ativo",false).eq("versao_efetivo",anterior.versao_efetivo)
@@ -1330,79 +1327,63 @@ const handleTurnoOrigem = async () => {
   };
 };
 
-const handleImportCID = async () => {
-  const p = personF(state.fichaUser);
-  if (!p || p.role !== "externo") return;
-  const val = await openImportModal();
-  if (!val) return;
-  const turnos = await loadTurnos();
-  const t = turnos.find(x => x.id === val);
-  if (!t) return M("tum", "Turno inválido.");
-  const ok = await openPasswordConfirm("Importar para a CID",
-    `O nº ${p.numero_operacional} passa a operacional de ${t.nome}. A equipa de cordas fica por atribuir na ficha. ${p.auth_id && p.email ? "Será enviado um link para "+p.email+"." : "Podes associar uma conta mais tarde."}`,
-    "Importar");
-  if (!ok) return;
-  const { error } = await db.from("profiles").update({ turno_id: t.id, veio_cid: true, role: "operacional" }).eq("id", p.id).select("id").single();
-  if (error) return M("tum", error.message);
-  const { error: envio } = p.auth_id && p.email ? await sendFirstAccessLink(p.email) : {};
-  invalidatePeople();
-  await renderOperacionalFicha(p.id);
-  if (envio) return M("tum", `Importado para ${t.nome}. Envio por confirmar. Usa Reenviar link na ficha.`);
-  M("tum", `Importado para ${t.nome}. ${p.auth_id && p.email ? "Link de primeiro acesso enviado." : "Ficha sem acesso."}`, "ok");
-};
-const handleRemoverCID = async () => {
-  const p = personF(state.fichaUser);
-  if (!p || p.role !== "externo") return;
-  const tAntes = p.turno_id;
-  const ok = await openPasswordConfirm("Remover da CID",
-    `O nº ${p.numero_operacional} deixa de pertencer à CID e volta a ser externo puro.`,
-    "Remover");
-  if (!ok) return;
-  const { error } = await db.from("profiles").update({ turno_id: null, veio_cid: false, gestor: false }).eq("id", p.id).select("id").single();
-  if (error) return M("tum", error.message);
-  invalidatePeople();
-  await renderOperacionalFicha(p.id);
-  M("tum", "Removido da CID.", "ok");
-};
-
-const openExternoModal = async () => new Promise(resolve => {
-  const modal = $("externoModal");
-  loadTurnos().then(ts => {
-    $("externoSel").innerHTML = '<option value="">Selecionar turno de destino</option>' +
-      ts.map(t => `<option value="${t.id}">${escape(t.nome)}</option>`).join("");
-  });
-  $("externoQuartel").value = "";
-  $("externoMsg").className = "msg"; $("externoMsg").textContent = "";
-  const done = (v) => { modal.classList.add("hide"); resolve(v); };
-  $("externoOk").onclick = () => {
-    const quartel = $("externoQuartel").value.trim();
-    if (!quartel) { $("externoMsg").className = "msg e"; $("externoMsg").textContent = "Indica o quartel de destino."; return; }
-    done({ turno: Number($("externoSel").value) || null, quartel });
+async function trocarCompanhia(){
+  const p=personF(state.fichaUser),sessao=state.user;
+  if(!p?.ativo||!isCordas()) return;
+  const valida=()=>sessao===state.user&&isCordas()&&state.fichaUser===p.id&&panelVisible("tu");
+  const turnos=await loadTurnos();
+  if(!valida())return;
+  const atual=companhiaAtual(p), destino=$("companhiaDestino"), turno=$("companhiaTurno"),btn=$("companhiaOk");
+  const opcoes=companhias.filter(c=>c!==atual);
+  $("companhiaAtual").textContent=`N.º ${p.numero_operacional} · ${atual}`;
+  destino.replaceChildren(new Option("Selecionar companhia",""),...opcoes.map(c=>new Option(c,c)));
+  turno.replaceChildren(new Option("Selecionar turno",""),...turnos.map(t=>new Option(t.nome,t.id)));
+  $("companhiaQuartel").value="";
+  const atualizar=()=>{
+    const cid=destino.value==="CID";
+    $("companhiaQuartelWrap").classList.toggle("hide",cid||!destino.value);
+    turno.closest("label").classList.toggle("hide",!destino.value);
+    $("companhiaTurnoLabel").textContent=cid?"Turno na CID":"Turno de destino (opcional)";
+    turno.required=cid;
+    btn.disabled=!opcoes.includes(destino.value)||(cid&&!turno.value);
+    const acesso=cid?(p.auth_id?"A conta associada voltará a ter acesso.":"A ficha continuará sem conta."):
+      p.role==="externo"?"O acesso mantém-se suspenso.":"Sai do efetivo da CID e perde o acesso à app.";
+    const equipa=cid?"O novo chefe de turno decide a participação em Cordas. ":
+      p.equipa_rt?"Mantém a participação no teleférico. ":"";
+    $("companhiaNota").textContent=destino.value?`${acesso} ${equipa}Mantém a matrícula, os cursos e o histórico.`:"A matrícula, os cursos e o histórico acompanham a ficha.";
   };
-  modal.onclick = (e) => { if (e.target === modal) done(null); };
-  modal.classList.remove("hide");
-});
-
-const handleTornarExterno = async () => {
-  const p = personF(state.fichaUser);
-  if (!p || p.role === "externo") return;
-  const tAntes = p.turno_id;
-  const val = await openExternoModal();
-  if (!val) return;
-  const turnos = await loadTurnos();
-  const t = turnos.find(x => x.id === val.turno);
-  const ok = await openPasswordConfirm("Tornar externo",
-    `O nº ${p.numero_operacional} sai da CID e passa a externo (${val.quartel}${t ? " · " + t.nome : ""}). Sai da equipa de cordas. Mantém a participação de teleférico e os cursos. O acesso à app fica suspenso.`,
-    "Tornar externo");
-  if (!ok) return;
-  const { error } = await db.from("profiles").update({
-    role: "externo", equipa_cordas:false, quartel: val.quartel, turno_origem: t ? t.nome : null,
-    turno_id: null, veio_cid: false, gestor: false
-  }).eq("id", p.id).select("id").single();
-  if (error) return M("tum", error.message);
-  invalidatePeople(); await renderCordasTurnos();
-  M("tum", "Convertido em externo.", "ok");
-};
+  destino.onchange=()=>{turno.value="";$("companhiaQuartel").value="";atualizar();};
+  turno.onchange=atualizar;
+  btn.onclick=async()=>{
+    const companhia=destino.value, cid=companhia==="CID";
+    const t=turnos.find(x=>x.id===Number(turno.value));
+    if(!valida()||btn.disabled||!opcoes.includes(companhia)||(cid&&!t))return;
+    const quartel=cid?null:$("companhiaQuartel").value.trim()||null;
+    const patch={role:cid?"operacional":"externo",companhia:cid?null:companhia,
+      turno_id:cid?t.id:null,turno_origem:cid?null:t?.nome||null,quartel,gestor:false,veio_cid:cid};
+    const resumo=[companhia,t?.nome,quartel].filter(Boolean).join(" · ");
+    closeSimpleModal("companhiaModal");
+    const ok=await openPasswordConfirm("Trocar de companhia",
+      `N.º ${p.numero_operacional} · ${atual} → ${resumo}. ${$("companhiaNota").textContent}`,"Confirmar troca");
+    if(!valida()||!ok)return;
+    btn.disabled=true;
+    try{
+      const {error}=await db.from("profiles").update(patch).eq("id",p.id).eq("ativo",true)
+        .eq("versao_efetivo",p.versao_efetivo).select("id").single();
+      if(error)throw error;
+      invalidatePeople();invalidateAllRegs();invalidaRelatorio();
+      if(!valida())return;
+      await renderOperacionalFicha(p.id);
+      toast(`N.º ${p.numero_operacional} · ${resumo}`,"ok");
+    }catch{
+      invalidatePeople();
+      if(valida())toast("Atualiza a ficha e confirma a companhia antes de repetir.","err",6000);
+    }
+  };
+  atualizar();
+  openSimpleModal("companhiaModal");
+  destino.focus();
+}
 
 const handleFichaRenumber = async () => {
   const p = state.people.find(x => String(x.id) === String(state.fichaUser));
@@ -1460,7 +1441,7 @@ const bindTurnoModal = () => {
     if (!p || !val || val === p.turno_id) return;
     $("turnoModal").classList.add("hide");
     const ok = await openPasswordConfirm("Trocar de turno",
-      `Mover o nº ${p.numero_operacional} para o turno ${val}? Mantém as equipas, os cursos e o acesso. A gestão do turno anterior termina.`, "Trocar");
+      `Mover o nº ${p.numero_operacional} para o turno ${val}? Cordas fica por definir no novo turno. Mantém o teleférico, os cursos e o acesso. A gestão do turno anterior termina.`, "Trocar");
     if (!ok) return;
     const patch = p.role === "chefe_turno" ? { turno_id: val, role: "operacional", gestor: false } : { turno_id: val, gestor: false };
     const { error } = await db.from("profiles").update(patch).eq("id", p.id).select("id").single();
@@ -1534,6 +1515,36 @@ const handleTornarChefeTurno = async () => {
   await renderOperacionalFicha(p.id);
   M("tum", `nº ${p.numero_operacional} é agora Chefe de turno T${p.turno_id}.`, "ok");
 };
+
+async function decidirCordas(botao){
+  const sessao=state.user, ficha=botao.closest("[data-pessoa]");
+  const p=state.people.find(x=>String(x.id)===ficha?.dataset.pessoa);
+  if(!isChefeTurno()||!p||!membroCID(p)||p.turno_id!==state.profile.turno_id||botao.disabled)return;
+  const incluir=botao.dataset.decidir==="true";
+  if(!porDefinir(p)&&emCordas(p)===incluir)return;
+  const atual=()=>sessao===state.user&&isChefeTurno()&&state.profile.turno_id===p.turno_id&&panelVisible("manage");
+  const aviso=incluir&&p.tem_curso_cordas===false?" RU ou RA por confirmar.":"";
+  const mensagem=incluir?"Passa a contar para a prontidão de Cordas.":"Os treinos ficam no histórico sem contar para a prontidão de Cordas.";
+  const ok=await confirmarRotina(incluir?"Incluir na equipa de Cordas":"Fora da equipa de Cordas",
+    `N.º ${p.numero_operacional} · ${mensagem} O teleférico mantém-se.${aviso}`,"Guardar");
+  if(!ok||!atual()||!botao.isConnected)return;
+  ficha.querySelectorAll("[data-decidir]").forEach(b=>b.disabled=true);
+  try{
+    const {error}=await db.rpc("cid_decidir_cordas",{p_uid:p.id,p_incluir:incluir,p_versao:p.versao_efetivo});
+    if(error)throw error;
+    if(sessao!==state.user)return;
+    invalidatePeople();invalidateAllRegs();
+    if(atual()){
+      await refreshManage();
+      toast(`N.º ${p.numero_operacional} · ${incluir?"Integra Cordas":"Não integra Cordas"}`,"ok");
+    }
+  }catch{
+    if(!atual())return;
+    invalidatePeople();
+    await refreshManage();
+    toast("Confirma o turno e a decisão atual antes de repetir.","err",6000);
+  }finally{ficha.querySelectorAll("[data-decidir]").forEach(b=>b.disabled=false);}
+}
 
 const handleToggleGestor = async (uid) => {
   const p = state.people.find(x => String(x.id) === String(uid));

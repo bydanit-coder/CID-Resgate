@@ -1,7 +1,7 @@
 import { prazos, JANELA } from "./instrucao.js";
 import { hoje, iso } from "./datas.js";
 import { isSpecialMove } from "./utils.js";
-import { criarEstado, acumular, interno, prontidao, aplicavel, resultado, media, posicoes, teleferico } from "./prontidao.js";
+import { criarEstado, acumular, membroCID, interno, prontidao, aplicavel, resultado, media, posicoes, teleferico } from "./prontidao.js";
 
 // Um registo de treino tem dia, sem hora. Vale a composição no fim desse dia em Lisboa.
 // A falta de uma cadeia auditável é assinalada, sem inventar uma data de transferência.
@@ -120,7 +120,7 @@ export function relatorio(hist, registos, periodo, turno="") {
     const pessoa=hist.consultar("profiles",r.user_id,r.realizado_em);
     if (!pessoa.valor) {semVinculo++;continue;}
     const id=pessoa.valor.turno_id;
-    if (!interno(pessoa.valor)||!inclui(id)) continue;
+    if (!membroCID(pessoa.valor)||!inclui(id)) continue;
     atividadeEstimada ||= pessoa.estimado;
     if (!atividade.has(id)) {
       const t=hist.consultar("turnos",id,r.realizado_em);

@@ -191,3 +191,29 @@
   #manage .g-acoes .secondary{font-size:.82rem;padding-inline:6px}
   .g-identidade{font-size:.84rem}
 }
+
+/* A prontidão e o efetivo têm denominadores diferentes. */
+#gruposEfetivo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;border-top:1px solid var(--line);padding:10px var(--g-pad)}
+#manage #gruposEfetivo button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;min-width:0;padding:7px 2px;color:var(--sub);font-size:.8rem;background:var(--tile);border:1px solid var(--line);border-radius:9px}
+#gruposEfetivo strong{font-size:1.13rem;color:var(--ink);font-variant-numeric:tabular-nums}
+#manage #gruposEfetivo [aria-pressed=true]{color:white;background:var(--action);border-color:var(--action)}
+#gruposEfetivo [aria-pressed=true] strong{color:white}
+.g-pertenca{flex-basis:100%}
+.g-pertenca[data-cor=sim]{color:var(--green)}
+.g-pertenca[data-cor=pendente],.g-curso{color:var(--yellow)}
+.g-decisao{display:grid;grid-template-columns:1fr minmax(216px,35%);align-items:center;gap:7px 14px;padding:14px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.g-decisao small{display:block;color:var(--sub);margin-top:3px;font-size:.81rem}
+.g-decisao .g-curso{margin:0;color:var(--yellow);grid-column:1/-1}
+.g-opcoes{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);padding:3px;gap:3px;border-radius:10px;background:var(--faint)}
+#manage .g-opcoes button{min-width:0;font-size:.84rem;padding:6px;color:var(--ink);border-radius:7px;background:transparent;justify-content:center}
+#manage .g-opcoes button[aria-pressed=true]{color:white;background:var(--action);font-weight:750}
+#companhiaModal .modal-body{display:grid;gap:15px}
+#companhiaModal label{display:grid;gap:6px;font-size:.9rem;min-width:0;margin:0}
+#companhiaModal :is(input,select){min-height:46px;font-size:1rem}
+#companhiaModal .note{margin:0;line-height:1.45}
+.op-pontual{grid-column:1/-1;font-size:.83rem;color:var(--sub)}
+@media(max-width:640px){
+ .g-decisao{grid-template-columns:1fr;gap:9px}
+ #gruposEfetivo{padding:9px 7px;gap:4px}
+ #manage #gruposEfetivo button{font-size:clamp(.65rem,2.95vw,.78rem);letter-spacing:-.02em}
+}

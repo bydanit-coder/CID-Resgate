@@ -99,7 +99,8 @@ function table(t) {
     },
     single() { one=true; return q; },
     update(valores) {
-      if (t==="profiles" && "equipa_cordas" in valores && !("ativo" in valores)) {
+      if (t==="profiles" && ("equipa_cordas" in valores || "cordas_definido" in valores)) throw Error("Decisão fora da ação do turno");
+      if (t==="profiles" && ("qualificacoes" in valores || "turno_id" in valores) && !("ativo" in valores)) {
         if(role!=="chefe_cordas"||valores.auth_id||valores.email) throw Error("Ficha inesperada");
         reativar=valores;return q;
       }
@@ -149,7 +150,8 @@ function table(t) {
       if (ins && t==="profiles") {
         if (role!=="chefe_cordas" || !ins.matricula || ins.id || ins.auth_id || ins.email) throw Error("Ficha inválida");
         const id="f"+ins.matricula;
-        rows.push({...ins,id,auth_id:null,email:null});
+        if ("equipa_cordas" in ins || "cordas_definido" in ins) throw Error("Decisão na nova ficha");
+        rows.push({...ins,id,auth_id:null,email:null,versao_efetivo:1,cordas_definido:false,equipa_cordas:false,equipa_rt:ins.role!=="externo"&&ins.qualificacoes.includes("rt")});
         return resolve({data:{id},error:null});
       }
       if (up || ins) {
@@ -195,7 +197,9 @@ function table(t) {
       if (reativar) {
         if (!one||!cond.length||count!==1||role!=="chefe_cordas") throw Error("Reativação inválida");
         window.escritas++;
+        if("turno_id" in reativar && rows[0].turno_id!==reativar.turno_id) Object.assign(rows[0],{equipa_cordas:false,cordas_definido:false});
         Object.assign(rows[0],reativar,{versao_efetivo:(rows[0].versao_efetivo||0)+1});
+        if(rows[0].role!=="externo"&&rows[0].qualificacoes?.includes("rt")) rows[0].equipa_rt=true;
         return resolve({data:{id:rows[0].id},error:null});
       }
       if (apagar) {
@@ -252,6 +256,13 @@ async function rpc(name, args = {}) {
       window.pending = { email: args.p_email, nome: args.p_nome, aceite: false };
     if (args.p_acao === "cancelar") window.pending = {};
     return { data: window.pending };
+  }
+  if(name==="cid_decidir_cordas"){
+    const p=profiles.find(r=>r.id===args.p_uid);
+    if(role!=="chefe_turno"||!p?.ativo||p.turno_id!==1||p.versao_efetivo!==args.p_versao||typeof args.p_incluir!=="boolean") return {error:{message:"Atualiza a ficha"}};
+    Object.assign(p,{cordas_definido:true,equipa_cordas:args.p_incluir,versao_efetivo:args.p_versao+1});
+    window.escritas++;
+    return {error:null};
   }
   if (name === "cid_gerir") {
     const p=profiles.find(r=>r.id===args.p_uid);

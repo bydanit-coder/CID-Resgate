@@ -60,15 +60,28 @@ test("Fim de um ciclo concluído volta à lista de encaminhamento",()=>{
   assert.equal(situacao(p,"rt","2027-11-25").estado,"pendente");
 });
 
-test("Gestão do turno inclui todos os qualificados e conserva o universo de prontidão",()=>{
+test("Gestão do turno inclui todas as fichas ativas da CID e conserva o universo de prontidão",()=>{
  const formacao={...cid,id:"4",equipa_rt:false,qualificacoes:["ra"],acompanhamento:["ra"]};
  const desconhecido={...formacao,id:"5",qualificacoes:[],acompanhamento:[]};
  const equipaPorConfirmar={...desconhecido,id:"6",equipa_cordas:true};
  const est=criarEstado();
  assert.ok(membroTurno(formacao));
  assert.ok(membroTurno(equipaPorConfirmar));
- assert.ok(!membroTurno(desconhecido) && !membroTurno(ext) && !membroTurno({...formacao,ativo:false}));
+ assert.ok(membroTurno(desconhecido) && !membroTurno(ext) && !membroTurno({...formacao,ativo:false}));
  assert.deepEqual(prontidao([cid,formacao],manobras,est,ref).individuais.map(x=>x.p.id),["1"]);
  assert.deepEqual(prontidao([cid,{...formacao,equipa_cordas:true}],manobras,est,ref).individuais.map(x=>x.p.id),["1","4"]);
  assert.equal(dispositivo([cid,formacao],est,ref).elegiveis,1);
+});
+
+test("Treinar sem integrar não altera a média nem as prioridades de cordas",()=>{
+ const est=criarEstado(), titular={...cid,id:"t",equipa_cordas:true,equipa_rt:false};
+ const fora={...titular,id:"f",equipa_cordas:false,cordas_definido:false};
+ const antes=prontidao([titular],manobras,est,ref);
+ acumular(est,{user_id:"f",manobra_id:cordas.id,realizado_em:ref},ref);
+ for (const definido of [false,true]){
+   const lista=[titular,{...fora,cordas_definido:definido}];
+   assert.deepEqual(prontidao(lista,manobras,est,ref),antes);
+   assert.deepEqual(prioridades(lista,manobras,est,ref),prioridades([titular],manobras,est,ref));
+ }
+ assert.equal(prontidao([titular,{...fora,cordas_definido:true,equipa_cordas:true}],manobras,est,ref).pct,50);
 });

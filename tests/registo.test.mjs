@@ -34,9 +34,10 @@ test("Cada posição é independente e só as quatro posições válidas complet
 
 test("A revisão do lote conta apenas os pares aplicáveis",()=>{
   const lote=prepararLote([p,rt,exclusivo],[corda,tele],["a","b","c"],["1","2"]);
-  assert.deepEqual(lote.pares.map(x=>[x.p.id,x.m.id]),[["a",1],["b",1],["b",2],["c",2]]);
+  assert.deepEqual(lote.pares.map(x=>[x.p.id,x.m.id]),[["a",1],["b",1],["b",2],["c",1],["c",2]]);
   assert.equal(lote.alterado,false);
-  assert.equal(excecoes(lote),"Fora do dispositivo · 1  /  Só Teleférico · 1");
+  assert.equal(excecoes(lote),"Fora do dispositivo · 1");
+  assert.equal(lote.pontuais,1);
 });
 
 test("A indisponibilidade, uma saída do turno ou uma desativação exige nova seleção",()=>{
@@ -52,17 +53,17 @@ test("A indisponibilidade, uma saída do turno ou uma desativação exige nova s
 
 test("Um lote só com incompatibilidades não contém registos",()=>{
   assert.equal(prepararLote([p],[tele],["a"],[2]).pares.length,0);
-  assert.equal(prepararLote([exclusivo],[corda],["c"],[1]).pares.length,0);
+  assert.equal(prepararLote([exclusivo],[corda],["c"],[1]).pares.length,1);
   assert.equal(contagem(0),"0 registos");
   assert.equal(contagem(1),"1 registo");
 });
 
 test("A confirmação mostra apenas os números aplicáveis, o dia escolhido e a posição exata",()=>{
   const lote=prepararLote([p,exclusivo],[corda,tele],["a","c"],[1,2]);
-  lote.pares[1].posicao=4;
+  lote.pares[2].posicao=4;
   const texto=resumoLote(lote,"2026-12-27");
-  assert.match(texto,/27\/12\/2026 · 2 registos/);
-  assert.match(texto,/Elevação em corda · 9101\n/);
+  assert.match(texto,/27\/12\/2026 · 3 registos/);
+  assert.match(texto,/Elevação em corda · 9101, 9103\n/);
   assert.match(texto,/Teleférico · 9103 \(VE\)/);
   assert.match(texto,/Excluídos do lote/);
   assert.ok(!JSON.stringify(exclusivo).includes("posicao"));

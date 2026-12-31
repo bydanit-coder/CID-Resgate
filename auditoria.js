@@ -4,7 +4,7 @@ import { nomePosicao } from "./instrucao.js";
 
 const hora=new Intl.DateTimeFormat("pt-PT",{timeZone:"Europe/Lisbon",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const campos={
-  equipa_cordas:"Equipa de cordas",equipa_rt:"Dispositivo RT",companhia:"Companhia",qualificacoes:"Qualificações",acompanhamento:"Acompanhamento",matricula:"Matrícula",numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
+  cordas_definido:"Decisão de Cordas registada",equipa_cordas:"Equipa de cordas",equipa_rt:"Dispositivo RT",companhia:"Companhia",qualificacoes:"Qualificações",acompanhamento:"Acompanhamento",matricula:"Matrícula",numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
   curso_ru:"RU",curso_ra:"RA",curso_rt:"RT",so_teleferico:"Só Teleférico",tele_posicao:"Posição",
   quartel:"Quartel",turno_origem:"Turno de origem",veio_cid:"Origem CID",nome:"Nome",
   realizado_em:"Treino",posicao:"Posição",manobra_id:"Manobra",user_id:"Operacional",especial:"Especial",

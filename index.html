@@ -527,6 +527,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div class="surface g-indices">
 <div class="g-linha"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-4m5 4V6m5 10V9"/></svg><h3>Prontidão do turno</h3><div class="legend-slot"></div></div>
 <div id="indicesEfetivo"></div>
+<div id="gruposEfetivo" role="group" aria-label="Filtrar o efetivo do turno"></div>
 </div>
 <div class="g-linha g-ordem"><h3>Operacionais</h3><span class="g-conta" id="efetivoTotal"></span>
 <select id="ordemEfetivo" aria-label="Ordenar operacionais">
@@ -600,20 +601,20 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <ul>
 <li><strong>Equipas</strong> mostra os turnos e o dispositivo de teleférico, incluindo externos no dispositivo. A média da Companhia inclui apenas internos com participação. T indica teleférico e ST indica só teleférico.</li>
 <li>O <strong>Diretório</strong> inclui as fichas sem equipa. Pesquisa por matrícula, número, nome ou quartel. Para reativar, procura a ficha antiga.</li>
-<li>Em <strong>+ Operacional</strong>, seleciona a companhia antes do turno. Só para a CID podes definir a participação na instrução e permitir o acesso à app com o e-mail institucional. A matrícula é permanente.</li>
-<li>Ao abrir um turno, vês os elementos da CID com RU, RA ou RT e os que já integram uma equipa. Seleciona quem conta para Cordas. O RT inclui automaticamente o operacional da CID no teleférico, mesmo sem data.</li>
-<li>Confirma a criação de fichas sem acesso e as alterações a equipas, cursos e revalidações sem repetir a palavra-passe. A app pede a palavra-passe para gerir acessos, mudar chefias, transferir operacionais, desativar fichas, eliminar dados ou exportar cópias de segurança.</li>
+<li>Em <strong>+ Operacional</strong>, seleciona a companhia antes do turno. Só para a CID podes permitir o acesso à app com o e-mail institucional. A matrícula é permanente.</li>
+<li>Ao abrir um turno, vês todas as fichas ativas da CID e as decisões de Cordas tomadas pelo chefe de turno. O RT inclui automaticamente o operacional da CID no teleférico, mesmo sem data.</li>
+<li>Confirma a criação de fichas sem acesso e as alterações a cursos e revalidações sem repetir a palavra-passe. A app pede a palavra-passe para gerir acessos, mudar chefias, transferir operacionais, desativar fichas, eliminar dados ou exportar cópias de segurança.</li>
 <li>Para outras companhias, regista os cursos e o acompanhamento. A participação no teleférico pode ser definida depois na ficha.</li>
 <li>Em <strong>Revalidações</strong>, filtra por origem, período, curso e processo. Seleciona as linhas da proposta para imprimir ou exportar. A emissão da proposta não muda o processo.</li>
 <li>O plano anual agrupa os cursos pelo fim de validade. Agendar não prolonga a validade. Para concluir, regista a data em que o curso foi realizado.</li>
 </ul>
 <h4>4. Ficha do operacional</h4>
 <ul>
-<li>Abre <strong>Participação e qualificações</strong> para alterar equipas, cursos e acompanhamento. Os externos podem integrar o dispositivo de teleférico ou ficar sem equipa. Têm o acesso suspenso.</li>
+<li>Abre <strong>Ficha e qualificações</strong> para alterar cursos e acompanhamento. Os externos podem integrar o dispositivo de teleférico ou ficar sem equipa. Têm o acesso suspenso.</li>
 <li>O RA dispensa a revalidação do RU, mesmo que falte a data. O RT é independente. Datas em falta e cursos caducados geram avisos e não bloqueiam a instrução. Participar nos treinos não comprova a validade dos cursos.</li>
 <li>Abre um curso para consultar o histórico, registar a data ou corrigir a última entrada. As datas iniciais conhecidas respeitam a sequência do RU antes ou no dia do RA ou RT. As renovações são posteriores à data anterior.</li>
 <li>Abre <strong>Matrícula</strong> para associar, substituir ou retirar o acesso sem perder o histórico.</li>
-<li>Menu <strong>☰</strong>: trocar de turno, alterar número (com verificação de disponibilidade), ★ tornar chefe de turno, tornar externo e desativar. Em externos: turno de origem, importar para a CID e remover da CID.</li>
+<li>No menu da ficha podes trocar de companhia ou de turno, alterar o número, nomear o chefe de turno ou desativar a ficha. A mudança de turno ou a entrada na CID deixa a decisão de Cordas por definir. Ao sair da CID, o acesso fica suspenso e o histórico mantém-se.</li>
 <li>A desativação mantém o histórico; <strong>só o Chefe das Cordas</strong> pode reativar (Auditoria ↺ ou ficha).</li>
 </ul>
 <h4>5. Manobras</h4>
@@ -723,7 +724,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>3. Registar manobra</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca na manobra. Todas as que te estão atribuídas ficam visíveis, mesmo depois de as registares hoje. A contagem junto à data abre o histórico.</li>
+<li>Em <strong>Registar</strong>, toca na manobra. Podes registar qualquer treino de Cordas. Se estiveres fora da equipa ou a aguardar decisão, o registo mantém-se no histórico sem contar para a prontidão. O teleférico só aparece para quem integra o dispositivo. A contagem junto à data abre o histórico.</li>
 <li>Nos dois separadores, o anel mostra a prontidão geral. Toca em <strong>Cordas</strong> ou <strong>Teleférico</strong> para saltar para essa área. A lista mantém-se completa.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
@@ -785,7 +786,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>2. Registar</h4>
 <ol>
-<li>Em <strong>Registar</strong>, toca na manobra. Todas as que te estão atribuídas ficam visíveis, mesmo depois de as registares hoje. A contagem junto à data abre o histórico.</li>
+<li>Em <strong>Registar</strong>, toca na manobra. Podes registar qualquer treino de Cordas. Se estiveres fora da equipa ou a aguardar decisão, o registo mantém-se no histórico sem contar para a prontidão. O teleférico só aparece para quem integra o dispositivo. A contagem junto à data abre o histórico.</li>
 <li>Nos dois separadores, o anel mostra a prontidão geral. Toca em <strong>Cordas</strong> ou <strong>Teleférico</strong> para saltar para essa área. A lista mantém-se completa.</li>
 <li>Confirma o nome e a data em <strong>Registar hoje</strong>. No Teleférico, toca na posição para confirmar o registo.</li>
 <li>Cada manobra normal pode ser registada uma vez por dia. No Teleférico podes registar cada posição uma vez por dia.</li>
@@ -802,7 +803,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <ul>
 <li>Em <strong>Lote</strong>, escolhe os operacionais e as manobras. Podes selecionar o turno inteiro em <strong>Todos</strong>. Para uma data anterior, toca em <strong>Alterar</strong>. Estes registos ficam assinalados na auditoria.</li>
 <li>Ao rever o lote, indica as posições de Teleférico quando forem pedidas. Confirma a data, os números e as manobras antes de registar. Podes consultar as outras áreas da Gestão sem perder a seleção.</li>
-<li>Em <strong>Efetivo</strong>, ordena por número ou prontidão e abre uma ficha para ver a última prática de cada manobra e o histórico. O chefe de turno pode gerir o acesso à Gestão e desativar contas. O histórico mantém-se. Só o Chefe das Cordas pode reativar a conta.</li>
+<li>Em <strong>Efetivo</strong>, ordena por número ou prontidão e abre uma ficha para ver a última prática de cada manobra e o histórico. O chefe de turno escolhe <strong>Integra</strong> ou <strong>Não integra</strong> na ficha. Filtra por <strong>Por definir</strong> para ver as decisões em falta. Os gestores apenas consultam as decisões. Os treinos de Cordas de quem está fora da equipa ficam no histórico sem alterar a prontidão. O RT da CID conta automaticamente para o teleférico. O chefe de turno pode gerir o acesso à Gestão e desativar contas. O histórico mantém-se. Só o Chefe das Cordas pode reativar a conta.</li>
 <li>Em <strong>Registos</strong>, combina operacional, manobra e data para pesquisar na tua equipa. A eliminação dos registos selecionados exige a palavra-passe.</li>
 </ul>
 <div class="note">A criação e renomeação de manobras, os relatórios de comando, a auditoria global, o backup e a alteração de números operacionais são exclusivos do Chefe das Cordas.</div>
@@ -885,23 +886,18 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
 </div>
-<div id="importModal" class="modal-overlay hide" role="dialog" aria-modal="true">
-<div class="modal-content" style="max-width:430px">
-<div class="modal-header"><h3>Importar para a CID</h3><button id="importClose" class="modal-close" type="button" aria-label="Fechar">×</button></div>
-<div class="modal-body">
-<div class="field"><label>Turno de destino<select id="importSel"></select></label></div>
-<button id="importOk" class="primary" type="button">Importar</button>
-</div>
-</div>
-</div>
-<div class="modal-overlay hide" id="externoModal" data-simple-modal>
-  <div class="modal">
-    <button class="modal-close" type="button" data-close-modal="externoModal">×</button>
-    <h2>Tornar externo — destino no outro quartel</h2>
-    <div class="field"><label>Quartel<input id="externoQuartel" type="text" placeholder="Quartel de destino"></label></div>
-    <div class="field"><label>Turno de destino<select id="externoSel"></select></label></div>
-    <p id="externoMsg" class="msg" role="alert"></p>
-    <button id="externoOk" class="primary" type="button">Guardar</button>
+<div class="modal-overlay hide" id="companhiaModal" role="dialog" aria-modal="true" aria-labelledby="companhiaTitulo" data-simple-modal>
+  <div class="modal-content" style="max-width:440px">
+    <div class="modal-header"><h3 id="companhiaTitulo">Trocar de companhia</h3>
+      <button class="modal-close" type="button" data-close-modal="companhiaModal" aria-label="Fechar">×</button></div>
+    <div class="modal-body">
+      <strong id="companhiaAtual"></strong>
+      <label>Companhia de destino<select id="companhiaDestino" required></select></label>
+      <label><span id="companhiaTurnoLabel">Turno de destino</span><select id="companhiaTurno"></select></label>
+      <label id="companhiaQuartelWrap">Quartel de destino (opcional)<input id="companhiaQuartel" type="text" maxlength="80" autocomplete="off"></label>
+      <p class="note" id="companhiaNota" aria-live="polite"></p>
+      <button id="companhiaOk" class="primary" type="button" disabled>Continuar</button>
+    </div>
   </div>
 </div>
 <dialog id="cursoHistModal" class="modal-overlay hide" aria-labelledby="cursoHistTitle" aria-describedby="cursoPessoa">

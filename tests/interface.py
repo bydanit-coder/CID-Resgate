@@ -557,16 +557,16 @@ def nova_ficha():
     p.click('#opAdd')
     assert 'companhia' in p.inner_text('#tum')
     p.select_option('#opCompanhia','CID')
-    p.check('#opCordas')
+    assert not p.locator('#opCordas,#opTele').count()
     p.check('#opTemrt')
-    assert p.is_checked('#opTele') and p.is_disabled('#opTele')
+    assert p.is_visible('#opAutoRT')
     p.check('#opAcesso')
     p.fill('#opEmail','ficticio@cm-lisboa.pt')
     for companhia in ['CCGMO','Escola (ERSBL)','6.ª Comp.']:
         p.select_option('#opCompanhia',companhia)
         assert p.is_hidden('#opAcesso') and not p.is_checked('#opAcesso') and p.is_hidden('#opEmail')
-        assert p.input_value('#opEmail')=='' and p.is_hidden('#opCordas') and not p.is_checked('#opCordas')
-        assert p.is_checked('#opTemrt') and not p.is_checked('#opTele')
+        assert p.input_value('#opEmail')=='' and p.is_hidden('#opAutoRT')
+        assert p.is_checked('#opTemrt')
     p.fill('#opQuartel','Quartel de teste')
     p.select_option('#opTurno','1')
     p.click('#opAdd')
@@ -579,24 +579,25 @@ def nova_ficha():
       return f.role==='externo'&&!f.turno_id&&f.turno_origem&&f.companhia==='6.ª Comp.'&&!f.auth_id&&!f.email&&!f.equipa_cordas&&!f.equipa_rt&&f.qualificacoes.includes('rt')}""")
     p.fill('#procurarFicha','8821')
     p.click('#resultadosFicha .ficha-btn')
-    p.click('#efEditar summary')
-    assert p.input_value('#efCompanhia')=='6.ª Comp.'
-    p.select_option('#efCompanhia','1.ª Comp.')
-    p.click('#efGuardar')
+    p.click('#fichaMenuBtn')
+    p.click('#fichaCompanhia')
+    assert p.locator('#companhiaDestino option').count()==9
+    p.select_option('#companhiaDestino','1.ª Comp.')
+    p.click('#companhiaOk')
     p.click('#passModalClose')
     assert p.evaluate("tables.profiles.find(x=>x.matricula===8821).companhia==='6.ª Comp.'")
     p.click('#fichaBack')
     abrir_ficha('8822')
     p.select_option('#opCompanhia','CID')
     p.select_option('#opTurno','1')
-    p.check('#opCordas')
+    assert not p.locator('#opCordas,#opTele').count()
     p.check('#opTemrt')
     assert p.is_hidden('#opEmail') and not p.is_checked('#opAcesso')
     p.click('#opAdd')
     simples(p)
     p.wait_for_selector('.novo-op:not([open])')
     assert p.evaluate("""()=>{const f=tables.profiles.find(x=>x.matricula===8822);
-      return f.role==='operacional'&&f.turno_id===1&&!f.auth_id&&f.equipa_cordas&&f.equipa_rt}""")
+      return f.role==='operacional'&&f.turno_id===1&&!f.auth_id&&!f.cordas_definido&&!f.equipa_cordas&&f.equipa_rt}""")
     p.fill('#procurarFicha','8822')
     p.click('#resultadosFicha .ficha-btn')
     p.click('#fichaMenuBtn')
@@ -733,15 +734,14 @@ def efetivo():
     p.click('[data-ef="equipas"]')
     p.click('.ficha-turno[data-u="u1"]')
     p.click('#efEditar summary')
-    p.uncheck('#efCordas')
-    assert p.is_checked('#efTele') and 'apenas' in p.inner_text('#efAmbito')
+    assert not p.locator('#efCordas,#efTele').count()
     p.check('#efTemra')
     assert p.is_checked('#efSeguera') and not p.is_checked('#efSegueru') and p.is_disabled('#efSegueru')
     p.click('#efGuardar')
     simples(p)
     p.wait_for_selector('#efEditar:not([open])')
     assert 'RA sem data' in p.inner_text('.ef-alertas')
-    assert 'Cordas' not in p.inner_text('.ef-perfil') and 'T1' in p.inner_text('.ef-perfil')
+    assert 'Cordas' in p.inner_text('.ef-perfil') and 'T1' in p.inner_text('.ef-perfil')
     assert 'Dispensado por RA' in p.inner_text('[data-c="curso_ru"]')
     p.click('#efTreinos summary')
     p.wait_for_selector('#efTreinos li')
@@ -782,7 +782,7 @@ def efetivo():
     p.check('#opTemru')
     p.check('#opTemra')
     p.check('#opTemrt')
-    assert p.is_disabled('#opCordas') and not p.is_checked('#opTele')
+    assert not p.locator('#opCordas,#opTele').count()
     assert p.evaluate('document.documentElement.scrollWidth<=320')
     p.click('#opAdd')
     simples(p)
@@ -812,42 +812,116 @@ def gestao_qualificados():
         p.wait_for_timeout(100)
         tab(p,'tu')
         p.click('.ef-turno [data-grupo="1"]')
-        assert p.locator('.ef-membro').count()==3
+        assert p.locator('.ef-membro').count()==4
         assert 'Cordas · 1' in p.inner_text('.ef-turno-medidas')
         assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
-        assert p.locator('[data-eqcordas="u2"]').get_attribute('aria-pressed')=='false'
-        assert p.locator('[data-eqcordas="extra-rt"]').get_attribute('aria-pressed')=='false'
-        assert p.locator('[data-eqcordas="extra-outro"]').count()==0
-        assert p.locator('[data-eqcordas="extra-ext"]').count()==0
-        p.click('[data-eqcordas="u2"]')
-        p.click('#confirmCancel')
-        p.wait_for_timeout(150)
-        assert not p.evaluate("tables.profiles.find(x=>x.id==='u2').equipa_cordas")
-        p.click('[data-eqcordas="u2"]')
-        simples(p)
-        p.wait_for_selector('[data-eqcordas="u2"][aria-pressed="true"]')
-        assert 'Cordas · 2' in p.inner_text('.ef-turno-medidas')
-        assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
-        p.click('[data-eqcordas="u2"]')
-        simples(p)
-        p.wait_for_selector('[data-eqcordas="u2"][aria-pressed="false"]')
-        assert 'Cordas · 1' in p.inner_text('.ef-turno-medidas')
-        assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
-        assert p.evaluate("tables.registos.length===3")
+        assert not p.locator('[data-eqcordas],[data-decidir]').count()
+        assert 'Sem curso' in p.inner_text('#listaTurnos') and 'Outra companhia' not in p.inner_text('#listaTurnos')
         p.locator('.ef-membro [data-u="extra-rt"]').click()
         p.click('#efEditar summary')
-        assert p.is_disabled('#efTele') and p.is_checked('#efTele')
+        assert not p.locator('#efCordas,#efTele').count() and p.is_visible('#efAutoRT')
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
         p.click('#fichaBack')
         p.click('.novo-op summary')
         p.select_option('#opCompanhia','CID')
         p.check('#opTemrt')
-        assert p.is_checked('#opTele') and p.is_disabled('#opTele')
+        assert p.is_visible('#opAutoRT')
         p.select_option('#opCompanhia','CCGMO')
-        assert p.is_hidden('#opTele') and not p.is_checked('#opTele')
+        assert p.is_hidden('#opAutoRT')
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
         p.close()
-    print('Gestão do turno · 3 larguras, cursos sem equipa, RT automático, seleção/descartar e invariantes OK')
+    print('Gestão do turno · consulta das decisões, cursos sem equipa, RT automático OK')
+
+def prontidao_turno():
+    for largura in [320,390,1280]:
+        p=init("chefe_turno",largura,toque=largura<500)
+        p.evaluate("""() => {
+          Object.assign(tables.profiles[0],{equipa_cordas:true,equipa_rt:true,cordas_definido:true,versao_efetivo:1});
+          Object.assign(tables.profiles[1],{equipa_cordas:false,equipa_rt:true,cordas_definido:true,versao_efetivo:1});
+          tables.profiles.push({id:'novo',numero_operacional:'9020',nome:'Sem curso nem acesso',turno_id:1,ativo:true,role:'operacional',equipa_cordas:false,equipa_rt:false,tem_conta:false,tem_curso_cordas:false,cordas_definido:false,versao_efetivo:1});
+        }""")
+        tab(p,'manage')
+        p.click('[data-gestao=efetivo]')
+        def totais():
+            return p.locator('#gruposEfetivo strong').all_text_contents()
+        assert totais()==['3','1','2','1']
+        assert p.locator('#users details').count()==3
+        base=p.locator('#indicesEfetivo strong').all_text_contents()
+        p.click('[data-listar=pendentes]')
+        assert p.locator('#users details').count()==1
+        p.click('[data-pessoa=novo] summary')
+        assert not p.locator('[data-pessoa=novo] [aria-pressed=true]').count()
+        assert p.is_visible('.g-curso') and p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        p.click('[data-pessoa=novo] [data-decidir=false]')
+        p.click('#confirmCancel')
+        assert totais()==['3','1','2','1'] and p.evaluate('escritas===0')
+        p.click('[data-pessoa=novo] [data-decidir=false]')
+        simples(p)
+        assert totais()==['3','1','2','0']
+        p.click('[data-listar=todos]')
+        p.click('[data-pessoa=novo] summary')
+        assert p.locator('[data-pessoa=novo] [data-decidir=false]').get_attribute('aria-pressed')=='true'
+        assert p.locator('#indicesEfetivo strong').all_text_contents()==base
+        p.click('[data-pessoa=novo] [data-decidir=true]')
+        simples(p)
+        assert totais()==['3','2','2','0']
+        assert p.locator('#indicesEfetivo strong').all_text_contents()[1]=='50%'
+        p.click('[data-pessoa=novo] [data-decidir=false]')
+        simples(p)
+        assert p.locator('#indicesEfetivo strong').all_text_contents()==base
+        assert p.evaluate("tables.registos.length===3&&escritas===3")
+        p.click('[data-pessoa=u2] summary')
+        p.evaluate("tables.profiles[1].versao_efetivo++")
+        p.click('[data-pessoa=u2] [data-decidir=true]')
+        simples(p)
+        assert p.evaluate("!tables.profiles[1].equipa_cordas&&tables.profiles[1].equipa_rt&&escritas===3")
+        p.close()
+    p=init("gestor")
+    tab(p,'manage')
+    p.click('[data-gestao=efetivo]')
+    assert not p.locator('[data-decidir]').count()
+    p.close()
+    p=init("operacional")
+    p.evaluate("""async()=>{
+       Object.assign(tables.profiles[0],{equipa_cordas:false,equipa_rt:false,cordas_definido:false})
+       tables.manobras.push({id:11,ativo:true,especial:false,nome:"Treino pontual"})
+       st.movesDirty=st.peopleDirty=true
+       await ui.renderMine(true)
+    }""")
+    assert p.inner_text('#meuRingPct')=='—'
+    assert not p.locator('#myStatus [data-manobra="2"]').count()
+    p.click('#myStatus [data-manobra="11"]')
+    simples(p)
+    p.wait_for_function('tables.registos.length===4')
+    assert p.inner_text('#meuRingPct')=='—' and p.evaluate('!tables.profiles[0].equipa_cordas')
+    p.close()
+    print('Prontidão por turno, estados, permissões, seleção concorrente e treino pontual OK')
+
+
+def trocar_companhia():
+    p=init("chefe_cordas",320,toque=True)
+    p.evaluate("""() => Object.assign(tables.profiles[0],{equipa_cordas:true,equipa_rt:true,cordas_definido:true,qualificacoes:['rt'],versao_efetivo:1})""")
+    tab(p,'tu')
+    p.click('.ficha-turno[data-u=u1]')
+    for destino,turno in [('Escola (ERSBL)',''),('CCGMO','2'),('CID','3')]:
+        p.click('#fichaMenuBtn')
+        p.click('#fichaCompanhia')
+        assert p.is_disabled('#companhiaOk')
+        p.select_option('#companhiaDestino',destino)
+        assert p.is_disabled('#companhiaOk')==(destino=='CID')
+        assert p.is_hidden('#companhiaQuartel')==(destino=='CID')
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        if turno: p.select_option('#companhiaTurno',turno)
+        p.click('#companhiaOk')
+        assert destino in p.inner_text('#passModalDesc')
+        pwok(p)
+        p.wait_for_selector('#fichaMenuBtn')
+        assert p.evaluate("tables.profiles[0].matricula===8101&&tables.profiles[0].auth_id==='login1'&&tables.registos.length===3&&tables.profiles[0].equipa_rt&&!tables.profiles[0].equipa_cordas")
+        if destino!='CID':
+            assert p.evaluate("v=>tables.profiles[0].companhia===v&&tables.profiles[0].role==='externo'&&!tables.profiles[0].turno_id",destino)
+    assert p.evaluate("tables.profiles[0].role==='operacional'&&tables.profiles[0].turno_id===3&&!tables.profiles[0].cordas_definido")
+    p.close()
+    print('Troca entre companhias, regresso à CID, turno e identidade OK')
 
 
 def catalogo_manobras():
@@ -1063,6 +1137,8 @@ def relatorios_e_auditoria():
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    prontidao_turno()
+    trocar_companhia()
     nova_ficha()
     modal_cursos()
     efetivo()
@@ -1090,8 +1166,9 @@ with sync_playwright() as pw:
     so_rt = abrir(p,'Meu')
     assert 'prioridade' not in so_rt.inner_text().lower() and so_rt.locator('.ip-pos').count()==4
     assert not so_rt.locator('[data-vista="treinos"]').count()
-    assert p.locator('#myStatus .area-manobras h3').all_text_contents()==['Teleférico']
-    assert p.locator('#areasMinhas [data-ir-area]').count()==1 and 'Cordas' not in p.inner_text('#areasMinhas')
+    assert p.locator('#myStatus .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
+    assert p.locator('#areasMinhas [data-ir-area]').count()==1 and p.locator('#areasMinhas [data-ir-area=tele]').count()==1
+    assert 'sem contar para a prontidão' in p.inner_text('#areasMinhas')
     assert p.evaluate("escritas===0 && tables.registos.length===3")
     p.close()
     print('Histórico por área e perfil só Teleférico OK')
@@ -1364,8 +1441,8 @@ with sync_playwright() as pw:
                     p.wait_for_timeout(330)
             for box in p.locator('.batch-user,.batch-move').all():
                 box.check()
-            assert 'Rever 2 registos' == p.inner_text('#batchSubmit')
-            assert 'Fora do dispositivo · 1' in p.inner_text('#batchPreview') and 'Só Teleférico · 1' in p.inner_text('#batchPreview')
+            assert 'Rever 3 registos' == p.inner_text('#batchSubmit')
+            assert 'Fora do dispositivo · 1' in p.inner_text('#batchPreview') and '1 operacional fora da equipa' in p.inner_text('#batchPreview')
             p.check('#customDateToggle')
             p.fill('#customDate','2026-12-27')
             p.click('#batchSubmit')
@@ -1378,11 +1455,11 @@ with sync_playwright() as pw:
                 p.click('#posModal [data-pos="3"]')
                 p.wait_for_selector('#confirmModal:visible')
                 msg = p.inner_text('#confirmMsg')
-                assert '27/12/2026' in msg and '9101 (T)' in msg and 'Progressão em corda · 9102' in msg, msg
+                assert '27/12/2026' in msg and '9101 (T)' in msg and 'Progressão em corda · 9101, 9102' in msg and "sem alterar a prontidão" in msg, msg
                 p.click('#confirm' + acao)
                 p.wait_for_timeout(230)
-                assert p.evaluate('tables.registos.length') == (3 if acao=='Cancel' else 5)
-            assert p.evaluate('tables.registos.slice(-2).every(r=>r.realizado_em==="2026-12-27")')
+                assert p.evaluate('tables.registos.length') == (3 if acao=='Cancel' else 6)
+            assert p.evaluate('tables.registos.slice(-3).every(r=>r.realizado_em==="2026-12-27")')
         if role == 'operacional':
             assert p.locator('.tab:visible').count() == 2
             meu = abrir(p, 'Meu')

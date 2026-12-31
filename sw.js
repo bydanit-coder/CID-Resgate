@@ -1,4 +1,4 @@
-const CACHE_NAME = "cid-resgate-20261231-12-efetivo";
+const CACHE_NAME = "cid-resgate-20261231-13-prontidao";
 const CORE = ["./","./api.js","./arranque.js","./resiliencia.js","./experiencia.css","./cid.css","./gestao.css","./operacao.css","./manobras.css","./manobras.js","./catalogo.js","./efetivo.js","./efetivo-ui.js","./efetivo.css","./cursos.js","./cursos.css","./relatorios.css","./relatorios.js","./auditoria.js","./tema.js","./icons/cid.svg","./icons/icon-512.png","./icons/resgate.svg","./icons/resgate-180.png","./icons/resgate-192.png","./icons/resgate-512.png","./icons/resgate-maskable-512.png","./registo.js","./instrucao.css","./instrucao.js","./painel.js","./datas.js","./prontidao.js","./historico.js","./utils.js","./state.js","./backup.js","./ui.js","./app.js","./manifest.json"];
 const raiz = new URL("./",self.location).href;
 const entradaAntiga = new URL("./index.html",raiz).href;

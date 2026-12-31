@@ -7,7 +7,12 @@ const contagens = () => ({ g:0, y:0, r:0, k:0 });
 // Apenas os retratos históricos anteriores à R10 dependem das datas dos cursos.
 export const emCordas=p=>p.role!=="externo" && (p.equipa_cordas ?? !p.so_teleferico);
 export const emRT=p=>p.equipa_rt ?? !!(p.tem_rt || p.curso_rt);
-export const interno=p=>p.ativo && p.turno_id!=null && ["operacional","chefe_turno"].includes(p.role) && (emCordas(p)||emRT(p));
+// O efetivo pode treinar mesmo sem integrar qualquer média de prontidão.
+export const membroCID=p=>p.ativo && p.turno_id!=null && ["operacional","chefe_turno"].includes(p.role);
+export const interno=p=>membroCID(p) && (emCordas(p)||emRT(p));
+export const porDefinir=p=>membroCID(p) && p.cordas_definido===false;
+export const estadoCordas=p=>porDefinir(p)?"Por definir":emCordas(p)?"Integra":"Não integra";
+export const podeTreinar=(p,m)=>membroCID(p) && m.ativo!==false && (!isSpecialMove(m)||emRT(p));
 export const temRT=emRT;
 export const aplicavel=(p,m)=>m.ativo!==false && (isSpecialMove(m)?emRT(p):emCordas(p));
 export const percentagem = pct => pct == null ? "—" : Math.round(pct) + "%";

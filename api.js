@@ -144,7 +144,7 @@ export const loadPeople = async (force = false) => {
       ? await ler(()=>db.rpc("cid_equipa"))
       : await fetchAllPages((from, to) =>
       db.from("profiles")
-        .select("id,matricula,auth_id,equipa_cordas,equipa_rt,companhia,qualificacoes,acompanhamento,processos,versao_efetivo,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
+        .select("id,matricula,auth_id,cordas_definido,equipa_cordas,equipa_rt,companhia,qualificacoes,acompanhamento,processos,versao_efetivo,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
         .order("numero_operacional").order("id")
         .range(from, to)
     );

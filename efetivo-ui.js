@@ -2,7 +2,7 @@ import {state,invalidatePeople,invalidateAllRegs,invalidateMyRegs} from "./state
 import {db,fetchAllPages} from "./api.js";
 import {escape as e,formatDate as data,withTimeout} from "./utils.js";
 import {hoje} from "./datas.js";
-import {emCordas,emRT,interno,percentagem,corIndice} from "./prontidao.js";
+import {porDefinir,estadoCordas,emCordas,emRT,interno,percentagem,corIndice} from "./prontidao.js";
 import {companhias,tipos,estados,prazosCurso,possui,segue,membroTurno,origem,turnoDe,modalidades,normalizar,dispositivo,situacao,avisos,planoCursos,trimestres,proposta,csvProposta} from "./efetivo.js";
 
 const $=id=>document.getElementById(id);
@@ -11,7 +11,7 @@ let vista=primeiro();
 export function limparEfetivo(){vista=primeiro();}
 export function irRevalidacoes(){vista=primeiro();vista.area="cursos";state.pesquisaFicha="";}
 const autorizado=u=>u && state.user===u && state.profile?.role==="chefe_cordas" && $("tu").classList.contains("on");
-const marcas=p=>`<span class="ef-tags">${[emCordas(p)&&"Cordas",emRT(p)&&"Teleférico"].filter(Boolean).map(t=>`<b>${t}</b>`).join("")||"<b>Sem equipa</b>"}</span>`;
+const marcas=p=>`<span class="ef-tags">${[porDefinir(p)?"Cordas por definir":emCordas(p)&&"Cordas",emRT(p)&&"Teleférico"].filter(Boolean).map(t=>`<b>${t}</b>`).join("")||"<b>Sem equipa</b>"}</span>`;
 const opcoes=(lista,atual="")=>Object.entries(lista).sort(([a],[b])=>a===""?-1:b===""?1:/^\d+$/.test(a)&&/^\d+$/.test(b)?Number(a)-Number(b):0).map(([v,n])=>`<option value="${e(v)}" ${v===String(atual)?"selected":""}>${e(n)}</option>`).join("");
 const aberto=v=>v?"checked":"";
 const estadoCor=n=>n==null?"none":corIndice(n);
@@ -28,42 +28,23 @@ export function avisoResumo(pessoas){
 
 export function camposEquipas(pref,p={equipa_cordas:false,equipa_rt:false}) {
  return `<div class="ef-config" id="${pref}Config">
-   <fieldset><legend>Participação na instrução</legend>
-     <div class="ef-escolhas"><label><input id="${pref}Cordas" type="checkbox" ${aberto(emCordas(p))}>Cordas CID</label>
-     <label><input id="${pref}Tele" type="checkbox" ${aberto(emRT(p))}>Teleférico</label></div>
-     <small id="${pref}Ambito"></small>
-   </fieldset>
+   ${pref==="ef"&&p.role==="externo"?`<fieldset><legend>Dispositivo de teleférico</legend>
+     <div class="ef-escolhas"><label><input id="efTele" type="checkbox" ${aberto(emRT(p))}>Integrar no dispositivo</label></div>
+   </fieldset>`:""}
    <fieldset><legend>Qualificações e revalidações</legend>
     <div class="ef-qual"><b>Curso</b><b>Possui</b><b>Acompanhar</b>
     ${tipos.map(t=>`<strong>${nomes[t]}</strong><label><input type="checkbox" id="${pref}Tem${t}" aria-label="Possui ${nomes[t]}" ${aberto(possui(p,t))}></label>
       <label><input type="checkbox" id="${pref}Segue${t}" aria-label="Acompanhar ${nomes[t]}" ${aberto(segue(p,t))}></label>`).join("")}
     </div>
     <small>Com RA só se revalida o RA. O RT é independente. As datas podem ser inseridas depois.</small>
+    <small class="hide" id="${pref}AutoRT">Na CID, o RT inclui automaticamente o operacional no teleférico.</small>
    </fieldset>
  </div>`;
 }
 
-export function sincronizarEquipas(pref,externo,alterado="",p=null){
- const cordas=$(pref+"Cordas"),tele=$(pref+"Tele");
- if (!cordas) return;
- if (p) {
-   cordas.checked=emCordas(p);tele.checked=emRT(p);
-   for(const t of tipos){$(pref+"Tem"+t).checked=possui(p,t);$(pref+"Segue"+t).checked=segue(p,t);}
- }
- cordas.disabled=externo;
- if(externo) cordas.checked=false;
- // A qualificação RT da CID implica integração no teleférico;
- // para externos, continua a ser uma decisão independente.
- const rtAuto=!externo && $(pref+"Temrt").checked;
- if(p) delete tele.dataset.manual;
- if(rtAuto){
-   if(tele.dataset.manual==null) tele.dataset.manual=String(tele.checked);
-   tele.checked=true;
- }else if(tele.dataset.manual!=null){
-   tele.checked=tele.dataset.manual==="true";
-   delete tele.dataset.manual;
- }
- tele.disabled=rtAuto;
+function atualizarCursos(pref,cid,alterado="",p=null){
+ if (p) for(const t of tipos){$(pref+"Tem"+t).checked=possui(p,t);$(pref+"Segue"+t).checked=segue(p,t);}
+ $(pref+"AutoRT").classList.toggle("hide",!cid||!$(pref+"Temrt").checked);
  const ra=$(pref+"Temra").checked;
  for (const t of tipos){
    const tem=$(pref+"Tem"+t),segueCurso=$(pref+"Segue"+t);
@@ -71,12 +52,9 @@ export function sincronizarEquipas(pref,externo,alterado="",p=null){
    segueCurso.disabled=!tem.checked || (t==="ru"&&ra);
    if(segueCurso.disabled) segueCurso.checked=false;
  }
- $(pref+"Ambito").textContent=cordas.checked?(tele.checked?"Participa nas duas equipas.":"Participa apenas em cordas."):
-  tele.checked?"Participa apenas no dispositivo de teleférico.":"Sem equipa. A ficha fica fora dos indicadores de prontidão.";
- if(rtAuto) $(pref+"Ambito").textContent+=" A inscrição no teleférico é automática com RT.";
 }
-export function lerEquipas(pref){
- return {equipa_cordas:$(pref+"Cordas").checked,equipa_rt:$(pref+"Tele").checked,
+export function lerCursos(pref){
+ return {
   qualificacoes:tipos.filter(t=>$(pref+"Tem"+t).checked),
   acompanhamento:tipos.filter(t=>$(pref+"Segue"+t).checked)};
 }
@@ -102,9 +80,8 @@ function equipas(pessoas,turnos,{metricas,anel}) {
    return '<div class="ef-par ef-turno-medidas"><span>Cordas · '+ec.length+' · '+percentagem(metricas(ec,state.moves.filter(m=>m.id!==state.specialMove?.id)).valor)+'</span><span>Teleférico · '+et.length+' · '+percentagem(dispositivo(et,state).valor)+'</span></div>';
  };
  const gestaoTurno=p=>`<div class="ef-membro">${pessoa(p,metricas)}
-   <div class="ef-selecao"><span><small>${tipos.filter(t=>possui(p,t)).map(t=>nomes[t]).join(" · ")||"Qualificações por confirmar"}</small>
-   <small>${emRT(p)?"Teleférico incluído":"Fora do teleférico"}</small></span>
-   <button type="button" class="secondary ef-cordas" data-eqcordas="${e(p.id)}" aria-pressed="${emCordas(p)}" aria-label="Equipa de cordas · n.º ${e(p.numero_operacional)}">${emCordas(p)?"✓ Cordas":"Incluir em Cordas"}</button></div></div>`;
+   <div class="ef-selecao"><span><small>${tipos.filter(t=>possui(p,t)).map(t=>nomes[t]).join(" · ")||"Sem curso indicado"}</small>
+   <small>Cordas · ${estadoCordas(p)}</small></span></div></div>`;
  const titulo=vista.grupo==="rt"?"Dispositivo de teleférico":vista.grupo==="fora"?"Sem equipa":vista.grupo==="ext"?"Externos":"Turno "+vista.grupo;
  if(vista.grupo){
    const grupo=vista.grupo==="rt"?d.grupo:vista.grupo==="fora"?pessoas.filter(p=>!emCordas(p)&&!emRT(p)):
@@ -115,7 +92,7 @@ function equipas(pessoas,turnos,{metricas,anel}) {
    return `<div class="ef-sub"><button type="button" class="secondary" data-grupo="">‹ Equipas</button>
      <select id="efOrdenar" aria-label="Ordenar operacionais">${opcoes({numero:"Número",menor:"Menor prontidão",avisos:"Mais avisos"},vista.ordem)}</select></div>
      <h3>${e(titulo)} · ${grupo.length}</h3>
-     ${turno?eTurno(grupo)+'<small>Seleciona quem integra Cordas. O RT da CID conta automaticamente no teleférico.</small>':""}
+     ${turno?eTurno(grupo)+'<small>A equipa de Cordas é definida pelo chefe de turno. O RT inclui automaticamente o operacional no teleférico.</small>':""}
      <div class="ef-dir surface">${grupo.map(p=>turno?gestaoTurno(p):pessoa(p,metricas,vista.grupo==="rt")).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</div>`;
  }
  const fora=pessoas.filter(p=>!emCordas(p)&&!emRT(p));
@@ -181,14 +158,7 @@ function ligarNovoOperacional(novo,todos,turnos){
  function atualizar(alterado="",preencher=null){
    const cid=companhia.value==="CID", externo=!!companhia.value&&!cid;
    const vinculada=!!anterior?.auth_id;
-   const instrucao=$("opCordas").closest("fieldset");
-   instrucao.classList.toggle("hide",!cid);
-   instrucao.disabled=!cid;
-   if(!cid){
-     $("opCordas").checked=$("opTele").checked=false;
-     delete $("opTele").dataset.manual;
-   }
-   sincronizarEquipas("op",!cid,alterado,preencher);
+   atualizarCursos("op",cid,alterado,preencher);
    $("opTurno").required=cid;
    $("opTurnoLabel").textContent=externo?"Turno de origem (opcional)":"Turno";
    $("opQuartelWrap").classList.toggle("hide",!externo);
@@ -217,7 +187,7 @@ function ligarNovoOperacional(novo,todos,turnos){
    companhia.value=p?(p.role==="externo"?p.companhia||"":"CID"):"";
    if(companhia.selectedIndex<0) companhia.value="";
    acesso.checked=false;
-   atualizar("",p||{equipa_cordas:false,equipa_rt:false});
+   atualizar("",p||{});
  }
  $("opMat").oninput=()=>{
    const p=todos.find(x=>!x.ativo && String(x.matricula)===$("opMat").value.trim());
@@ -278,35 +248,7 @@ export function montarEfetivo(box,turnos,hooks){
  box.querySelectorAll("[data-ef]").forEach(b=>b.onclick=()=>{
    vista.area=b.dataset.ef;vista.grupo="";pesquisa.value="";novo.open=false;mostrar();
  });
- let aGuardar=false;
- saida.onclick=async ev=>{
-   const selecao=ev.target.closest("[data-eqcordas]");
-   if(selecao){
-     ev.stopPropagation();
-     if(aGuardar||!autorizado(usuario)||!selecao.isConnected)return;
-     const p=state.people.find(x=>String(x.id)===selecao.dataset.eqcordas && membroTurno(x));
-     if(!p||String(p.turno_id)!==vista.grupo)return;
-     const incluir=!emCordas(p);
-     aGuardar=true;selecao.disabled=true;
-     try{
-       const ok=await hooks.confirmar(incluir?"Incluir em Cordas":"Retirar de Cordas",
-         "N.º "+p.numero_operacional+" · "+(incluir?"Passa a contar":"Deixa de contar")+" para a prontidão de Cordas. O histórico e o teleférico mantêm-se.","Guardar");
-       if(!ok||!autorizado(usuario)||!selecao.isConnected)return;
-       const {error}=await withTimeout(Promise.resolve(db.from("profiles").update({equipa_cordas:incluir})
-         .eq("id",p.id).eq("versao_efetivo",p.versao_efetivo).select("id").single()));
-       if(error)throw error;
-       invalidatePeople();invalidateAllRegs();invalidateMyRegs();
-       if(!autorizado(usuario)||!selecao.isConnected)return;
-       await hooks.atualizar();hooks.toast("Participação atualizada.","ok");
-     }catch{
-       invalidatePeople();
-       if(autorizado(usuario)){
-         try{await hooks.atualizar();}catch{}
-         hooks.toast("Confirma a participação atualizada antes de repetir.","err",6000);
-       }
-     }finally{aGuardar=false;selecao.disabled=false;}
-     return;
-   }
+ saida.onclick=ev=>{
    const g=ev.target.closest("[data-grupo]");
    if(g){vista.grupo=g.dataset.grupo;mostrar();box.scrollIntoView({block:"start"});}
    if(ev.target.closest("[data-ef-pendentes]")) box.querySelector('[data-ef="cursos"]').click();
@@ -460,13 +402,10 @@ export function resumoFicha(p,metricas,anel) {
    ${valores.length?`<div class="ef-aneis">${valores.map(([n,v])=>`<div>${anel(v==null?null:Math.round(v),68,7)}<small>${n}</small></div>`).join("")}</div>`:""}
    ${avisosHTML(p)}
  </section>
- <details id="efEditar" class="surface ef-ano"><summary>Participação e qualificações</summary>
+ ${p.role!=="externo"?`<div class="surface ef-leitura"><strong>Equipa de Cordas</strong><span>${estadoCordas(p)}</span><small>Decisão do chefe de turno</small></div>`:""}
+ <details id="efEditar" class="surface ef-ano"><summary>Ficha e qualificações</summary>
    <div class="ef-grid">
     <label>Nome<input id="efNome" maxlength="96" value="${e(p.nome||"")}" placeholder="${e(obterNome(p))}"></label>
-    ${p.role==="externo"?`<label>Companhia<select id="efCompanhia">
-      ${!companhias.includes(p.companhia)?`<option value="${e(p.companhia||"")}">${e(p.companhia||"Selecionar companhia")}</option>`:""}
-      ${companhias.filter(c=>c!=="CID").map(c=>`<option${c===p.companhia?" selected":""}>${e(c)}</option>`).join("")}
-    </select></label>`:""}
     <label>Quartel<input id="efQuartel" maxlength="80" value="${e(p.quartel)}"></label>
    </div>
    ${camposEquipas("ef",p)}
@@ -484,21 +423,17 @@ export function resumoFicha(p,metricas,anel) {
 }
 export function ligarFicha(p,hooks) {
  const usuario=state.user;
- sincronizarEquipas("ef",p.role==="externo");
- $("efConfig").onchange=ev=>sincronizarEquipas("ef",p.role==="externo",ev.target.id);
+ atualizarCursos("ef",p.role!=="externo");
+ $("efConfig").onchange=ev=>atualizarCursos("ef",p.role!=="externo",ev.target.id);
  const btn=$("efGuardar");
  btn.onclick=async()=>{
    if(!autorizado(usuario)||btn.disabled)return;
-   const patch={...lerEquipas("ef"),nome:$("efNome").value.trim()||null,quartel:$("efQuartel").value.trim()||null,
-     companhia:$("efCompanhia")?.value.trim()||null};
-   if(p.role==="externo"&&!patch.companhia&&!patch.quartel) return hooks.toast("Indica a companhia ou o quartel de origem.","err");
-   if(p.role==="externo"&&patch.companhia?.toUpperCase()==="CID") return hooks.toast("Usa a opção Importar para a CID no menu da ficha.","err");
+   const patch={...lerCursos("ef"),nome:$("efNome").value.trim()||null,quartel:$("efQuartel").value.trim()||null};
+   if(p.role==="externo") patch.equipa_rt=$("efTele").checked;
+   const tele=patch.equipa_rt??(emRT(p)||patch.qualificacoes.includes("rt"));
    const retirados=tipos.filter(t=>segue(p,t)&&!patch.acompanhamento.includes(t));
-   const texto=`N.º ${p.numero_operacional} · ${modalidades({...p,...patch})}. ${retirados.length?"Deixar de acompanhar "+retirados.join(", ").toUpperCase()+". ":""}O histórico mantém-se.`;
-   const transferir=p.role==="externo" && patch.companhia!==(p.companhia||null);
-   const ok=transferir
-     ?await hooks.confirmarTransferencia("Alterar companhia",`${texto} Nova companhia: ${patch.companhia}.`,"Guardar")
-     :await hooks.confirmar("Guardar ficha",texto,"Guardar");
+   const texto=`N.º ${p.numero_operacional} · ${modalidades({...p,...patch,equipa_rt:tele})}. ${retirados.length?"Deixar de acompanhar "+retirados.join(", ").toUpperCase()+". ":""}O histórico mantém-se.`;
+   const ok=await hooks.confirmar("Guardar ficha",texto,"Guardar");
    if(!ok||!autorizado(usuario)||!btn.isConnected)return;
    btn.disabled=true;
    try {

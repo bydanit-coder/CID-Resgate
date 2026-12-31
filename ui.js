@@ -1,10 +1,10 @@
 import {montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
 import {criarModalCursos} from "./cursos.js";
 import {segue,dispositivo,avisos} from "./efetivo.js";
-import {emCordas,emRT} from "./prontidao.js";
+import {emCordas,emRT,porDefinir,estadoCordas,podeTreinar,membroCID} from "./prontidao.js";
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
-import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
+import { situacaoHoje, prepararLote, contagem, excecoes, avisoPontuais } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
 import { inicioJanela, frequencias } from "./instrucao.js";
@@ -206,7 +206,7 @@ const resumoRT = rt => percentagem(rt.valor) + (rt.emFalta.length
 export const applicableMovesForUser = uid => {
   const p = state.people.find(p => String(p.id) === String(uid));
   if (!p) return [];
-  return state.moves.filter(m => aplicavel(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
+  return state.moves.filter(m => podeTreinar(p,m)).sort((a,b) => Number(isSpecialMove(a))-Number(isSpecialMove(b)) || byName(a,b));
 };
 
 // Mantém a ordem própria de cada lista dentro de cada área.
@@ -321,8 +321,9 @@ const renderMineDom = () => {
   const alertas=state.profile ? avisos(state.profile,ref) : [];
   $("avisoCursosMeu").textContent=alertas.length ? alertas.join(" · ") + ". Confirma os dados com o Chefe das Cordas." : "";
   $("avisoCursosMeu").classList.toggle("hide",!alertas.length);
-  if (state.profile && interno(state.profile)) {
-    painelInstrucao("planoMeu", [state.profile], { meu:true, estado:meus, ref });
+  const meuPerfil = state.people.find(p=>String(p.id)===String(state.profile.id));
+  if (meuPerfil && interno(meuPerfil)) {
+    painelInstrucao("planoMeu", [{...state.profile,...meuPerfil}], { meu:true, estado:meus, ref });
   } else $("planoMeu").replaceChildren();
   const diarias = state.myRows.filter(r=>r.realizado_em===ref);
   $("diaRegisto").textContent = "Hoje · "+formatDate(ref);
@@ -330,8 +331,14 @@ const renderMineDom = () => {
   $("totalHoje").disabled = false;
   $("totalHoje").textContent = contagem(diarias.length);
   $("totalHoje").setAttribute("aria-label",contagem(diarias.length)+" hoje. Abrir histórico.");
-  const meuPerfil = state.people.find(p=>String(p.id)===String(state.profile.id));
   resumoProntidao(true,meuPerfil ? [meuPerfil] : [],meus,ref);
+  if(meuPerfil&&!emCordas(meuPerfil)){
+    if(!emRT(meuPerfil)) $("areasMinhas").textContent="Fora da prontidão";
+    const nota=document.createElement("small");
+    nota.className="op-pontual";
+    nota.textContent="Podes registar treinos de Cordas. Ficam no teu histórico sem contar para a prontidão.";
+    $("areasMinhas").append(nota);
+  }
   $("myStatus").innerHTML = porArea(applicable, m => cartaoRegisto(m,meus,ref,situacaoHoje(m,diarias,ref)),isSpecialMove,true)
     || '<p class="empty">Sem manobras atribuídas. Confirma a tua ficha com a chefia.</p>';
 };
@@ -956,29 +963,18 @@ const isTelef = !!teleMove && state.specialAssignments.has(String(p.id));
 const rt = dadosRT(p.id);
 const teleCol = CORES[rt.cor];
 const soTelef = !emCordas(p);
-const mi = 'class="secondary" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700"';
+const mi = 'class="secondary" type="button" style="min-height:44px;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.87rem;font-weight:700"';
 box.innerHTML = `
 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
   <button id="fichaBack" class="secondary" type="button">← Efetivo</button>
   <div style="position:relative">
     <button id="fichaMenuBtn" class="secondary" type="button" aria-label="Ações" title="Ações" style="width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center">${MENU}</button>
     <div id="fichaMenu" class="hide" style="position:absolute;right:0;top:calc(100% + 6px);z-index:1100;min-width:200px;background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-soft);padding:6px;display:flex;flex-direction:column;gap:4px">
-      ${isExterno ? `
-        <button id="fichaOrigem" ${mi}>Turno</button>
-        <button id="fichaNum" ${mi}>Alterar número</button>
-        ${p.turno_id
-          ? `<button id="fichaRemoverCID" ${mi}>Remover da CID</button>`
-          : `<button id="fichaImport" ${mi}>Importar para a CID</button>`}
-        <button id="fichaDesat" class="secondary mi-danger" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700">Desativar</button>
-      ` : `
-        <button id="fichaTurno" ${mi}>Trocar de turno</button>
-        <button id="fichaNum" ${mi}>Alterar número</button>
-        ${isCordas() && p.role === "operacional"
-          ? `<button id="fichaChief" ${mi}>★ Chefe de turno</button>`
-          : ""}
-        <button id="fichaExt" ${mi}>Tornar externo</button>
-        <button id="fichaDesat" class="secondary mi-danger" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700">Desativar</button>
-      `}
+      <button id="fichaCompanhia" ${mi}>Trocar de companhia</button>
+      ${isExterno?`<button id="fichaOrigem" ${mi}>Turno de origem</button>`:`<button id="fichaTurno" ${mi}>Trocar de turno</button>`}
+      <button id="fichaNum" ${mi}>Alterar número</button>
+      ${isCordas() && p.role==="operacional"?`<button id="fichaChief" ${mi}>★ Chefe de turno</button>`:""}
+      <button id="fichaDesat" class="secondary mi-danger" type="button" style="min-height:44px;padding:8px 12px;width:100%;justify-content:flex-start;font-size:.82rem;font-weight:700">Desativar</button>
     </div>
   </div>
 </div>
@@ -1008,7 +1004,7 @@ ${isTelef ? `
   </div>
 ` : ""}
 <div id="tum" class="msg" role="alert"></div>`;
-ligarFicha(p,{confirmar:confirmarRotina,confirmarTransferencia:openPasswordConfirm,atualizar:renderOperacionalFicha,toast});
+ligarFicha(p,{confirmar:confirmarRotina,atualizar:renderOperacionalFicha,toast});
 if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 };
 
@@ -1112,7 +1108,9 @@ export const refreshManage = async (inicio=false) => {
   if (inicio) {
     M("gm","");
     $("users").innerHTML=skList();
+    $("gruposEfetivo").dataset.grupo="todos";
     $("indicesEfetivo").replaceChildren();
+    $("gruposEfetivo").replaceChildren();
     $("efetivoTotal").textContent="";
     $("ordemEfetivo").disabled=true;
     $("consulta").inert=true;
@@ -1134,6 +1132,7 @@ export const refreshManage = async (inicio=false) => {
     if (sessao!==state.user || token!==tokens.manage) return false;
     $("users").replaceChildren();
     $("indicesEfetivo").replaceChildren();
+    $("gruposEfetivo").replaceChildren();
     $("efetivoTotal").textContent="";
     $("ordemEfetivo").disabled=true;
     $("consulta").inert=true;
@@ -1148,8 +1147,8 @@ export const refreshManage = async (inicio=false) => {
 const renderBatch = () => {
   const selecionados = selecaoLote();
   const batchMoves = [...state.moves].sort(byName);
-  $("batchUsers").innerHTML = state.people.filter(interno).map(p =>
-    `<label class="batch-choice"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${p.so_teleferico ? '<small>Só Teleférico</small>' : ""}</label>`
+  $("batchUsers").innerHTML = state.people.filter(membroCID).map(p =>
+    `<label class="batch-choice"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${!emCordas(p) ? '<small>Treino pontual</small>' : ""}</label>`
   ).join("") || '<p class="empty">Sem operacionais.</p>';
   $("batchMoves").innerHTML = porArea(batchMoves,m =>
     `<label class="batch-choice"><input class="batch-move" type="checkbox" value="${m.id}"><strong>${escape(m.nome)}</strong></label>`
@@ -1188,10 +1187,10 @@ export const syncBatch = () => {
   $("customDateToggle").nextElementSibling.textContent = personalizada ? "Usar hoje" : "Alterar";
   $("customDateToggle").setAttribute("aria-label", personalizada ? "Usar hoje" : "Alterar data do registo");
   const aviso = excecoes(lote);
-  nota.classList.toggle("hide",!(aviso || lote.alterado || personalizada));
+  nota.classList.toggle("hide",!(aviso || lote.pontuais || lote.alterado || personalizada));
   nota.classList.toggle("aviso",!!aviso || lote.alterado);
   nota.textContent = [personalizada ? (dia ? formatDate(dia) : "Escolhe a data") : "",
-    aviso ? "Excluídos · "+aviso : "",lote.alterado ? "Seleção desatualizada. Revê o lote." : ""].filter(Boolean).join(" · ");
+    aviso ? "Excluídos · "+aviso : "",avisoPontuais(lote),lote.alterado ? "Seleção desatualizada. Revê o lote." : ""].filter(Boolean).join(" · ");
   const resumo = $("loteResumo");
   resumo.replaceChildren();
   for (const [seletor,titulo] of [[".batch-user","Operacionais"],[".batch-move","Manobras"]]) {
@@ -1228,25 +1227,44 @@ const starGestor = (p) => {
 // Usa as mesmas médias por pessoa da Equipa, também para a ordenação.
 const ordemNumero = (a,b) => String(a.numero_operacional||"").localeCompare(String(b.numero_operacional||""),"pt",{numeric:true});
 
+function decisaoCordas(p) {
+  if(!isChefeTurno()||p.turno_id!==state.profile.turno_id)return "";
+  const estado=porDefinir(p)?null:emCordas(p);
+  const opcoes=[[true,"Integra"],[false,"Não integra"]].map(([incluir,rotulo])=>
+    `<button type="button" data-decidir="${incluir}" aria-pressed="${estado===incluir}">${rotulo}</button>`).join("");
+  return `<div class="g-decisao">
+    <div><strong>Equipa de Cordas</strong><small>${estado===null?"Por definir. ":estado?"Conta para a prontidão. ":"Só regista treinos pontuais. "}${emRT(p)?"O teleférico é independente.":""}</small></div>
+    <div class="g-opcoes" role="group" aria-label="Equipa de Cordas do n.º ${escape(p.numero_operacional)}">${opcoes}</div>
+    ${p.tem_curso_cordas===false?'<small class="g-curso">RU ou RA por confirmar</small>':""}
+  </div>`;
+}
+
 export const renderUsers = () => {
   const container = $("users"), ordem = $("ordemEfetivo").value;
   const abertos = new Set([...container.querySelectorAll(".g-pessoa[open]")].map(el=>el.dataset.pessoa));
-  const ativos = state.people.filter(interno);
+  const ativos = state.people.filter(membroCID);
   const cordas = state.moves.filter(m => !isSpecialMove(m)), tele = state.moves.filter(isSpecialMove);
   const geral = metricsForPeople(ativos);
   const valores = new Map(geral.individuais.map(({p,valor})=>[p.id,valor]));
   $("indicesEfetivo").innerHTML = [["Geral",geral],["Cordas",metricsForPeople(ativos,cordas)],["Teleférico",metricsForPeople(ativos,tele)]]
     .map(([titulo,indice])=>`<div><span>${titulo}</span><strong>${percentagem(indice.valor)}</strong>
       ${barraProntidao(indice.valor)}<small>${indice.elegiveis} ${indice.elegiveis===1?"elegível":"elegíveis"}</small></div>`).join("");
-  $("efetivoTotal").textContent=ativos.length;
+  const filtros=$("gruposEfetivo");
+  const grupos=[["todos","Efetivo",ativos],["cordas","Cordas",ativos.filter(emCordas)],
+    ["rt","Teleférico",ativos.filter(emRT)],["pendentes","Por definir",ativos.filter(porDefinir)]];
+  const atual=grupos.find(([k])=>k===filtros.dataset.grupo)||grupos[0];
+  filtros.innerHTML=grupos.map(([k,label,grupo])=>`<button type="button" data-listar="${k}" aria-pressed="${k===atual[0]}">
+     <strong>${grupo.length}</strong><span>${label}</span></button>`).join("");
+  const visiveis=atual[2];
+  $("efetivoTotal").textContent=visiveis.length;
   $("ordemEfetivo").disabled=ativos.length<2;
-  ativos.sort((a,b)=>{
+  visiveis.sort((a,b)=>{
     const x=valores.get(a.id), y=valores.get(b.id);
     if (ordem==="numero" || x===y) return ordemNumero(a,b);
     if (x==null || y==null) return x==null ? 1 : -1;
     return ordem==="menor" ? x-y : y-x;
   });
-  container.innerHTML = ativos.map(p => {
+  container.innerHTML = visiveis.map(p => {
     const nome = p.nome || nomeFromEmail(p.email) || "";
     const num = escape(p.numero_operacional || "—"), valor = valores.get(p.id);
     const papel = p.role==="chefe_turno" ? "Chefe de turno" : p.role==="externo" ? "Externo" : p.gestor ? "Gestor" : "Operacional";
@@ -1261,23 +1279,24 @@ export const renderUsers = () => {
     const chefe = isChefeTurno() && p.id!==state.profile.id && p.role==="operacional" && state.profile.turno_id===p.turno_id;
     return `<details class="surface g-pessoa" data-pessoa="${p.id}" ${abertos.has(String(p.id))?"open":""}>
       <summary><span class="g-numero">${num}</span>
-      <span class="g-identidade"><strong>${escape(nome || papel)}</strong>${nome?`<small>${papel}</small>`:""}${p.so_teleferico?"<small>Só Teleférico</small>":""}</span>
+      <span class="g-identidade"><strong>${escape(nome || papel)}</strong>${nome?`<small>${papel}</small>`:""}<small class="g-pertenca" data-cor="${porDefinir(p)?"pendente":emCordas(p)?"sim":"nao"}">${porDefinir(p)?"Cordas por definir":emCordas(p)?"Cordas":"Fora de Cordas"}${rt?" · Teleférico":""}</small></span>
       ${barraProntidao(valor)}<strong class="g-pct" aria-label="Prontidão ${percentagem(valor)}">${percentagem(valor)}</strong></summary>
       <div class="g-detalhe">
+        ${decisaoCordas(p)}
         <div class="g-acoes">
           <button type="button" class="secondary" data-historico="${p.id}">Ver registos</button>
           ${chefe?`<button type="button" class="secondary g-gerir" aria-expanded="false" aria-controls="acesso-${p.id}">Gerir acesso</button>`:""}
         </div>
         ${chefe?`<div id="acesso-${p.id}" class="g-acoes g-acesso hide">
-          <button type="button" class="secondary user-star" data-u="${p.id}">${p.gestor?"Retirar acesso à Gestão":"Dar acesso à Gestão"}</button>
+          ${p.tem_conta===false&&!p.gestor?"<small>Sem conta de acesso</small>":`<button type="button" class="secondary user-star" data-u="${p.id}">${p.gestor?"Retirar acesso à Gestão":"Dar acesso à Gestão"}</button>`}
           <button type="button" class="g-perigo del" data-u="${p.id}">${POWER}Desativar</button>
         </div>`:""}
-        ${praticas?`<h4>Resgate com cordas <span>${percentagem(metricsForPeople([p],cordas).valor)}</span></h4><div class="g-praticas">${praticas}</div>`:""}
+        ${praticas?`<h4>Resgate com cordas <span>${emCordas(p)?percentagem(metricsForPeople([p],cordas).valor):"Treino pontual"}</span></h4><div class="g-praticas">${praticas}</div>`:""}
         ${rt?`<h4>Teleférico</h4><p>${resumoRT(dadosRT(p.id))}</p><div class="g-posicoes">${telePosChips(p.id)}</div>`:""}
         ${!rt&&!praticas?'<p class="empty">Sem manobras atribuídas.</p>':""}
       </div>
     </details>`;
-  }).join("") || '<p class="empty">Sem operacionais.</p>';
+  }).join("") || `<p class="empty">${atual[0]==="pendentes"?"Todas as decisões de Cordas estão registadas.":"Sem operacionais neste grupo."}</p>`;
 };
 
 const renderFindFilters = (reset = false) => {
