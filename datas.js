@@ -38,14 +38,14 @@ export function validadeCurso(data, referencia = hoje()) {
   return { fim, cor, texto: { k:"Caducado", r:"Até 1 ano", y:"Até 2 anos", g:"Válido" }[cor] };
 }
 
-// Só o primeiro RU condiciona as datas iniciais de RA e RT. A data ativa é a mais recente.
+// Quando conhecidas, as datas iniciais respeitam a sequência RU e depois RA ou RT. A data ativa é a mais recente.
 export function limitesCurso(historico, tipo, modo, referencia = hoje()) {
   const datas = t => historico.filter(h => h.tipo === t).map(h => h.data).sort();
   const mesmas = datas(tipo);
   const anteriores = modo === "edit" ? mesmas.slice(0,-1) : mesmas;
   const primeiroRU = datas("ru")[0];
   const primeiraEspecializacao = [...datas("ra"), ...datas("rt")].sort()[0];
-  const faltaRU = tipo !== "ru" && !primeiroRU && !mesmas.length;
+  const faltaRU = false;
   const min = anteriores.length ? diaSeguinte(anteriores.at(-1)) : tipo !== "ru" ? primeiroRU : null;
   const max = tipo === "ru" && !anteriores.length && primeiraEspecializacao
     ? [referencia, primeiraEspecializacao].sort()[0] : referencia;

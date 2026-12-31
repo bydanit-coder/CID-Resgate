@@ -99,6 +99,10 @@ function table(t) {
     },
     single() { one=true; return q; },
     update(valores) {
+      if (t==="profiles" && "equipa_cordas" in valores && !("ativo" in valores)) {
+        if(role!=="chefe_cordas"||valores.auth_id||valores.email) throw Error("Ficha inesperada");
+        reativar=valores;return q;
+      }
       if (t==="manobras") { edicao=valores;return q; }
       if (t!=="profiles" || valores.ativo!==true || valores.matricula || valores.email || valores.auth_id) throw Error("Alteração inesperada");
       reativar=valores;
@@ -184,7 +188,7 @@ function table(t) {
       if (reativar) {
         if (!one||!cond.length||count!==1||role!=="chefe_cordas") throw Error("Reativação inválida");
         window.escritas++;
-        Object.assign(rows[0],reativar);
+        Object.assign(rows[0],reativar,{versao_efetivo:(rows[0].versao_efetivo||0)+1});
         return resolve({data:{id:rows[0].id},error:null});
       }
       if (apagar) {
@@ -208,6 +212,14 @@ function table(t) {
 window.pending = {};
 async function rpc(name, args = {}) {
   calls.push([name, args.p_acao]);
+  if (name==="cid_processo") {
+    const p=profiles.find(r=>r.id===args.p_uid);
+    if(!p||role!=="chefe_cordas"||args.p_versao!==p.versao_efetivo || !p.acompanhamento.includes(args.p_tipo))
+       return {error:{message:"Conflito"}};
+    p.processos={...p.processos,[args.p_tipo]:{estado:args.p_estado,prevista:args.p_prevista}};
+    p.versao_efetivo++;
+    return {error:null};
+  }
   if (name==="cid_acesso") {
     const p=profiles.find(x=>x.id===args.p_ficha);
     if (!p || role!=="chefe_cordas" || p.auth_id!==args.p_anterior) throw Error("Acesso inválido");

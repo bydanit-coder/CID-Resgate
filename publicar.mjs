@@ -17,7 +17,7 @@ const ficheiros = [
   "index.html","_headers","manifest.json","supabase-config.js","sw.js",
   "api.js","app.js","arranque.js","backup.js","datas.js","historico.js","instrucao.js",
   "painel.js","prontidao.js","registo.js","resiliencia.js","state.js","tema.js","ui.js","utils.js",
-  "cid.css","gestao.css","operacao.css","manobras.css","manobras.js","catalogo.js","relatorios.css","relatorios.js","auditoria.js","experiencia.css","instrucao.css","icons/cid.svg","icons/icon-180.png",
+  "cid.css","gestao.css","operacao.css","manobras.css","manobras.js","catalogo.js","efetivo.js","efetivo-ui.js","efetivo.css","relatorios.css","relatorios.js","auditoria.js","experiencia.css","instrucao.css","icons/cid.svg","icons/icon-180.png",
   "icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png",
   "icons/resgate.svg","icons/resgate-180.png","icons/resgate-192.png","icons/resgate-512.png","icons/resgate-maskable-512.png"
 ];

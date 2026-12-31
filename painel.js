@@ -4,7 +4,7 @@ import { aplicavel, interno, percentagem } from "./prontidao.js";
 import { prioridades, cobertura, prazos, evolucao, nomePosicao, inicioJanela, JANELA } from "./instrucao.js";
 
 const plural = (n,um,varios) => n + " " + (n===1 ? um : varios);
-const idPessoa = p => "N.º " + esc(p.numero_operacional || p.nome || "—") + " · T" + esc(p.turno_id);
+const idPessoa = p => "N.º " + esc(p.numero_operacional || p.nome || "—") + (p.role==="externo"?" · "+esc(p.companhia||p.quartel||"Externo"):" · T"+esc(p.turno_id));
 const vazio = txt => `<p class="ip-vazio">${txt}</p>`;
 const pagina = (itens, limite, desenhar) => `<ul class="ip-lista">${itens.slice(0,limite).map(desenhar).join("")}</ul>` +
   (limite < itens.length ? `<button type="button" class="ip-mais" data-mais>Ver mais · ${itens.length-limite} restantes</button>` : "");
@@ -84,7 +84,7 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
   if (!node) return;
   const cordas = manobras.filter(m => !isSpecialMove(m));
   const tele = manobras.filter(isSpecialMove);
-  const elegivel = grupo => p => interno(p) && grupo.some(m=>aplicavel(p,m));
+  const elegivel = grupo => p => (interno(p) || soTele && p.ativo && p.role==="externo") && grupo.some(m=>aplicavel(p,m));
   const temCordas = elegivel(cordas), temTele = elegivel(tele);
   const lista = soTele ? [] : prioridades(pessoas,manobras,estado,ref);
   const datas = cursosVisiveis ? prazos(pessoas,ref) : [];
@@ -151,7 +151,7 @@ export function montarPainel(node, {pessoas, manobras, estado, ref=hoje(), titul
     } else if (vista==="cursos") {
       saida.innerHTML = cursos(cursosGrupo,unico,limite);
     } else if (vista==="posicoes") {
-      const dados = cobertura(grupo,manobras,estado,ref);
+      const dados = cobertura(grupo,manobras,estado,ref,soTele);
       saida.innerHTML = posicoes(dados,ref);
       if (!dados.length || !obterFrequencias) return;
       saida.insertAdjacentHTML("beforeend",'<div class="ip-frequencias">A contar registos…</div>');

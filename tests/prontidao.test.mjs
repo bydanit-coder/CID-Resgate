@@ -98,7 +98,7 @@ test("O RU inicial antecede as especializações e a sua renovação é independ
   const h=[{tipo:"ru",data:"2022-12-29"},{tipo:"rt",data:"2023-02-02"}];
   assert.equal(limitesCurso(h,"ru","add",ref).max,ref);
   assert.equal(limitesCurso(h,"ru","edit",ref).max,"2023-02-02");
-  assert.equal(limitesCurso([],"rt","add",ref).faltaRU,true);
+  assert.equal(limitesCurso([],"rt","add",ref).faltaRU,false);
   h.push({tipo:"ru",data:"2026-07-01"});
   assert.equal(limitesCurso(h,"rt","edit",ref).min,"2022-12-29");
   assert.equal(limitesCurso(h,"ru","edit",ref).min,"2022-12-30");

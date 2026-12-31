@@ -36,7 +36,7 @@ test("A revisão do lote conta apenas os pares aplicáveis",()=>{
   const lote=prepararLote([p,rt,exclusivo],[corda,tele],["a","b","c"],["1","2"]);
   assert.deepEqual(lote.pares.map(x=>[x.p.id,x.m.id]),[["a",1],["b",1],["b",2],["c",2]]);
   assert.equal(lote.alterado,false);
-  assert.equal(excecoes(lote),"Sem RT · 1  /  Só Teleférico · 1");
+  assert.equal(excecoes(lote),"Fora do dispositivo · 1  /  Só Teleférico · 1");
 });
 
 test("A indisponibilidade, uma saída do turno ou uma desativação exige nova seleção",()=>{

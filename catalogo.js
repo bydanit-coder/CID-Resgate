@@ -139,7 +139,7 @@ function ficha(item) {
   const ambito=vista.turno ? "Turno "+vista.turno : "Companhia";
   const detalhe=!m.ativo ? "<p>Esta manobra mantém o histórico. Reativa-a para voltar a registar treinos.</p>" :
     item.indisponivel?"<p>Não foi possível calcular os indicadores.</p>" :
-    !linhas.length ? `<p>Sem operacionais elegíveis no efetivo selecionado.${tele?" O teleférico requer RT.":""}</p>` :
+    !linhas.length ? `<p>Sem operacionais elegíveis no efetivo selecionado.${tele?" Confirma a participação no dispositivo.":""}</p>` :
     `<div class="mc-resumo" data-cor="${cor}">
       <div class="mc-anel">
         <svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42"/><circle cx="48" cy="48" r="42" pathLength="100" stroke-dasharray="${valor} 100" transform="rotate(-90 48 48)"/></svg>

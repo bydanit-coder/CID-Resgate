@@ -74,6 +74,11 @@ async function ensaiar() {
     await sql(fase8("a"));
     await sql("update public.profiles set matricula=numero_operacional::integer where role<>'chefe_cordas'");
     await sql(fase8("b"));
+    await sql("SAVEPOINT efetivo");
+    await sql(read("db/fase10.sql").replace(/^begin;$/m, "").replace(/commit;\s*$/, ""));
+    await sql(read("tests/efetivo.sql"));
+    await sql("ROLLBACK TO efetivo");
+    console.log("Equipas, qualificações e revalidações OK");
     await sql(read("tests/identidade.sql"));
     await sql("ROLLBACK TO identidade");
     console.log("Identidade, histórico, sucessão e acessos OK");

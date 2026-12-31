@@ -4,9 +4,12 @@ import { estadoFromMonths, isSpecialMove, pairKey } from "./utils.js";
 export const posicoes = [1,2,3,4];
 const pontos = { g:100, y:75, r:50, k:25 };
 const contagens = () => ({ g:0, y:0, r:0, k:0 });
-export const interno = p => p.ativo && p.turno_id != null && ["operacional","chefe_turno"].includes(p.role);
-export const temRT = p => !!(p.tem_rt || p.curso_rt);
-export const aplicavel = (p,m) => m.ativo !== false && (isSpecialMove(m) ? temRT(p) : !p.so_teleferico);
+// Apenas os retratos históricos anteriores à R10 dependem das datas dos cursos.
+export const emCordas=p=>p.role!=="externo" && (p.equipa_cordas ?? !p.so_teleferico);
+export const emRT=p=>p.equipa_rt ?? !!(p.tem_rt || p.curso_rt);
+export const interno=p=>p.ativo && p.turno_id!=null && ["operacional","chefe_turno"].includes(p.role) && (emCordas(p)||emRT(p));
+export const temRT=emRT;
+export const aplicavel=(p,m)=>m.ativo!==false && (isSpecialMove(m)?emRT(p):emCordas(p));
 export const percentagem = pct => pct == null ? "—" : Math.round(pct) + "%";
 export function corIndice(valor) {
   if (valor == null) return "none";

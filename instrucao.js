@@ -1,3 +1,4 @@
+import {segue} from "./efetivo.js";
 // O planeamento é uma leitura dos indicadores existentes. Nunca cria treinos nem muda qualificações.
 import { hoje, iso, periodo, validadeCurso } from "./datas.js";
 import { aplicavel, interno, posicoes, prontidao, resultado, criarEstado, acumular } from "./prontidao.js";
@@ -33,10 +34,10 @@ export function prioridades(pessoas, manobras, estado, ref = hoje()) {
 }
 
 // Mede pessoas distintas pela última prática. Uma pessoa pode aparecer em várias posições.
-export function cobertura(pessoas, manobras, estado, ref = hoje()) {
+export function cobertura(pessoas, manobras, estado, ref = hoje(), dispositivo=false) {
   const tele = manobras.find(m => m.ativo !== false && isSpecialMove(m));
   if (!tele) return [];
-  const grupo = pessoas.filter(p => interno(p) && aplicavel(p,tele));
+  const grupo = pessoas.filter(p => (interno(p) || dispositivo && p.ativo && p.role==="externo") && aplicavel(p,tele));
   if (!grupo.length) return [];
   const inicio = inicioJanela(ref);
   return posicoes.map(n => {
@@ -53,10 +54,10 @@ export function cobertura(pessoas, manobras, estado, ref = hoje()) {
 }
 
 // As contagens de registos só ficam disponíveis nos âmbitos em que o histórico é autorizado.
-export function frequencias(pessoas, manobras, rows, ref) {
+export function frequencias(pessoas, manobras, rows, ref, dispositivo=false) {
   const tele = manobras.find(m => m.ativo !== false && isSpecialMove(m));
   if (!tele) return null;
-  const ids = new Set(pessoas.filter(p => interno(p) && aplicavel(p,tele)).map(p => String(p.id)));
+  const ids = new Set(pessoas.filter(p => (interno(p) || dispositivo && p.ativo && p.role==="externo") && aplicavel(p,tele)).map(p => String(p.id)));
   const inicio = inicioJanela(ref);
   const vistos = posicoes.map(() => new Set());
   for (const r of rows) {
@@ -71,7 +72,8 @@ export function prazos(pessoas, ref = hoje()) {
   const lista = [];
   for (const p of pessoas.filter(interno)) {
     // Mesma regra da lista de validades. O RA substitui o RU e o RT é independente.
-    for (const tipo of [p.curso_ra ? "ra" : "ru","rt"]) {
+    for (const tipo of ["ru","ra","rt"]) {
+      if (!segue(p,tipo)) continue;
       const data = p["curso_" + tipo];
       if (!data) continue;
       const { fim } = validadeCurso(data,ref);

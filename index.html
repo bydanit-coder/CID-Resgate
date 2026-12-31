@@ -339,6 +339,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./operacao.css">
 <link rel="stylesheet" href="./relatorios.css">
 <link rel="stylesheet" href="./manobras.css">
+<link rel="stylesheet" href="./efetivo.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
@@ -372,7 +373,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
   <p id="fam" class="msg" role="alert"></p>
 </div>  
 <button type="button" data-automatico></button>
-<small class="versao">CID-Resgate · 31.12.2026 · R9</small>
+<small class="versao">CID-Resgate · 31.12.2026 · R10</small>
 <div id="am" class="msg" role="alert"></div>
 <div class="aviso-rede hide" id="falhaArranque" role="alert"><span></span><button type="button" class="secondary">Voltar a carregar</button></div>
 </section>
@@ -386,7 +387,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <button class="tab" data-x="team" type="button"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span>Equipa</span></button>
 <button id="mt" class="tab hide" data-x="manage" type="button"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>Gestão</span></button>
 <button id="ct-ov" class="tab cordas-tab tab-wide hide" data-x="ov"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></svg><span>Visão Geral</span></button>
-<button id="ct-mv" class="tab cordas-tab hide" data-x="tu"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span>Turnos</span></button>
+<button id="ct-mv" class="tab cordas-tab hide" data-x="tu"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1m0-16a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v1"/></svg><span>Efetivo</span></button>
 <button id="ct-tu" class="tab cordas-tab hide" data-x="mv"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h.1M4 12h.1M4 18h.1M9 6h11M9 12h11M9 18h11"/></svg><span>Manobras</span></button>
 <button id="ct-au" class="tab cordas-tab hide" data-x="au" aria-label="Relatórios e Auditoria"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M8 16v-5m5 5V4m5 12V8"/></svg><span>Relatórios<span class="nome-longo"> e Auditoria</span></span></button>
 </nav>
@@ -424,6 +425,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 
 </div>
+<div id="avisoCursosMeu" class="ef-aviso-meu hide"></div>
 <div id="planoMeu"></div>
 <details class="manage-group mine-group" id="historicoMeu">
 <summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6m3-4v5l3 2"/></svg>
@@ -459,7 +461,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <details id="filtroEquipa" class="manage-group">
 <summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18l-7 9v6l-4 2v-8z"/></svg><div class="batch-summary-text"><h3>Filtrar operacionais</h3><small id="teamSelection"></small></div></summary>
 <div class="manage-content">
-<p class="tipo-tele">T · Curso de teleférico &nbsp; ST · Só teleférico</p>
+<p class="tipo-tele">T · Dispositivo de teleférico &nbsp; ST · Só teleférico</p>
 <div id="teamUserFilter"></div>
 </div>
 </details>
@@ -539,16 +541,6 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </select></div>
 <div id="users"></div>
 </section>
-<details class="manage-group hide">
-<summary><h3>Manobras</h3></summary>
-<div class="manage-content">
-<form id="mf">
-<div class="field"><input id="newmove" placeholder="Nome da manobra" required></div>
-<button class="secondary" type="submit">+ Adicionar à lista</button>
-</form>
-<div id="moves" class="list"></div>
-</div>
-</details>
 <section id="consulta" class="hide" aria-labelledby="consultaTitulo">
 <div class="surface g-pesquisa">
 <div class="g-linha"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><h3 id="consultaTitulo">Localizar registos</h3><button type="button" class="g-link" id="limparConsulta">Limpar</button></div>
@@ -611,22 +603,20 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <p>As <strong>Prioridades</strong> incluem apenas manobras de resgate com cordas. Confirma primeiro as práticas sem registo. Seguem-se as mais antigas a preto, vermelho e amarelo. Consulta as posições 1, 2, T e VE na área de <strong>Teleférico</strong>.</p>
 <p>No Teleférico compara a cobertura por pessoas distintas e a quantidade de registos nos últimos 90 dias. Em Cursos, vê prazos a 30 e 90 dias, o último dia de validade e cursos caducados. A Evolução mostra cinco meses fechados e o mês em curso, com indicação de estimativas.</p>
 <p>O painel não marca manobras como executadas e não altera as habilitações.</p>
-<h4>3. Turnos</h4>
+<h4>3. Efetivo</h4>
 <ul>
-<li>Pesquisa pelo número operacional ou abre a ficha a partir do cartão do turno. Ao voltar à lista, a pesquisa mantém-se.</li>
-<li>Na vista do Teleférico, toca no número para consultar a ficha. O botão de regresso volta ao Teleférico.</li>
-<li><strong>★</strong> no canto = chefe de turno; <strong>T</strong> = curso de teleférico; <strong>ST</strong> = só teleférico.</li>
-<li>Toca num operacional para abrir a <strong>ficha</strong> (cursos, teleférico e ações no menu <strong>☰</strong>).</li>
-<li>O bloco <strong>Externos</strong> lista operacionais fora da equipa (outros quartéis ou CID): por defeito mostra os que têm RT; <em>Mostrar todos</em> revela os restantes. Cada cartão indica as 3 letras do quartel e o turno de origem.</li>
-<li><strong>Validade dos cursos RU · RA</strong>: mostra os 16 cursos mais antigos — <strong>preto</strong> (caducado), <strong>vermelho</strong> (≤ 1 ano para caducar), <strong>amarelo</strong> (≤ 2 anos), <strong>verde</strong> (> 2 anos). Quem tem RA preenchido não mostra o RU, porque o RA o substitui.</li>
-<li>Em <strong>Adicionar operacional</strong>, indica a matrícula permanente, nome, número e turno ou quartel. O e-mail é opcional. Para reativar uma ficha, pesquisa a matrícula.</li>
-<li>Na ficha, abre <strong>Matrícula</strong> para associar, substituir ou retirar uma conta. A mudança do número ou do acesso mantém o histórico. Os externos ficam sem acesso até à importação para a CID.</li>
+<li><strong>Equipas</strong> mostra os turnos e o dispositivo de teleférico, incluindo externos no dispositivo. A média da Companhia inclui apenas internos com participação. T indica teleférico e ST indica só teleférico.</li>
+<li>O <strong>Diretório</strong> inclui as fichas sem equipa. Pesquisa por matrícula, número, nome ou quartel. Para reativar, procura a ficha antiga.</li>
+<li>Em <strong>+ Operacional</strong>, escolhe a origem e assinala Cordas, Teleférico, ambos ou nenhum. A conta é opcional. A matrícula é permanente.</li>
+<li>Em <strong>Revalidações</strong>, filtra por origem, período, curso e processo. Seleciona as linhas da proposta para imprimir ou exportar. A emissão da proposta não muda o processo.</li>
+<li>O plano anual agrupa os cursos pelo fim de validade. Agendar não prolonga a validade. Para concluir, regista a data em que o curso foi realizado.</li>
 </ul>
 <h4>4. Ficha do operacional</h4>
 <ul>
-<li><strong>Cursos RA / RU / RT</strong>: toca num curso para abrir o histórico — vês a data ativa (a que conta para a validade), todas as revalidações anteriores e podes <strong>adicionar nova revalidação</strong>, <strong>editar</strong> ou <strong>eliminar</strong> (todas as ações exigem palavra-passe).</li>
-<li>O primeiro RU é obrigatório antes ou na data do primeiro RA ou RT. Cada renovação é posterior à data anterior do mesmo curso. Podes renovar o RU depois de obter RA ou RT e retirar uma renovação sem apagar o RU inicial.</li>
-<li><strong>RT com data</strong> atribui automaticamente ao teleférico; <strong>RT vazio</strong> retira.</li>
+<li>Abre <strong>Participação e qualificações</strong> para alterar equipas, cursos e acompanhamento. Os externos podem integrar o dispositivo de teleférico ou ficar sem equipa. Têm o acesso suspenso.</li>
+<li>O RA dispensa a revalidação do RU, mesmo que falte a data. O RT é independente. Datas em falta e cursos caducados geram avisos e não bloqueiam a instrução. Participar nos treinos não comprova a validade dos cursos.</li>
+<li>Abre um curso para consultar o histórico, registar a data ou corrigir a última entrada. As datas iniciais conhecidas respeitam a sequência do RU antes ou no dia do RA ou RT. As renovações são posteriores à data anterior.</li>
+<li>Abre <strong>Matrícula</strong> para associar, substituir ou retirar o acesso sem perder o histórico.</li>
 <li>Menu <strong>☰</strong>: trocar de turno, alterar número (com verificação de disponibilidade), ★ tornar chefe de turno, tornar externo e desativar. Em externos: turno de origem, importar para a CID e remover da CID.</li>
 <li>A desativação mantém o histórico; <strong>só o Chefe das Cordas</strong> pode reativar (Auditoria ↺ ou ficha).</li>
 </ul>

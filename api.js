@@ -1,5 +1,5 @@
 import {ler,controloRegistos} from "./resiliencia.js";
-import { criarEstado, acumular } from "./prontidao.js";
+import { criarEstado, acumular, emRT } from "./prontidao.js";
 /**
  * @module api
  * Cliente Supabase com retry, timeout e paginação
@@ -144,7 +144,7 @@ export const loadPeople = async (force = false) => {
       ? await ler(()=>db.rpc("cid_equipa"))
       : await fetchAllPages((from, to) =>
       db.from("profiles")
-        .select("id,matricula,auth_id,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
+        .select("id,matricula,auth_id,equipa_cordas,equipa_rt,companhia,qualificacoes,acompanhamento,processos,versao_efetivo,nome,numero_operacional,role,ativo,so_teleferico,turno_id,curso_ra,curso_ru,curso_rt,tele_posicao,email,quartel,turno_origem,veio_cid,gestor,criada_em", { count: "exact" })
         .order("numero_operacional").order("id")
         .range(from, to)
     );
@@ -161,7 +161,7 @@ export const loadPeople = async (force = false) => {
     }
     if (!people.some(p => p.id === state.profile.id)) throw new Error("Acesso alterado. Volta a entrar.");
     state.people = people;
-    state.specialAssignments = new Set(people.filter(p => p.ativo && (p.tem_rt || p.curso_rt)).map(p => String(p.id)));
+    state.specialAssignments = new Set(people.filter(p => p.ativo && emRT(p)).map(p => String(p.id)));
     state.peopleDirty = false;
     return state.people;
   })();

@@ -4,7 +4,7 @@ import { nomePosicao } from "./instrucao.js";
 
 const hora=new Intl.DateTimeFormat("pt-PT",{timeZone:"Europe/Lisbon",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const campos={
-  matricula:"Matrícula",numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
+  equipa_cordas:"Equipa de cordas",equipa_rt:"Dispositivo RT",companhia:"Companhia",qualificacoes:"Qualificações",acompanhamento:"Acompanhamento",matricula:"Matrícula",numero_operacional:"Número",turno_id:"Turno",ativo:"Ativo",role:"Função",gestor:"Gestão",
   curso_ru:"RU",curso_ra:"RA",curso_rt:"RT",so_teleferico:"Só Teleférico",tele_posicao:"Posição",
   quartel:"Quartel",turno_origem:"Turno de origem",veio_cid:"Origem CID",nome:"Nome",
   realizado_em:"Treino",posicao:"Posição",manobra_id:"Manobra",user_id:"Operacional",especial:"Especial",
@@ -57,6 +57,7 @@ export function prepararAuditoria(hist,treinos,eventos,pessoas) {
     const tr=id=>turno(id,dia)?.valor?.nome||"T"+id;
     const mov=id=>manobra(id,dia)?.valor?.nome||"Manobra desconhecida";
     const valor=(k,v)=>{
+      if (Array.isArray(v)) return v.map(t=>String(t).toUpperCase()).join(", ")||"—";
       if(v==null||v==="") return "—";
       if(typeof v==="boolean") return v?"Sim":"Não";
       if(k==="turno_id") return tr(v);
@@ -69,9 +70,15 @@ export function prepararAuditoria(hist,treinos,eventos,pessoas) {
     };
     const alterado=op==="UPDATE";
     const detalhes=[];
+    if (ficha && alterado) for (const t of ["ru","ra","rt"]) {
+      const a=de.processos?.[t], b=para.processos?.[t];
+      if (JSON.stringify(a)!==JSON.stringify(b)) detalhes.push(t.toUpperCase()+" · "+
+        ({agendado:"Agendado",proposto:"Proposto",nao_realizado:"Não realizado",concluido:"Concluído",pendente:"Por encaminhar"}[b?.estado]||"Processo encerrado")+
+        (b?.prevista||b?.data?" · "+formatDate(b.prevista||b.data):""));
+    }
     for (const [k,legenda] of Object.entries(campos)) {
       if (alterado) {
-        if ((de[k]??null)===(para[k]??null)) continue;
+        if (JSON.stringify(de[k]??null)===JSON.stringify(para[k]??null)) continue;
         detalhes.push(legenda+" · "+valor(k,de[k])+" → "+valor(k,para[k]));
       } else {
         const v=op==="DELETE"?de[k]:para[k];
@@ -91,7 +98,7 @@ export function prepararAuditoria(hist,treinos,eventos,pessoas) {
       por:a.user_numero||(a.user_id?autor(a.user_id,dia):"Sem autor identificado"),num,uid:pessoaId,numeros:[num,de.numero_operacional,para.numero_operacional],
       turnos:[idTurno,de.turno_id,para.turno_id],turno:idTurno?tr(idTurno):"",
       estimado:!!(p && (!p.valor||p.estimado)),desc,detalhes,op,tabela:t,
-      curso:t==="cursos_historico" || ficha && ["curso_ru","curso_ra","curso_rt"].some(k=>(de[k]??null)!==(para[k]??null)),
+      curso:t==="cursos_historico" || ficha && ["curso_ru","curso_ra","curso_rt","qualificacoes","acompanhamento","processos"].some(k=>JSON.stringify(de[k]??null)!==JSON.stringify(para[k]??null)),
       reatId:inativo&&atual?.ativo===false?atual.id:null};
   });
   const ordem=(a,b)=>b.data.localeCompare(a.data)||((Date.parse(b.instante)||0)-(Date.parse(a.instante)||0))||

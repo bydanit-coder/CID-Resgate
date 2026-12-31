@@ -1,3 +1,5 @@
+import {limparEfetivo,irRevalidacoes,lerEquipas,sincronizarEquipas} from "./efetivo-ui.js";
+import {modalidades} from "./efetivo.js";
 /**
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
@@ -12,8 +14,8 @@ import { db, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLate
 import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
-  renderMine, renderTeam, abrirManobra, initManage, refreshManage, renderUsers, mostrarGestao, setOnlyTeleferico, setTelePosicao, syncSelectionUI,
-  syncCustomDate, setTelefericoAssignment,
+  renderMine, renderTeam, abrirManobra, initManage, refreshManage, renderUsers, mostrarGestao, syncSelectionUI,
+  syncCustomDate,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
   openSimpleModal, closeSimpleModal, closeModals,
   loadFind, resetFind, updateOnlineStatus, rerenderMinePage,
@@ -165,7 +167,7 @@ const startSession = async () => {
 };
 
 const resetAuth = () => {
-  limparCatalogo();
+  limparCatalogo();limparEfetivo();state.concluirProcesso=false;
   state.user = null; state.profile = null; state.moves = []; state.people = [];
   state.latestAll = new Map(); state.latestMine = new Map(); state.myRows = []; state.myPage = 1;
   state.pesquisaFicha=""; state.origemTele=false;
@@ -460,24 +462,6 @@ const bindForms = () => {
     }
   };
 
-  $("mf").onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = $("mf").querySelector(".secondary");
-    if (btn.disabled) return;
-    const nome = $("newmove").value.trim();
-    if (!nome) return;
-    setBtnBusy(btn, true, "A adicionar…");
-    const { error } = await db.from("manobras").insert({ nome });
-    setBtnBusy(btn, false);
-    if (error) return M("gm", error.message);
-    $("newmove").value = "";
-    M("gm", "Manobra adicionada.", "ok");
-    invalidateMoves();
-    await loadMoves(true);
-    if (panelVisible("manage")) await refreshManage();
-    if (panelVisible("team")) renderTeam();
-    if (panelVisible("reg")) renderMine();
-  };
 };
 
 const bindDelegated = () => {
@@ -582,13 +566,16 @@ const bindDelegated = () => {
     $("procurarFicha").oninput();
     $("opMat").closest("details").open=true;
     $("opMat").value=p.matricula;
+    $("opMat").oninput();
     $("opNum").value=p.numero_operacional;
     $("opNome").value=p.nome || nomeFromEmail(p.email);
     $("opEmail").value="";
     $("opExt").checked=p.role==="externo";
     $("opQuartel").value=p.quartel || "";
     $("opTurno").value=p.turno_id || "";
+    $("opCompanhia").value=p.companhia||"";
     syncOpExt();
+    sincronizarEquipas("op",$("opExt").checked,"",p);
     $("opMat").focus();
     return;
   }
@@ -625,27 +612,6 @@ const bindDelegated = () => {
 
   $("tu").addEventListener("change", (e) => {
     if (e.target.id === "opExt") syncOpExt();
-  });
-
-  $("tu").addEventListener("change", async (e) => {
-    if (e.target.matches(".ficha-telef-check")) {
-      await setTelefericoAssignment(state.fichaUser, e.target.checked, e.target);
-      const onlyT = document.querySelector(".ficha-only-t-check");
-      if (onlyT) {
-        onlyT.disabled = !e.target.checked;
-        if (!e.target.checked && onlyT.checked) {
-          onlyT.checked = false;
-          await setOnlyTeleferico(state.fichaUser, false, onlyT);
-        }
-      }
-      await renderOperacionalFicha(state.fichaUser);
-      return;
-    }
-    if (e.target.matches(".ficha-only-t-check")) {
-      await setOnlyTeleferico(state.fichaUser, e.target.checked, e.target);
-      await renderOperacionalFicha(state.fichaUser);
-      return;
-    }
   });
 
   $("users").addEventListener("click", async e => {
@@ -739,16 +705,6 @@ const bindDelegated = () => {
     }
   });
 
-  $("moves").addEventListener("click", (e) => {
-    const toggle = e.target.closest(".move-toggle");
-    if (toggle) { const panel = toggle.closest(".row")?.querySelector(".move-assign"); if (panel) panel.classList.toggle("hide"); return; }
-  });
-
-  $("moves").addEventListener("change", (e) => {
-    if (e.target.classList.contains("telef-check")) setTelefericoAssignment(e.target.dataset.u, e.target.checked, e.target);
-    if (e.target.classList.contains("only-t-check")) setOnlyTeleferico(e.target.dataset.u, e.target.checked, e.target);
-  });
-
   $("all").addEventListener("change", (e) => {
     if (e.target.classList.contains("all-check")) {
       const id = String(e.target.value);
@@ -768,6 +724,7 @@ const bindDelegated = () => {
       return;
     }
     if (e.target.closest("#ovTele")) { state.overviewTele = true; await showOverview(); $("ovBack")?.focus(); return; }
+    if(e.target.closest("[data-ef-pendentes]")){irRevalidacoes();switchTab("tu");return;}
     const treg = e.target.closest(".tele-pos-reg");
     if (treg) { await handleTelePosReg(treg); return; }
     const tchip = e.target.closest(".tele-chip");
@@ -1002,7 +959,7 @@ const bindPullToRefresh = () => {
       const currentTab = document.querySelector(".tab.on")?.dataset.x;
       // Evitar que um gesto apague um lote ou uma ficha em preparação.
       if ((currentTab==="manage" && $("cf").querySelector("input:checked")) ||
-          (currentTab==="tu" && document.querySelector(".novo-op[open]")) ||
+          (currentTab==="tu" && document.querySelector(".novo-op[open],#efEditar[open],#efProcesso[open],#efFiltros[open]")) ||
           (currentTab==="mv" && ocupadoCatalogo()) || currentTab==="au") return;
       toast("A atualizar…", "info", 1500);
       invalidateAllRegs(); invalidateMyRegs(); invalidateMoves(); invalidatePeople();
@@ -1035,8 +992,8 @@ const bindTecladoMovel = () => {
 let retomaEmCurso=null, ultimaRetoma=0;
 function ocupado(manual) {
   if (registos.emCurso() || registoPendente || document.querySelector(".modal-overlay:not(.hide),.busy") ||
-      $("origemModal")?.getClientRects().length || document.querySelector(".panel.on .novo-op[open],.panel.on .ficha-acesso[open]") ||
-      (panelVisible("mv") && ocupadoCatalogo()) || (panelVisible("manage") && $("newmove")?.value)) return true;
+      $("origemModal")?.getClientRects().length || document.querySelector(".panel.on .novo-op[open],#efEditar[open],#efProcesso[open],#efFiltros[open],.panel.on .ficha-acesso[open]") ||
+      (panelVisible("mv") && ocupadoCatalogo())) return true;
   return !manual && (panelVisible("au") ||
     (panelVisible("manage") && ($("cf").querySelector("input:checked") || state.selected.size)));
 }
@@ -1072,7 +1029,7 @@ async function retomar(forcar=false, manual=false) {
       location.reload();
       return;
     }
-    const cursos=["curso_rt","curso_ra","curso_ru","so_teleferico"].some(k=>state.profile[k]!==current[k]);
+    const cursos=["versao_efetivo","equipa_cordas","equipa_rt","curso_rt","curso_ra","curso_ru","so_teleferico"].some(k=>state.profile[k]!==current[k]);
     state.profile=current;
     const pendentes=registos.pendentes();
     if (pendentes && !registos.emCurso()) await conferirPendentes(user);
@@ -1134,6 +1091,8 @@ const handleTuChange = async (sel) => {
 
 const syncOpExt = () => {
   const on = $("opExt").checked;
+  $("opCompanhiaWrap").classList.toggle("hide",!on);
+  sincronizarEquipas("op",on);
   $("opQuartelWrap").classList.toggle("hide", !on);
   $("opEmailWrap").classList.toggle("hide", on);
   $("opEmail").disabled=on;
@@ -1227,16 +1186,17 @@ const handleAddOperacional = async () => {
   const erro=email && validarEmailAcesso(email);
   if (erro) return M("tum",erro);
   const origem=externo && turno ? (await loadTurnos()).find(t=>t.id===turno)?.nome : null;
-  const dados={numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
+  const dados={...lerEquipas("op"),companhia:externo?$("opCompanhia").value.trim()||null:null,numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
     turno_id:externo?null:turno,veio_cid:false,quartel:externo?quartel:null,turno_origem:origem || null};
   const titulo=anterior?"Reativar ficha":"Criar ficha";
   const pessoa=anterior ? (anterior.nome || nomeFromEmail(anterior.email) || "Ficha existente") : nome;
   const destino=externo ? `Externo · ${quartel}` : `Turno ${turno}`;
   const acesso=externo ? "Sem acesso enquanto externo." : anterior?.auth_id ?
     `A conta ${anterior.email} voltará a ter acesso.` : email ? `Enviar ligação para ${email}.` : "Sem conta de acesso.";
-  const ok=await openPasswordConfirm(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
+  const ok=await openPasswordConfirm(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${modalidades(dados)}. ${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
   if (!ok || sessao!==state.user || !isCordas()) return;
-  const q=anterior ? db.from("profiles").update(dados).eq("id",anterior.id).eq("ativo",false)
+  if(anterior) dados.nome=nome || anterior.nome || null;
+  const q=anterior ? db.from("profiles").update(dados).eq("id",anterior.id).eq("ativo",false).eq("versao_efetivo",anterior.versao_efetivo)
     : db.from("profiles").insert({...dados,matricula:Number(mat),nome});
   const {data,error}=await q.select("id").single();
   if (error) return M("tum",error.code==="23505" ? "Matrícula ou número em uso. Atualiza as fichas." : error.message);
@@ -1248,7 +1208,7 @@ const handleAddOperacional = async () => {
     envio.envio?" Conta associada. Usa Reenviar link na ficha.":"";
   const msg=`Ficha ${mat} ${anterior?"reativada com o histórico anterior":"criada"}.`+
     (aviso || (email?" Ligação enviada.":""));
-  state.pesquisaFicha="";
+  state.pesquisaFicha="";limparEfetivo();
   await renderCordasTurnos();
   M("tum",msg,aviso?"e":"ok"); toast(msg,aviso?"err":"ok",6000);
 };
@@ -1382,7 +1342,7 @@ const handleImportCID = async () => {
   const t = turnos.find(x => x.id === val);
   if (!t) return M("tum", "Turno inválido.");
   const ok = await openPasswordConfirm("Importar para a CID",
-    `O nº ${p.numero_operacional} passa a operacional de ${t.nome}. ${p.auth_id && p.email ? "Será enviado um link para "+p.email+"." : "Podes associar uma conta mais tarde."}`,
+    `O nº ${p.numero_operacional} passa a operacional de ${t.nome}. A equipa de cordas fica por atribuir na ficha. ${p.auth_id && p.email ? "Será enviado um link para "+p.email+"." : "Podes associar uma conta mais tarde."}`,
     "Importar");
   if (!ok) return;
   const { error } = await db.from("profiles").update({ turno_id: t.id, veio_cid: true, role: "operacional" }).eq("id", p.id).select("id").single();
@@ -1435,11 +1395,11 @@ const handleTornarExterno = async () => {
   const turnos = await loadTurnos();
   const t = turnos.find(x => x.id === val.turno);
   const ok = await openPasswordConfirm("Tornar externo",
-    `O nº ${p.numero_operacional} sai da CID e passa a externo (${val.quartel}${t ? " · " + t.nome : ""}). Perde automaticamente o acesso à Gestão.`,
+    `O nº ${p.numero_operacional} sai da CID e passa a externo (${val.quartel}${t ? " · " + t.nome : ""}). Sai da equipa de cordas. Mantém a participação de teleférico e os cursos. O acesso à app fica suspenso.`,
     "Tornar externo");
   if (!ok) return;
   const { error } = await db.from("profiles").update({
-    role: "externo", quartel: val.quartel, turno_origem: t ? t.nome : null,
+    role: "externo", equipa_cordas:false, quartel: val.quartel, turno_origem: t ? t.nome : null,
     turno_id: null, veio_cid: false, gestor: false
   }).eq("id", p.id).select("id").single();
   if (error) return M("tum", error.message);
@@ -1502,7 +1462,7 @@ const bindTurnoModal = () => {
     if (!p || !val || val === p.turno_id) return;
     $("turnoModal").classList.add("hide");
     const ok = await openPasswordConfirm("Trocar de turno",
-      `Mover o nº ${p.numero_operacional} para o turno ${val}? Perde automaticamente o acesso à Gestão.`, "Trocar");
+      `Mover o nº ${p.numero_operacional} para o turno ${val}? Mantém as equipas, os cursos e o acesso. A gestão do turno anterior termina.`, "Trocar");
     if (!ok) return;
     const patch = p.role === "chefe_turno" ? { turno_id: val, role: "operacional", gestor: false } : { turno_id: val, gestor: false };
     const { error } = await db.from("profiles").update(patch).eq("id", p.id).select("id").single();

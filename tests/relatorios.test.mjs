@@ -90,3 +90,13 @@ test("Bloqueia datas vazias, impossíveis, invertidas ou futuras",()=>{
     assert.ok(validarIntervalo(de,ate,ref));
   assert.equal(validarIntervalo(ref,ref,ref),"");
 });
+test("Agendamento aparece em Cursos sem repetir qualificações inalteradas",()=>{
+  const antes={...a,qualificacoes:["ru","rt"],acompanhamento:["ru","rt"],processos:{}};
+  const depois={...structuredClone(antes),processos:{rt:{estado:"agendado",prevista:"2027-01-03"}}};
+  const e={...alteracao,dados_antigos:antes,dados_novos:depois};
+  const linhas=prepararAuditoria(hist([depois],[e]),[],[e],[depois]).alteracoes;
+  const filtrado=filtrarAuditoria(linhas,{tipo:"cursos"});
+  assert.equal(filtrado.length,1);
+  assert.equal(filtrado[0].detalhes.length,1);
+  assert.match(filtrado[0].detalhes[0],/RT · Agendado/);
+});

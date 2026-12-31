@@ -1,3 +1,6 @@
+import {camposEquipas,montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
+import {possui,segue,dispositivo,avisos} from "./efetivo.js";
+import {emCordas,emRT} from "./prontidao.js";
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
 import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
@@ -311,9 +314,12 @@ const renderMineDom = () => {
   const applicable = applicableMovesForUser(state.profile?.id);
   const ref = localDateKey(), meus = criarEstado();
   for (const r of state.myRows) acumular(meus, { ...r, user_id:state.profile.id }, ref);
+  const alertas=state.profile ? avisos(state.profile,ref) : [];
+  $("avisoCursosMeu").textContent=alertas.length ? alertas.join(" · ") + ". Confirma os dados com o Chefe das Cordas." : "";
+  $("avisoCursosMeu").classList.toggle("hide",!alertas.length);
   if (state.profile && interno(state.profile)) {
     painelInstrucao("planoMeu", [state.profile], { meu:true, estado:meus, ref });
-  }
+  } else $("planoMeu").replaceChildren();
   const diarias = state.myRows.filter(r=>r.realizado_em===ref);
   $("diaRegisto").textContent = "Hoje · "+formatDate(ref);
   $("diaRegisto").dateTime = ref;
@@ -432,7 +438,7 @@ const posLabel = (p) => p === 3 ? "T" : p === 4 ? "VE" : String(p);
 const POS_INFO = { 1: { t: "P1", d: "Posição 1 — Resgatador" }, 2: { t: "P2", d: "Posição 2 — Resgatador" }, 3: { t: "P3", d: "Posição 3 — Terra" } };
 const teleBadge = (p) => {
   if (p.so_teleferico) return { t: "ST", d: "Só teleférico" };
-  if (state.specialAssignments.has(String(p.id)))   return { t: "T", d: "Curso de teleférico" };
+  if (state.specialAssignments.has(String(p.id)))   return { t: "T", d: "Dispositivo de teleférico" };
   return null;
 };
 
@@ -457,7 +463,7 @@ export const renderOverview = async () => {
   const ops = selecionar(state.people).filter(p => turnos.some(t => t.id === p.turno_id));
   const per = turnos.map(t => ({ t, m:metricsForPeople(ops.filter(p => p.turno_id === t.id)) }));
   const company = metricsForPeople(ops);
-  const tele = metricsForPeople(ops,state.moves.filter(isSpecialMove));
+  const tele = dispositivo(state.people,state);
 
   box.innerHTML = `
         <div class="panel-head"><h2>Prontidão</h2><div class="legend-slot"></div></div>
@@ -471,7 +477,7 @@ export const renderOverview = async () => {
         ${ringWithBadge(x.m.pct, 76, 8, x.t.nome)}<small>${elegiveis(x.m)}</small>
       </button>`).join("")}
     </div>
-    <div id="planoCompanhia"></div>`;
+    ${avisoResumo(state.people)}<div id="planoCompanhia"></div>`;
     painelInstrucao("planoCompanhia",ops,{turnos});
     applyLegend();
 };
@@ -492,12 +498,13 @@ const renderTelefericoDetail = (turnos) => {
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:100%">${telePosReg(p)}</div><small>${percentagem(dadosRT(p.id).valor)}</small>
   </div>`;
   const extList = assigned.filter(p => p.role === "externo");
-  const rtVal = assigned.filter(p => p.curso_rt).map(p => ({ p, lab: "RT", d: p.curso_rt }));
+  const rtVal = assigned.filter(p => segue(p,"rt") && p.curso_rt).map(p => ({ p, lab: "RT", d: p.curso_rt }));
   rtVal.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   $("ov").innerHTML = `<div class="tele-topo">
       <button id="ovBack" class="secondary" type="button">← Visão geral</button>
       <h2 style="margin:0;position:absolute;left:50%;transform:translateX(-50%);color:var(--navy);font-size:1.3rem;white-space:nowrap">Teleférico</h2>
     </div>
+    <p class="ef-dispositivo-txt">Dispositivo completo · ${percentagem(dispositivo(assigned,state).valor)} · ${assigned.length} elementos<br>As médias por turno incluem apenas a CID.</p>
     <div id="planoTele"></div>
     <div style="display:grid;gap:12px">
       ${perTurno.map(x => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
@@ -507,12 +514,12 @@ const renderTelefericoDetail = (turnos) => {
         </div>
       </div>`).join("")}
       ${extList.length ? `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-        <h3 style="margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--navy)">Externos · fora da média</h3>
+        <h3 style="margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--navy)">Externos · incluídos no dispositivo</h3>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,122px),1fr));gap:6px">${extList.map(p => personCard(p, true)).join("")}</div>
       </div>` : ""}
     </div>
     ${valGrid("Validade do RT (16 mais antigos)", rtVal.slice(0, 16))}`;
-  painelInstrucao("planoTele",assigned.filter(interno),{soTele:true,turnos});
+  painelInstrucao("planoTele",assigned,{soTele:true,turnos});
 };
 
 applyLegend();
@@ -877,7 +884,7 @@ function painelInstrucao(id,pessoas,{meu=false,ficha=false,soTele=false,turno=nu
   };
   const obterFrequencias = async () => {
     const rows = await ler(true);
-    return grupo => frequencias(grupo,manobras,rows,ref);
+    return grupo => frequencias(grupo,manobras,rows,ref,soTele);
   };
   const titulo = meu ? "A minha instrução" : soTele ? "Prática por posição" :
     ficha ? "Instrução individual" : "Planeamento da instrução";
@@ -901,90 +908,8 @@ export const renderCordasTurnos = async () => {
   const turnos = await loadTurnos();
   await loadExternos();
 
-  // ====== Validade dos cursos (RU · RA) ======
-  const val = [];
-  state.people.filter(p => p.ativo && p.role !== "chefe_cordas").forEach(p => {
-    if (p.curso_ra) val.push({ p, lab: "RA", d: p.curso_ra });
-    if (p.curso_ru && !p.curso_ra) val.push({ p, lab: "RU", d: p.curso_ru }); // RA protege RU
-  });
-  val.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
-
-  // ====== Externos: RT à vista, resto expandido ======
-  const extAll = state.people.filter(p => p.ativo && p.role === "externo" && !p.turno_id);
-  const extRT = extAll.filter(p => p.curso_rt);
-  const extRest = extAll.filter(p => !p.curso_rt);
-    const extCard = (p) => {
-    const bd = teleBadge(p);
-    return `<button class="ficha-btn" data-u="${p.id}" type="button" style="position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:40px;padding:5px 2px;border-radius:8px;border:1px solid var(--blue);background:var(--blue-soft);color:var(--navy);font-weight:800;font-size:.85rem;line-height:1">
-      <span>${escape(p.numero_operacional || "—")}</span>
-      <span style="color:var(--blue);font-size:.78rem;font-weight:700">${escape(extTag(p))}</span>
-      ${bd ? `<span style="position:absolute;top:2px;right:4px;color:var(--blue);font-size:.55rem;line-height:1;font-weight:800;letter-spacing:.5px" title="${bd.d}">${bd.t}</span>` : ""}
-    </button>`;
-  };
-
-  if (state.fichaUser!=null || !isCordas()) return;
-  box.innerHTML = `
-    <h2>Turnos</h2>
-    <div class="pesquisa"><input id="procurarFicha" type="search" inputmode="numeric" autocomplete="off" placeholder="Número operacional ou matrícula" aria-label="Número operacional ou matrícula"></div>
-    <div id="resultadosFicha" class="hide" aria-live="polite"></div>
-    <div id="listaTurnos">
-    <div class="lista-turnos-grid">
-      ${turnos.map(t => {
-        const people = state.people.filter(p => interno(p) && p.turno_id === t.id)
-          .sort((a, b) => (a.numero_operacional || "").localeCompare(b.numero_operacional || "", undefined, { numeric: true }));
-        const m = metricsForPeople(people);
-        return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft);display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
-          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 0 72px">
-            ${ringWithBadge(m.pct, 56, 6, t.nome)}<small>${elegiveis(m)}</small>
-          </div>
-          <div style="flex:1;min-width:200px;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;align-content:start">
-            ${people.map(p => {
-              const individual = metricsForPeople([p]);
-              const cs = CORES[corIndice(individual.valor)] || { bd:"var(--sub)",bg:"var(--white)" };
-              const bd = teleBadge(p);
-              return `<button class="ficha-btn ficha-turno" data-u="${p.id}" type="button"
-                title="Prontidão · ${percentagem(individual.valor)}" style="border-color:${cs.bd};background:${cs.bg};color:${cs.bd}">
-                <span>${escape(p.numero_operacional || "—")}</span>
-                <small>
-                  ${p.role === "chefe_turno" ? '<span class="marca-chefe" title="Chefe de turno">★</span>' : ""}
-                  ${percentagem(individual.valor)}
-                  ${bd ? `<span class="marca-tele" title="${escape(bd.d)}">${escape(bd.t)}</span>` : ""}
-                </small>
-              </button>`;
-            }).join("") || '<p class="empty">Sem operacionais.</p>'}
-          </div>
-        </div>`;
-      }).join("")}
-    </div>
-
-    ${extAll.length ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 0 8px">
-      <h3 style="margin:0">Externos</h3>
-      ${extRest.length ? `<button id="extToggle" data-total="${extAll.length}" class="secondary" type="button" style="min-height:32px;padding:6px 12px;font-size:.72rem">Mostrar todos (${extAll.length})</button>` : ""}
-    </div>
-    <div style="border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--white);box-shadow:var(--shadow-soft)">
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px">
-        ${extRT.map(extCard).join("") || '<p class="empty" style="grid-column:1/-1">Sem externos com RT.</p>'}
-      </div>
-      ${extRest.length ? `
-      <div id="extRest" class="hide" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:5px;margin-top:10px">
-        ${extRest.map(extCard).join("")}
-      </div>` : ""}
-    </div>
-
-    ` : ""}
-    ${val.length ? `
-    <h3 style="margin:22px 0 8px">Validade dos cursos RU · RA</h3>
-    <div style="border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
-      <p style="margin:0 0 10px;font-size:.78rem;color:var(--muted);font-weight:700">
-        16 mais antigos · <span style="color:var(--black)">■</span> caducado · <span style="color:var(--red)">■</span> ≤1 ano · <span style="color:var(--yellow)">■</span> ≤2 anos · <span style="color:var(--green)">■</span> &gt;2 anos
-      </p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,126px),1fr));gap:6px">
-        ${val.slice(0, 16).map(valChip).join("")}
-      </div>
-    </div>
-    ` : ""}
-
-    <details class="novo-op"><summary>Adicionar operacional</summary>
+  if(state.fichaUser!=null||!isCordas()||!panelVisible("tu"))return;
+  const form=`    <details class="novo-op"><summary>+ Operacional</summary>
     <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
       <div class="field"><label>Matrícula<input id="opMat" inputmode="numeric" maxlength="4" placeholder="4 algarismos" autocomplete="off"></label></div>
       <div class="field"><label>Nome<input id="opNome" maxlength="96" autocomplete="off"></label></div>
@@ -992,33 +917,19 @@ export const renderCordasTurnos = async () => {
       <div class="field"><label>Turno</label>
         <div style="display:flex;align-items:center;gap:10px">
           <select id="opTurno" style="flex:1"><option value="">Selecionar turno</option>${turnos.map(t => `<option value="${t.id}">${escape(t.nome)}</option>`).join("")}</select>
-          <label style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap"><input type="checkbox" id="opExt" style="width:16px;height:16px;min-width:16px;min-height:16px;margin:0;accent-color:var(--red)"> externo</label>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap"><input type="checkbox" id="opExt" style="width:16px;height:16px;min-width:16px;min-height:16px;margin:0;accent-color:var(--red)"> Externo</label>
         </div>
       </div>
-      <div class="field hide" id="opQuartelWrap"><label>Quartel<input id="opQuartel" type="text" placeholder="Quartel de origem"></label></div>
+      <div class="field hide" id="opQuartelWrap"><label>Quartel de origem<input id="opQuartel" type="text" placeholder="Quartel de origem"></label></div>
+      <div class="field hide" id="opCompanhiaWrap"><label>Companhia de origem<input type="text" id="opCompanhia" maxlength="80"></label></div>
+      ${camposEquipas("op")}
       <div class="field" id="opEmailWrap"><label>E-mail de acesso (opcional)<input id="opEmail" type="email" autocomplete="off" placeholder="nome.sobrenome@cm-lisboa.pt"></label>
         <small>Deixa em branco para criar só a ficha. Podes associar uma conta mais tarde.</small></div>
       <button id="opAdd" class="primary" type="button">+ Registar operacional</button>
     </div>
-    </details>
-    </div>
-    <div id="tum" class="msg" role="alert"></div>`;
-  const pesquisa = $("procurarFicha"), resultados = $("resultadosFicha");
-  const membros = state.people.filter(p=>p.role!=="chefe_cordas");
-  pesquisa.value = state.pesquisaFicha || "";
-  pesquisa.oninput = () => {
-    const termo = pesquisa.value.trim();
-    state.pesquisaFicha=termo;
-    $("listaTurnos").classList.toggle("hide",!!termo);
-    resultados.classList.toggle("hide",!termo);
-    if (!termo) { resultados.replaceChildren(); return; }
-    const encontrados = membros.filter(p=>[p.numero_operacional,p.matricula].some(n=>String(n || "").includes(termo)));
-    resultados.innerHTML = encontrados.map(p=>`<button type="button" class="ficha-btn" ${p.ativo?`data-u="${escape(p.id)}"`:`data-retomar-mat="${escape(p.matricula)}"`}>
-      <strong>N.º ${escape(p.numero_operacional)} · Mat. ${escape(p.matricula)}</strong>
-      <span>${!p.ativo?"Reativar":p.role==="externo"?"Externo":"T"+escape(p.turno_id)} <b aria-hidden="true">›</b></span></button>`).join("") ||
-      '<p class="empty">Nenhum operacional encontrado.</p>';
-  };
-  pesquisa.oninput();
+    </details>`;
+  montarEfetivo(box,turnos,form,{usuario:state.user,metricas:metricsForPeople,anel:ringSVG,
+    confirmar:openPasswordConfirm,curso:openCursoHist,atualizar:renderCordasTurnos,toast});
 };
 
 const recDate = (dt) => dt ? (dt.realizado_em || (typeof dt === "string" ? dt : null)) : null;
@@ -1046,8 +957,11 @@ const renderCursoHistModal = () => {
         <small>${i === 0 ? "ativa" : (i === hist.length - 1 ? "1.º curso" : "revalidação")}</small>
       </div>`).join("")
     : '<p class="empty">Sem histórico.</p>';
-  $("cursoHistAddLabel").textContent = hist.length ? "Nova Revalidação" : "Curso Inicial";
-  $("cursoHistAdd").textContent = hist.length ? "+ Adicionar Revalidação" : "+ Registar curso";
+  const semRenovacao = tipo==="ru" && hist.length && possui(state.people.find(p=>String(p.id)===String(uid))||{},"ra");
+  $("cursoHistNovo").disabled=!!semRenovacao;
+  $("cursoHistAdd").disabled=!!semRenovacao;
+  $("cursoHistAddLabel").textContent = semRenovacao?"Com RA não se revalida o RU.":state.concluirProcesso?"Data de realização da revalidação":hist.length ? "Nova revalidação" : "Curso inicial";
+  $("cursoHistAdd").textContent = state.concluirProcesso?"Concluir":hist.length ? "+ Adicionar Revalidação" : "+ Registar curso";
   const lim = cursoLimites(uid, tipo, "add");
   const inp = $("cursoHistNovo");
   inp.min = lim.min || "";
@@ -1080,7 +994,9 @@ const cursoDateModal = (current, min, max) => new Promise(resolve => {
   setTimeout(() => input.focus(), 50);
 });
 
-export const openCursoHist = async (uid, key) => {
+export const openCursoHist = async (uid, key, concluir=false) => {
+  const usuario=state.user;
+  state.concluirProcesso=concluir;
   state.fichaCursoKey = key;
   state.fichaCursoUid = uid;
   const tipo = key.replace("curso_", "");
@@ -1088,6 +1004,7 @@ export const openCursoHist = async (uid, key) => {
   $("cursoHistTitle").textContent = `nº ${p?.numero_operacional || "—"} · Curso ${tipo.toUpperCase()}`;
   $("cursoHistMsg").className = "msg"; $("cursoHistMsg").textContent = "";
   await loadCursoHist(uid);
+  if (state.user!==usuario || !isCordas() || state.fichaCursoUid!==uid) return;
   renderCursoHistModal();
   $("cursoHistModal").classList.remove("hide");
   $("cursoHistModal").style.zIndex = "1150";
@@ -1098,16 +1015,15 @@ const cursoLimites = (uid, tipo, modo) =>
   limitesCurso(state.cursosHist?.get(String(uid)) || [], tipo, modo);
 
 export const bindCursoHistModal = () => {
-  const close = () => { $("cursoHistModal").classList.add("hide"); document.body.style.overflow = ""; };
+  const close = () => { state.concluirProcesso=false; $("cursoHistModal").classList.add("hide"); document.body.style.overflow = ""; };
   $("cursoHistClose").onclick = close;
   $("cursoHistModal").onclick = (e) => { if (e.target === $("cursoHistModal")) close(); };
 
   const histDe = (uid, tipo) => ordenaHistorico((state.cursosHist?.get(String(uid)) || []).filter(h => h.tipo === tipo));
-  const ativoDe = (uid, tipo) => cursoAtivo(histDe(uid, tipo));
+
 
   const validaData = (tipo, data, uid) => {
     const lim = cursoLimites(uid,tipo,"add");
-    if (lim.faltaRU) return "Regista primeiro o curso inicial de RU no histórico.";
     if (data > localDateKey()) return "A data não pode ser futura.";
     if (data > lim.max) return "O RU inicial tem de ser anterior ou igual ao primeiro RA ou RT.";
     if (lim.min && data < lim.min) return "Escolhe uma data a partir de " + formatDate(lim.min) + ".";
@@ -1141,14 +1057,15 @@ export const bindCursoHistModal = () => {
     if (!data) return M("cursoHistMsg", "Escolhe uma data.", "e");
     const err = validaData(tipo, data, uid);
     if (err) return M("cursoHistMsg", err, "e");
-    const first = !histDe(uid, tipo).length;
+    const first = !histDe(uid, tipo).length && !state.concluirProcesso;
     const saved = await withHistClosed(async () => {
       const ok = await openPasswordConfirm(first ? "Curso Inicial" : "Nova Revalidação",
         `${first ? "Registar Curso Inicial" : "Adicionar Revalidação"} ${tipo.toUpperCase()} = ${formatDate(data)}?`,
         first ? "Registar" : "Adicionar");
       if (!ok) return;
-      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_data: data });
+      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_data: data, p_nota:first?null:"Revalidação" });
       if (error) { toast(error.message, "err"); return; }
+      state.concluirProcesso=false;
       toast(first ? `Curso ${tipo.toUpperCase()} registado.` : `Curso ${tipo.toUpperCase()} revalidado.`, "ok");
       return true;
     });
@@ -1178,8 +1095,6 @@ export const bindCursoHistModal = () => {
     const uid = state.fichaCursoUid, tipo = state.fichaCursoKey.replace("curso_", "");
     const hist = histDe(uid, tipo);
     if (!hist.length) return;
-    if (tipo === "ru" && hist.length === 1 && (ativoDe(uid, "ra") || ativoDe(uid, "rt")))
-      return toast("Mantém o RU inicial enquanto existir RA ou RT.", "err");
     const msg = hist.length > 1
       ? `Eliminar a revalidação de ${formatDate(hist[0].data)}? A data ${formatDate(hist[1].data)} volta a ficar ativa.`
       : `Eliminar a data ${formatDate(hist[0].data)}? O curso ficará sem data.`;
@@ -1208,7 +1123,7 @@ if (teleMove) await loadTelePosData(teleMove.id);
 await loadCursoHist(uid);
 if (state.fichaUser!==uid || !isCordas()) return;
 const nome = p.nome || nomeFromEmail(p.email) || "";
-const moves = state.moves.filter(m => !isSpecialMove(m) && !p.so_teleferico);
+const moves = state.moves.filter(m => !isSpecialMove(m) && emCordas(p));
 const rows = moves.map(m => {
   const dt = state.latestAll.get(pairKey(p.id, m.id));
   const [s, dot] = estadoFromRecord(dt);
@@ -1216,31 +1131,16 @@ const rows = moves.map(m => {
   const label = !dt || isFutureRecord(dt) ? "—" : diasCurtos(days);
   return `<article class="mini status-${s}"><strong>${escape(m.nome)}</strong><span><i class="dot ${dot}"></i>${label}</span></article>`;
 }).join("");
-const curso = (label, key, raPreenchido, requerRU) => {
-  const hist = state.cursosHist?.get(String(state.fichaUser))?.filter(h => h.tipo === key.replace("curso_", "")) || [];
-  const d = cursoAtivo(hist) || p[key];
-  const col = cursoCor(d || "1900-01-01").bd;
-  const raProtege = label === "RU" && raPreenchido;
-  const finalCol = d ? col : "var(--sub)";
-  const count = hist.length;
-  return `<button type="button" class="curso-btn" data-c="${key}" style="border:1px solid ${finalCol};border-radius:10px;padding:10px 3px;text-align:center;background:var(--white);color:var(--ink);cursor:pointer;min-height:60px;position:relative">
-    <strong>${label}</strong>
-    ${count > 1 ? `<span style="position:absolute;top:4px;right:6px;font-size:.6rem;font-weight:800;color:var(--muted);background:var(--blue-pale);padding:1px 5px;border-radius:6px">${count}</span>` : ""}
-    <div style="font-size:clamp(.79rem,3.8vw,.9rem);color:${finalCol};font-weight:700;margin-top:6px">${d ? formatDate(d) : "— · tocar para definir"}</div>
-    ${raProtege ? '<small>RA em destaque na lista</small>' : ""}
-    ${requerRU ? '<div style="font-size:.8rem;color:var(--yellow);font-weight:700;margin-top:4px">Requer RU</div>' : ""}
-  </button>`;
-};
 const isExterno = p.role === "externo";
 const extAtivo = isExterno && !p.turno_id;
 const isTelef = !!teleMove && state.specialAssignments.has(String(p.id));
 const rt = dadosRT(p.id);
 const teleCol = CORES[rt.cor];
-const soTelef = !!p.so_teleferico;
+const soTelef = !emCordas(p);
 const mi = 'class="secondary" type="button" style="min-height:0;padding:8px 12px;width:100%;text-align:left;justify-content:flex-start;font-size:.82rem;font-weight:700"';
 box.innerHTML = `
 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-  <button id="fichaBack" class="secondary" type="button">← Turnos</button>
+  <button id="fichaBack" class="secondary" type="button">← Efetivo</button>
   <div style="position:relative">
     <button id="fichaMenuBtn" class="secondary" type="button" aria-label="Ações" title="Ações" style="width:44px;height:44px;min-width:44px;min-height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center">${MENU}</button>
     <div id="fichaMenu" class="hide" style="position:absolute;right:0;top:calc(100% + 6px);z-index:1100;min-width:200px;background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-soft);padding:6px;display:flex;flex-direction:column;gap:4px">
@@ -1263,21 +1163,7 @@ box.innerHTML = `
     </div>
   </div>
 </div>
-<div style="display:flex;align-items:center;gap:12px;margin:12px 0;flex-wrap:wrap">
-  <h2 style="margin:0">${escape(p.numero_operacional || "—")}${nome ? " · " + escape(nome) : ""} ${starGold(p)} ${starGestor(p)} <small>· ${escape((turnos.find(t => t.id === p.turno_id) || {}).nome || (isExterno ? (p.quartel || "Externo") + (p.turno_origem ? " · " + p.turno_origem : "") : ""))}</small></h2>
-  ${!isExterno ? `
-    <div style="display:flex;gap:10px;margin-left:auto;flex-wrap:wrap">
-      <label style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap">
-        <input type="checkbox" class="ficha-telef-check" ${isTelef ? "checked" : ""} disabled style="width:16px;height:16px;min-width:16px;min-height:16px;margin:0;accent-color:var(--red)">
-        Resgatador teleférico (auto c/ RT)
-      </label>
-      <label style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap">
-        <input type="checkbox" class="ficha-only-t-check" ${soTelef ? "checked" : ""}${isTelef ? "" : " disabled"} style="width:16px;height:16px;min-width:16px;min-height:16px;margin:0;accent-color:var(--red);cursor:pointer">
-        Só teleférico
-      </label>
-    </div>
-  ` : ""}
-</div>
+${resumoFicha(p,metricsForPeople,ringSVG)}
 <details class="ficha-acesso">
   <summary><strong>Matrícula ${escape(p.matricula)}</strong><span>${isExterno?"Acesso suspenso":p.auth_id?"Conta associada":"Sem conta"}</span></summary>
   <div class="ficha-vinculo">
@@ -1292,12 +1178,7 @@ box.innerHTML = `
     <div id="msgAcesso" class="msg" role="alert"></div>
   </div>
 </details>
-<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px">
-  ${ curso("RA", "curso_ra", !!p.curso_ra, !p.curso_ru && !p.curso_ra)
-  + curso("RU", "curso_ru", !!p.curso_ra, false)
-  + curso("RT", "curso_rt", !!p.curso_ra, !p.curso_ru && !p.curso_rt)}
-</div>
-${interno(p) ? `<strong>Prontidão geral · ${percentagem(metricsForPeople([p]).valor)}</strong>` : ""}
+<details class="surface ef-ano" id="efTreinos"><summary>Histórico de treinos</summary><div></div></details>
 <div id="planoFicha"></div>
 ${extAtivo || soTelef ? "" : `<h3>Resgate com cordas · ${percentagem(metricsForPeople([p],moves).valor)}</h3>
 <div class="my-status">${rows || '<p class="empty">Sem manobras.</p>'}</div>`}
@@ -1308,6 +1189,7 @@ ${isTelef ? `
   </div>
 ` : ""}
 <div id="tum" class="msg" role="alert"></div>`;
+ligarFicha(p,{confirmar:openPasswordConfirm,atualizar:renderOperacionalFicha,toast});
 if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 };
 
@@ -1427,7 +1309,6 @@ export const refreshManage = async (inicio=false) => {
     $("consulta").inert=false;
     if (inicio && panelVisible("manage") && !$("consulta").classList.contains("hide")) $("findUser").focus();
     renderUsers();
-    renderMovesList();
     if (!inicio && state.find.status !== "idle") await loadFind(state.find.page, false);
     return true;
   } catch {
@@ -1508,28 +1389,6 @@ export const syncBatch = () => {
   btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? "Faltam manobras" : m ? "Falta o efetivo" : "Rever lote";
 };
 
-const renderMovesList = () => {
-  $("moves").innerHTML = porArea([...state.moves].sort(byName),m => {
-    if (isSpecialMove(m)) {
-      return `<div class="row move-special"><button class="move-toggle" type="button"><strong>${escape(m.nome)}</strong><small>Operacionais de teleférico</small></button><div class="move-assign hide">${renderTelefericoAssignments()}</div></div>`;
-    }
-    return `<div class="row"><strong>${escape(m.nome)}</strong></div>`;
-  }) || '<p class="empty">Sem manobras.</p>';
-};
-
-const renderTelefericoAssignments = () => {
-  if (!state.specialMove) return "";
-  if (!state.people.length) return '<p class="empty">Sem operacionais.</p>';
-  return `<div class="assign-list">` + state.people.filter(p => p.ativo !== false).map(p => {
-    const uid = String(p.id);
-    const isT = state.specialAssignments.has(uid);
-    return `<div class="assign-item" style="justify-content:space-between">` +
-      `<label style="display:flex;align-items:center;gap:6px;min-width:0"><input type="checkbox" class="telef-check" data-u="${uid}" ${isT ? "checked" : ""} disabled title="Automático: tem curso RT"><span>${escape(p.numero_operacional || p.nome || "—")}</span></label>` +
-      `<label style="display:flex;align-items:center;gap:5px;font-size:.68rem;color:var(--muted);white-space:nowrap"><input type="checkbox" class="only-t-check" data-u="${uid}" ${p.so_teleferico ? "checked" : ""}${isT ? "" : " disabled"}> só teleférico</label>` +
-      `</div>`;
-  }).join("") + `</div>`;
-};
-
 export const syncCustomDate = () => {
   const on = $("customDateToggle").checked;
   $("customDateWrap").classList.toggle("hide", !on);
@@ -1553,7 +1412,7 @@ const ordemNumero = (a,b) => String(a.numero_operacional||"").localeCompare(Stri
 export const renderUsers = () => {
   const container = $("users"), ordem = $("ordemEfetivo").value;
   const abertos = new Set([...container.querySelectorAll(".g-pessoa[open]")].map(el=>el.dataset.pessoa));
-  const ativos = state.people.filter(p => p.ativo !== false);
+  const ativos = state.people.filter(interno);
   const cordas = state.moves.filter(m => !isSpecialMove(m)), tele = state.moves.filter(isSpecialMove);
   const geral = metricsForPeople(ativos);
   const valores = new Map(geral.individuais.map(({p,valor})=>[p.id,valor]));
@@ -1600,44 +1459,6 @@ export const renderUsers = () => {
       </div>
     </details>`;
   }).join("") || '<p class="empty">Sem operacionais.</p>';
-};
-
-export const setTelefericoAssignment = async (userId, checked, checkbox) => {
-  // Obsoleto: a atribuição ao teleférico é automática pelo curso RT.
-  await loadSpecialAssignments(true);
-  if (checkbox) checkbox.checked = state.specialAssignments.has(String(userId));
-  if (panelVisible("manage")) renderUsers();
-  if (panelVisible("team")) renderTeam();
-  if (panelVisible("reg")) renderMine();
-};
-
-export const setTelePosicao = async (userId, pos, sel) => {
-  const uid = String(userId); sel.disabled = true;
-  try {
-    const { error } = await db.from("profiles").update({ tele_posicao: pos }).eq("id", uid).select("id").single();
-    if (error) throw error;
-    const p = state.people.find(p => String(p.id) === uid); if (p) p.tele_posicao = pos;
-    toast(pos ? `Posição ${pos} atribuída.` : "Posição removida.", "ok");
-  } catch (_) { M("gm", "Erro ao atualizar posição."); }
-  finally { sel.disabled = false; }
-};
-
-export const setOnlyTeleferico = async (userId, checked, checkbox) => {
-  const uid = String(userId);
-  checkbox.disabled = true;
-  try {
-    const { error } = await db.from("profiles").update({ so_teleferico: checked }).eq("id", uid).select("id").single();
-    if (error) throw error;
-    const p = state.people.find(p => String(p.id) === uid);
-    if (p) p.so_teleferico = checked;
-    if (panelVisible("manage")) renderUsers();
-    if (panelVisible("team")) renderTeam();
-    if (panelVisible("reg")) renderMine();
-    toast(checked ? "Marcado como só teleférico." : "Marca removida.", "ok");
-  } catch (_) {
-    M("gm", "Erro ao atualizar \"só teleférico\".");
-    checkbox.checked = !checked;
-  } finally { checkbox.disabled = false; }
 };
 
 const renderFindFilters = (reset = false) => {

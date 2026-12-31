@@ -31,7 +31,7 @@ export function prepararLote(pessoas,manobras,idsP,idsM) {
 
 export const contagem = n => `${n} registo${n===1?"":"s"}`;
 export function excecoes(lote) {
-  return [lote.semRT ? `Sem RT · ${lote.semRT}` : "", lote.soTele ? `Só Teleférico · ${lote.soTele}` : ""]
+  return [lote.semRT ? `Fora do dispositivo · ${lote.semRT}` : "", lote.soTele ? `Só Teleférico · ${lote.soTele}` : ""]
     .filter(Boolean).join("  /  ");
 }
 
