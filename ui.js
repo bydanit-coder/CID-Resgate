@@ -1,4 +1,4 @@
-import {camposEquipas,montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
+import {montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
 import {criarModalCursos} from "./cursos.js";
 import {segue,dispositivo,avisos} from "./efetivo.js";
 import {emCordas,emRT} from "./prontidao.js";
@@ -160,6 +160,10 @@ export const openConfirm = ({ title = "Confirmar", message = "", confirmLabel = 
     $("confirmCancel").focus({preventScroll:true});
   });
 
+// Tarefas de rotina da chefia sem alteração de contas ou permissões.
+export const confirmarRotina = (title,message,confirmLabel) =>
+  openConfirm({title,message,confirmLabel});
+
 export const bindConfirmModal = () => {
   const modal = $("confirmModal");
   if (!modal) return;
@@ -174,7 +178,7 @@ export const bindConfirmModal = () => {
   modal.onclick = (e) => { if (e.target === modal) done(false); };
   document.addEventListener("keydown", (e) => {
     if (modal.classList.contains("hide")) return;
-    if (e.key === "Escape") done(false);
+    if (e.key === "Escape") {e.preventDefault();done(false);}
     else manterFoco(e,modal);
   });
 };
@@ -909,31 +913,13 @@ export const renderCordasTurnos = async () => {
   await loadExternos();
 
   if(state.fichaUser!=null||!isCordas()||!panelVisible("tu"))return;
-  const form=`    <details class="novo-op"><summary>+ Operacional</summary>
-    <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--white);box-shadow:var(--shadow-soft)">
-      <div class="field"><label>Matrícula<input id="opMat" inputmode="numeric" maxlength="4" placeholder="4 algarismos" autocomplete="off"></label></div>
-      <div class="field"><label>Nome<input id="opNome" maxlength="96" autocomplete="off"></label></div>
-      <div class="field"><label>Número operacional<input id="opNum" inputmode="numeric" maxlength="4"></label></div>
-      <div class="field"><label>Turno</label>
-        <div style="display:flex;align-items:center;gap:10px">
-          <select id="opTurno" style="flex:1"><option value="">Selecionar turno</option>${turnos.map(t => `<option value="${t.id}">${escape(t.nome)}</option>`).join("")}</select>
-          <label style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:var(--navy);cursor:pointer;white-space:nowrap"><input type="checkbox" id="opExt" style="width:16px;height:16px;min-width:16px;min-height:16px;margin:0;accent-color:var(--red)"> Externo</label>
-        </div>
-      </div>
-      <div class="field hide" id="opQuartelWrap"><label>Quartel de origem<input id="opQuartel" type="text" placeholder="Quartel de origem"></label></div>
-      <div class="field hide" id="opCompanhiaWrap"><label>Companhia de origem<input type="text" id="opCompanhia" maxlength="80"></label></div>
-      ${camposEquipas("op")}
-      <div class="field" id="opEmailWrap"><label>E-mail de acesso (opcional)<input id="opEmail" type="email" autocomplete="off" placeholder="nome.sobrenome@cm-lisboa.pt"></label>
-        <small>Deixa em branco para criar só a ficha. Podes associar uma conta mais tarde.</small></div>
-      <button id="opAdd" class="primary" type="button">+ Registar operacional</button>
-    </div>
-    </details>`;
-  montarEfetivo(box,turnos,form,{usuario:state.user,metricas:metricsForPeople,anel:ringSVG,
-    confirmar:openPasswordConfirm,curso:openCursoHist,atualizar:renderCordasTurnos,toast});
+  montarEfetivo(box,turnos,{usuario:state.user,metricas:metricsForPeople,anel:ringSVG,
+    confirmar:confirmarRotina,curso:openCursoHist,atualizar:renderCordasTurnos,toast});
 };
 
 const modalCursos=criarModalCursos({
-  confirmar:(...args)=>openPasswordConfirm(...args),
+  confirmar:confirmarRotina,
+  confirmarEliminacao:(...args)=>openPasswordConfirm(...args),
   overflow:()=>updateModalOverflow(),
   atualizar:async()=>{
     if(panelVisible("tu")&&state.fichaUser) await renderOperacionalFicha(state.fichaUser);
@@ -1022,7 +1008,7 @@ ${isTelef ? `
   </div>
 ` : ""}
 <div id="tum" class="msg" role="alert"></div>`;
-ligarFicha(p,{confirmar:openPasswordConfirm,atualizar:renderOperacionalFicha,toast});
+ligarFicha(p,{confirmar:confirmarRotina,confirmarTransferencia:openPasswordConfirm,atualizar:renderOperacionalFicha,toast});
 if (interno(p)) painelInstrucao("planoFicha",[p],{ficha:true,turnos});
 };
 

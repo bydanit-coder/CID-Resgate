@@ -1,5 +1,5 @@
-import {limparEfetivo,irRevalidacoes,lerEquipas,sincronizarEquipas} from "./efetivo-ui.js";
-import {modalidades} from "./efetivo.js";
+import {limparEfetivo,irRevalidacoes,lerEquipas} from "./efetivo-ui.js";
+import {modalidades,companhias} from "./efetivo.js";
 /**
  * @module app
  * Orquestração principal: boot, handlers, atalhos, pull-to-refresh
@@ -20,7 +20,7 @@ import {
   openSimpleModal, closeSimpleModal, closeModals,
   loadFind, resetFind, updateOnlineStatus, rerenderMinePage,
   renderAuditReport, exportAuditCSV,
-  openConfirm, bindConfirmModal,
+  openConfirm, bindConfirmModal, confirmarRotina,
   renderOverview, renderCordasTurnos, renderOperacionalFicha,
   editarDatasAudit, resetAuditFilters, invalidaRelatorio, limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
   exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
@@ -567,15 +567,7 @@ const bindDelegated = () => {
     $("opMat").closest("details").open=true;
     $("opMat").value=p.matricula;
     $("opMat").oninput();
-    $("opNum").value=p.numero_operacional;
-    $("opNome").value=p.nome || nomeFromEmail(p.email);
-    $("opEmail").value="";
-    $("opExt").checked=p.role==="externo";
-    $("opQuartel").value=p.quartel || "";
-    $("opTurno").value=p.turno_id || "";
-    $("opCompanhia").value=p.companhia||"";
-    syncOpExt();
-    sincronizarEquipas("op",$("opExt").checked,"",p);
+    if(!$("opNome").value) $("opNome").value=nomeFromEmail(p.email)||"";
     $("opMat").focus();
     return;
   }
@@ -610,10 +602,6 @@ const bindDelegated = () => {
   if (e.target.closest("#fichaDesat")) { await handleFichaDesativar(); return; }
 });
 
-  $("tu").addEventListener("change", (e) => {
-    if (e.target.id === "opExt") syncOpExt();
-  });
-
   $("users").addEventListener("click", async e => {
     const gerir=e.target.closest(".g-gerir");
     if (gerir) {
@@ -638,8 +626,8 @@ const bindDelegated = () => {
       const p=state.people.find(p=>String(p.id)===star.dataset.u);
       if (!p || !isChefeTurno()) return;
       const sessao=state.user, verbo=p.gestor ? "Retirar" : "Dar";
-      const ok=await openConfirm({title:verbo+" acesso à Gestão",message:"N.º "+p.numero_operacional+
-        (p.gestor?" vai perder o acesso à Gestão do turno.":" vai poder gerir os registos do turno."),confirmLabel:verbo+" acesso"});
+      const ok=await openPasswordConfirm(verbo+" acesso à Gestão","N.º "+p.numero_operacional+
+        (p.gestor?" vai perder o acesso à Gestão do turno.":" vai poder gerir os registos do turno."),verbo+" acesso");
       if (ok && sessao===state.user && star.isConnected) await handleToggleGestor(star.dataset.u);
       return;
     }
@@ -1089,15 +1077,6 @@ const handleTuChange = async (sel) => {
   M("tum", "Mudança aplicada.", "ok");
 };
 
-const syncOpExt = () => {
-  const on = $("opExt").checked;
-  $("opCompanhiaWrap").classList.toggle("hide",!on);
-  sincronizarEquipas("op",on);
-  $("opQuartelWrap").classList.toggle("hide", !on);
-  $("opEmailWrap").classList.toggle("hide", on);
-  $("opEmail").disabled=on;
-};
-
 const openImportModal = async () => new Promise(resolve => {
   const modal = $("importModal");
   loadTurnos().then(ts => { $("importSel").innerHTML = ts.map(t => `<option value="${t.id}">${escape(t.nome)}</option>`).join(""); });
@@ -1108,6 +1087,7 @@ const openImportModal = async () => new Promise(resolve => {
   modal.classList.remove("hide");
 });
 
+const fichaProtegida=p=>!!(p?.auth_id || p?.gestor || p?.role==="chefe_turno" || p?.role==="chefe_cordas");
 const toastErroAuditoria=texto=>toast(texto,"err",5000);
 const handleAuditReactivate = async (btn) => {
   const uid = btn.dataset.u, sessao=state.user;
@@ -1116,9 +1096,10 @@ const handleAuditReactivate = async (btn) => {
   if (p.ativo !== false) return toastErroAuditoria("Este operacional já está ativo.");
   const clash = state.people.find(x => x.ativo !== false && String(x.numero_operacional) === String(p.numero_operacional) && String(x.id) !== uid);
   if (clash) return toastErroAuditoria(`O nº ${p.numero_operacional} já está em uso — altera primeiro o número de um dos dois.`);
-  const ok = await openPasswordConfirm("Reativar operacional", `Reativar o nº ${p.numero_operacional} com os dados antigos?`, "Reativar");
+  const confirmar=fichaProtegida(p)?openPasswordConfirm:confirmarRotina;
+  const ok = await confirmar("Reativar operacional", `Reativar o nº ${p.numero_operacional} com os dados antigos?`, "Reativar");
   if (!ok || !isCordas() || state.user!==sessao || !btn.isConnected) return;
-  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid).eq("ativo",false).select("id").single();
+  const { error } = await db.from("profiles").update({ ativo: true }).eq("id", uid).eq("ativo",false).eq("versao_efetivo",p.versao_efetivo).select("id").single();
   if (error) return toastErroAuditoria(error.message);
   invalidatePeople();
   toast(`nº ${p.numero_operacional} reativado.`, "ok", 5000);
@@ -1170,8 +1151,10 @@ const alterarAcesso = async retirar => {
 const handleAddOperacional = async () => {
   const sessao=state.user;
   const mat=$("opMat").value.trim(), numero=$("opNum").value.trim();
-  const externo=$("opExt").checked, turno=Number($("opTurno").value) || null;
-  const email=externo ? "" : $("opEmail").value.trim().toLowerCase();
+  const companhia=$("opCompanhia").value, externo=companhia!=="CID";
+  const turno=Number($("opTurno").value)||null;
+  const permitir=!externo&&$("opAcesso").checked;
+  const email=permitir?$("opEmail").value.trim().toLowerCase():"";
   const quartel=$("opQuartel").value.trim();
   const nome=$("opNome").value.trim();
   if (!/^[1-9]\d{3}$/.test(mat)) return M("tum","Indica uma matrícula de quatro algarismos.");
@@ -1180,20 +1163,31 @@ const handleAddOperacional = async () => {
   if (!/^[1-9]\d{0,3}$/.test(numero)) return M("tum","Indica um número operacional de 1 a 9999.");
   if (state.people.some(p=>p.ativo && Number(p.numero_operacional)===Number(numero))) return M("tum","Esse número operacional já está em uso.");
   if (!anterior && nome.length<2) return M("tum","Indica o nome do operacional.");
+  if (!companhias.includes(companhia)) return M("tum","Seleciona a companhia.");
   if (!externo && !turno) return M("tum","Indica o turno.");
-  if (externo && !quartel) return M("tum","Indica o quartel de origem.");
-  if (anterior && email) return M("tum","Deixa o e-mail em branco para reativar. Podes gerir o acesso na ficha.");
+  if (permitir && !anterior?.auth_id && !email) return M("tum","Indica o e-mail institucional para permitir o acesso.");
+  if (anterior?.auth_id && email) return M("tum","Altera o acesso na ficha depois de a reativar.");
   const erro=email && validarEmailAcesso(email);
   if (erro) return M("tum",erro);
   const origem=externo && turno ? (await loadTurnos()).find(t=>t.id===turno)?.nome : null;
-  const dados={...lerEquipas("op"),companhia:externo?$("opCompanhia").value.trim()||null:null,numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
-    turno_id:externo?null:turno,veio_cid:false,quartel:externo?quartel:null,turno_origem:origem || null};
+  const equipas=lerEquipas("op");
+  if(externo){
+    equipas.equipa_cordas=false;
+    // A inscrição anterior de uma ficha externa sobrevive à reativação.
+    equipas.equipa_rt=anterior?.role==="externo" && !!anterior.equipa_rt;
+  } else if(equipas.qualificacoes.includes("rt")) equipas.equipa_rt=true;
+  const dados={...equipas,companhia:externo?companhia:null,numero_operacional:numero,ativo:true,role:externo?"externo":"operacional",
+    turno_id:externo?null:turno,veio_cid:false,quartel:externo?quartel||null:null,turno_origem:origem || null};
   const titulo=anterior?"Reativar ficha":"Criar ficha";
   const pessoa=anterior ? (anterior.nome || nomeFromEmail(anterior.email) || "Ficha existente") : nome;
-  const destino=externo ? `Externo · ${quartel}` : `Turno ${turno}`;
+  const destino=externo ? [companhia,quartel,origem].filter(Boolean).join(" · ") : `CID · Turno ${turno}`;
   const acesso=externo ? "Sem acesso enquanto externo." : anterior?.auth_id ?
     `A conta ${anterior.email} voltará a ter acesso.` : email ? `Enviar ligação para ${email}.` : "Sem conta de acesso.";
-  const ok=await openPasswordConfirm(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${modalidades(dados)}. ${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
+  const transferencia=anterior && ((anterior.role==="externo")!==externo || anterior.turno_id!==dados.turno_id ||
+    (externo && (anterior.companhia!==companhia || anterior.turno_origem!==dados.turno_origem)));
+  const confirmar=permitir||transferencia||fichaProtegida(anterior)
+    ?openPasswordConfirm:confirmarRotina;
+  const ok=await confirmar(titulo,`${pessoa} · matrícula ${mat} · n.º ${numero} · ${destino}. ${modalidades(dados)}. ${anterior?"Mantém o histórico. ":""}${acesso}`,titulo);
   if (!ok || sessao!==state.user || !isCordas()) return;
   if(anterior) dados.nome=nome || anterior.nome || null;
   const q=anterior ? db.from("profiles").update(dados).eq("id",anterior.id).eq("ativo",false).eq("versao_efetivo",anterior.versao_efetivo)
@@ -1325,6 +1319,9 @@ const handleTurnoOrigem = async () => {
     const t = turnos.find(x => x.id === Number(sel.value));
     if (!t) return M("tum", "Seleciona um turno.");
     $("origemModal").style.display = "none";
+    if (t.nome===p.turno_origem) return;
+    const ok=await openPasswordConfirm("Alterar turno de origem",`N.º ${p.numero_operacional} · Novo turno de origem: ${t.nome}.`,"Alterar");
+    if (!ok || !isCordas() || state.fichaUser!==p.id) return;
     const { error } = await updatePerson(p.id, { turno_origem: t.nome });
     if (error) return M("tum", error.message);
     invalidatePeople();
@@ -1418,8 +1415,9 @@ const handleFichaRenumber = async () => {
   const { data: livre, error: erroNumero } = await db.rpc("cid_numero_disponivel", { p_numero: num });
   if (erroNumero || livre == null) return M("tum", "Não foi possível verificar o número.");
   if (livre === false) return M("tum", "Esse número já está em uso.");
-  const ok = await openPasswordConfirm("Alterar número", `Alterar o nº ${p.numero_operacional} para ${num}?`, "Alterar");
-  if (!ok) return;
+  const confirmar=fichaProtegida(p)?openPasswordConfirm:confirmarRotina;
+  const ok = await confirmar("Alterar número", `Alterar o nº ${p.numero_operacional} para ${num}?`, "Alterar");
+  if (!ok || !isCordas() || state.fichaUser!==p.id) return;
   const { error } = await updatePerson(p.id, { numero_operacional: num });
   if (error) return M("tum", error.message);
   invalidatePeople();
@@ -1525,12 +1523,11 @@ const bindFirstAccess = () => {
 const handleTornarChefeTurno = async () => {
   const p = personF(state.fichaUser);
   if (!p || p.ativo === false || p.role !== "operacional" || !isCordas()) return;
-  const ok = await openConfirm({
-    title: "Tornar chefe de turno",
-    message: `O nº ${p.numero_operacional} passa a Chefe de turno T${p.turno_id}. O chefe atual passa a operacional.`,
-    confirmLabel: "Tornar chefe"
-  });
-  if (!ok) return;
+  const sessao=state.user;
+  const ok = await openPasswordConfirm("Tornar chefe de turno",
+    `O nº ${p.numero_operacional} passa a Chefe de turno T${p.turno_id}. O chefe atual passa a operacional.`,
+    "Tornar chefe");
+  if (!ok || state.user!==sessao || !isCordas() || state.fichaUser!==p.id) return;
   const { error } = await db.rpc("cid_chefe_turno", {p_uid:p.id,p_turno:p.turno_id});
   if (error) return M("tum", error.message);
   invalidatePeople();

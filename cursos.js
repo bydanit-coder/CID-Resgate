@@ -165,7 +165,7 @@ function apresentar(s,entrada) {
 
 
 // O diálogo é partilhado pela ficha, pela visão geral e pela lista de revalidações.
-export function criarModalCursos({confirmar,atualizar,overflow}) {
+export function criarModalCursos({confirmar,confirmarEliminacao,atualizar,overflow}) {
   const modal=$("cursoHistModal"),entrada=entradaData();
   const corpo=modal.querySelector(".ch-corpo");
   let aberto=null;
@@ -290,7 +290,8 @@ export function criarModalCursos({confirmar,atualizar,overflow}) {
     ocultar();
     let gravado=false;
     try {
-      const ok=await confirmar(op.titulo,"N.º "+s.p.numero_operacional+" · "+op.descricao,op.acao);
+      const pedirConfirmacao=apagar?confirmarEliminacao:confirmar;
+      const ok=await pedirConfirmacao(op.titulo,"N.º "+s.p.numero_operacional+" · "+op.descricao,op.acao);
       if(!autorizado(s)) return;
       mostrar();
       if(!ok){foco(alvo);return;}
@@ -344,4 +345,3 @@ export function criarModalCursos({confirmar,atualizar,overflow}) {
   $("cursoHistClose").onclick=sair;
   return {abrir,fechar};
 }
-

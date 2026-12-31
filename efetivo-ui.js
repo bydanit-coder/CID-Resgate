@@ -3,7 +3,7 @@ import {db,fetchAllPages} from "./api.js";
 import {escape as e,formatDate as data,withTimeout} from "./utils.js";
 import {hoje} from "./datas.js";
 import {emCordas,emRT,interno,percentagem,corIndice} from "./prontidao.js";
-import {tipos,estados,prazosCurso,possui,segue,origem,turnoDe,modalidades,normalizar,dispositivo,situacao,avisos,planoCursos,trimestres,proposta,csvProposta} from "./efetivo.js";
+import {companhias,tipos,estados,prazosCurso,possui,segue,membroTurno,origem,turnoDe,modalidades,normalizar,dispositivo,situacao,avisos,planoCursos,trimestres,proposta,csvProposta} from "./efetivo.js";
 
 const $=id=>document.getElementById(id);
 const primeiro=()=>({area:"equipas",grupo:"",prazo:"",ordem:"numero",filtros:{},selecionados:new Set(),pesquisa:""});
@@ -52,6 +52,18 @@ export function sincronizarEquipas(pref,externo,alterado="",p=null){
  }
  cordas.disabled=externo;
  if(externo) cordas.checked=false;
+ // A qualificação RT da CID implica integração no teleférico;
+ // para externos, continua a ser uma decisão independente.
+ const rtAuto=!externo && $(pref+"Temrt").checked;
+ if(p) delete tele.dataset.manual;
+ if(rtAuto){
+   if(tele.dataset.manual==null) tele.dataset.manual=String(tele.checked);
+   tele.checked=true;
+ }else if(tele.dataset.manual!=null){
+   tele.checked=tele.dataset.manual==="true";
+   delete tele.dataset.manual;
+ }
+ tele.disabled=rtAuto;
  const ra=$(pref+"Temra").checked;
  for (const t of tipos){
    const tem=$(pref+"Tem"+t),segueCurso=$(pref+"Segue"+t);
@@ -61,6 +73,7 @@ export function sincronizarEquipas(pref,externo,alterado="",p=null){
  }
  $(pref+"Ambito").textContent=cordas.checked?(tele.checked?"Participa nas duas equipas.":"Participa apenas em cordas."):
   tele.checked?"Participa apenas no dispositivo de teleférico.":"Sem equipa. A ficha fica fora dos indicadores de prontidão.";
+ if(rtAuto) $(pref+"Ambito").textContent+=" A inscrição no teleférico é automática com RT.";
 }
 export function lerEquipas(pref){
  return {equipa_cordas:$(pref+"Cordas").checked,equipa_rt:$(pref+"Tele").checked,
@@ -83,25 +96,35 @@ function pessoa(p,metricas,tele=false){
 }
 
 function equipas(pessoas,turnos,{metricas,anel}) {
- const cid=pessoas.filter(p=>p.role!=="externo"), equi=pessoas.filter(interno),d=dispositivo(pessoas,state);
+ const cid=pessoas.filter(p=>p.role!=="externo"), equi=pessoas.filter(interno), efetivo=pessoas.filter(membroTurno),d=dispositivo(pessoas,state);
+ const eTurno=grupo=>{
+   const ec=grupo.filter(emCordas), et=grupo.filter(emRT);
+   return '<div class="ef-par ef-turno-medidas"><span>Cordas · '+ec.length+' · '+percentagem(metricas(ec,state.moves.filter(m=>m.id!==state.specialMove?.id)).valor)+'</span><span>Teleférico · '+et.length+' · '+percentagem(dispositivo(et,state).valor)+'</span></div>';
+ };
+ const gestaoTurno=p=>`<div class="ef-membro">${pessoa(p,metricas)}
+   <div class="ef-selecao"><span><small>${tipos.filter(t=>possui(p,t)).map(t=>nomes[t]).join(" · ")||"Qualificações por confirmar"}</small>
+   <small>${emRT(p)?"Teleférico incluído":"Fora do teleférico"}</small></span>
+   <button type="button" class="secondary ef-cordas" data-eqcordas="${e(p.id)}" aria-pressed="${emCordas(p)}" aria-label="Equipa de cordas · n.º ${e(p.numero_operacional)}">${emCordas(p)?"✓ Cordas":"Incluir em Cordas"}</button></div></div>`;
  const titulo=vista.grupo==="rt"?"Dispositivo de teleférico":vista.grupo==="fora"?"Sem equipa":vista.grupo==="ext"?"Externos":"Turno "+vista.grupo;
  if(vista.grupo){
    const grupo=vista.grupo==="rt"?d.grupo:vista.grupo==="fora"?pessoas.filter(p=>!emCordas(p)&&!emRT(p)):
-    vista.grupo==="ext"?pessoas.filter(p=>p.role==="externo"):equi.filter(p=>String(p.turno_id)===vista.grupo);
+    vista.grupo==="ext"?pessoas.filter(p=>p.role==="externo"):efetivo.filter(p=>String(p.turno_id)===vista.grupo);
+   const turno=turnos.some(t=>String(t.id)===vista.grupo);
    const v=p=>vista.grupo==="rt"?dispositivo([p],state).valor:metricas([p]).valor;
    grupo.sort((a,b)=>(vista.ordem==="menor"?(v(a)??101)-(v(b)??101):vista.ordem==="avisos"?avisos(b).length-avisos(a).length:0)||Number(a.numero_operacional)-Number(b.numero_operacional));
    return `<div class="ef-sub"><button type="button" class="secondary" data-grupo="">‹ Equipas</button>
      <select id="efOrdenar" aria-label="Ordenar operacionais">${opcoes({numero:"Número",menor:"Menor prontidão",avisos:"Mais avisos"},vista.ordem)}</select></div>
      <h3>${e(titulo)} · ${grupo.length}</h3>
-     <div class="ef-dir surface">${grupo.map(p=>pessoa(p,metricas,vista.grupo==="rt")).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</div>`;
+     ${turno?eTurno(grupo)+'<small>Seleciona quem integra Cordas. O RT da CID conta automaticamente no teleférico.</small>':""}
+     <div class="ef-dir surface">${grupo.map(p=>turno?gestaoTurno(p):pessoa(p,metricas,vista.grupo==="rt")).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</div>`;
  }
  const fora=pessoas.filter(p=>!emCordas(p)&&!emRT(p));
  return `<div class="ef-kpis surface">${kpi(cid.length,"CID")}${kpi(equi.filter(emCordas).length,"Cordas")}${kpi(d.elegiveis,"Teleférico")}${kpi(pessoas.length-cid.length,"Externos")}</div>
  <div class="ef-turnos">${turnos.map(t=>{
-   const grupo=equi.filter(p=>p.turno_id===t.id),met=metricas(grupo);
+   const grupo=efetivo.filter(p=>p.turno_id===t.id),met=metricas(grupo);
    return `<section class="surface ef-turno"><button type="button" data-grupo="${e(t.id)}">
      <span><b>Turno ${e(t.id)} <i>›</i></b><small>${grupo.length} ${grupo.length===1?"elemento":"elementos"}</small></span>${anel(met.pct,56,6)}</button>
-     <div class="ef-par"><span>Cordas · ${grupo.filter(emCordas).length}</span><span>Teleférico · ${grupo.filter(emRT).length}</span></div>
+     ${eTurno(grupo)}
      <div class="ef-mini">${grupo.slice(0,grupo.length>4?3:4).map(p=>{
        const v=metricas([p]).valor;
        return `<button class="ficha-turno ficha-btn" type="button" data-u="${e(p.id)}" data-ef-cor="${estadoCor(v)}"
@@ -115,30 +138,123 @@ function equipas(pessoas,turnos,{metricas,anel}) {
  ${avisoResumo(pessoas)}`;
 }
 
-export function montarEfetivo(box,turnos,form,hooks){
+function formularioOperacional(turnos){
+ const opcoesTurno=turnos.map(t=>`<option value="${e(t.id)}">${e(t.nome)}</option>`).join("");
+ return `<details class="novo-op">
+  <summary>
+   <span class="op-novo">+ Operacional</span>
+   <span class="op-aberto"><strong id="opTitulo">Novo operacional</strong>
+     <span>Fechar <svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="M6 6l12 12M6 18 18 6"/></svg></span>
+   </span>
+  </summary>
+  <form class="op-ficha surface" id="opFicha" novalidate>
+    <div class="op-identidade">
+      <div class="op-numeros">
+        <label>Matrícula<input id="opMat" type="text" inputmode="numeric" maxlength="4" placeholder="4 algarismos" autocomplete="off" required></label>
+        <label>N.º operacional<input id="opNum" type="text" inputmode="numeric" maxlength="4" autocomplete="off" required></label>
+      </div>
+      <label>Nome<input id="opNome" type="text" maxlength="96" autocomplete="off" required></label>
+      <label>Companhia<select id="opCompanhia" required><option value="">Selecionar companhia</option>
+       ${companhias.map(c=>`<option value="${e(c)}">${e(c)}</option>`).join("")}</select></label>
+      <label><span id="opTurnoLabel">Turno</span><select id="opTurno"><option value="">Selecionar turno</option>${opcoesTurno}</select></label>
+      <label id="opQuartelWrap" class="hide">Quartel de origem (opcional)<input id="opQuartel" type="text" maxlength="80" autocomplete="off" disabled></label>
+    </div>
+    <div class="op-ambito">
+      ${camposEquipas("op")}
+      <div class="op-acesso hide" id="opAcessoWrap">
+        <label for="opAcesso"><input id="opAcesso" type="checkbox" aria-describedby="opAcessoAjuda" disabled>
+          <span><strong>Permitir acesso à app</strong><small id="opAcessoAjuda"></small></span>
+        </label>
+        <label id="opEmailWrap" class="hide">E-mail institucional<input type="email" id="opEmail" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="nome.apelido@cm-lisboa.pt" disabled></label>
+      </div>
+      <small id="opAvisoRT" class="hide">Para incluir este operacional no dispositivo de teleférico, abre a ficha depois de guardar.</small>
+    </div>
+    <div class="op-rodape"><button class="secondary" type="button" id="opCancelar">Cancelar</button>
+     <button id="opAdd" class="primary" type="button">Registar operacional</button></div>
+  </form>
+ </details>`;
+}
+
+function ligarNovoOperacional(novo,todos,turnos){
+ const ficha=$("opFicha"),companhia=$("opCompanhia"),acesso=$("opAcesso"),email=$("opEmail");
+ let anterior=null;
+ function atualizar(alterado="",preencher=null){
+   const cid=companhia.value==="CID", externo=!!companhia.value&&!cid;
+   const vinculada=!!anterior?.auth_id;
+   const instrucao=$("opCordas").closest("fieldset");
+   instrucao.classList.toggle("hide",!cid);
+   instrucao.disabled=!cid;
+   if(!cid){
+     $("opCordas").checked=$("opTele").checked=false;
+     delete $("opTele").dataset.manual;
+   }
+   sincronizarEquipas("op",!cid,alterado,preencher);
+   $("opTurno").required=cid;
+   $("opTurnoLabel").textContent=externo?"Turno de origem (opcional)":"Turno";
+   $("opQuartelWrap").classList.toggle("hide",!externo);
+   $("opQuartel").disabled=!externo;
+   $("opAvisoRT").classList.toggle("hide",!externo||!$("opTemrt").checked||!!anterior?.equipa_rt);
+   $("opAcessoWrap").classList.toggle("hide",!cid);
+   acesso.disabled=!cid||vinculada;
+   if(acesso.disabled) acesso.checked=cid&&vinculada;
+   const pedirEmail=cid&&acesso.checked&&!vinculada;
+   if(!pedirEmail) email.value="";
+   email.disabled=!pedirEmail;
+   email.required=pedirEmail;
+   $("opEmailWrap").classList.toggle("hide",!pedirEmail);
+   $("opAcessoAjuda").textContent=vinculada&&cid
+     ?"A conta associada volta a ter acesso com a reativação da ficha."
+     :"O operacional pode registar os seus treinos e consultar a equipa do turno.";
+ }
+ function preencherFicha(p){
+   anterior=p;
+   $("opTitulo").textContent=p?"Reativar operacional":"Novo operacional";
+   $("opAdd").textContent=p?"Reativar ficha":"Registar operacional";
+   $("opNome").value=p?.nome||"";
+   $("opNum").value=p?.numero_operacional||"";
+   $("opQuartel").value=p?.quartel||"";
+   $("opTurno").value=p?.turno_id||turnos.find(t=>t.nome===p?.turno_origem)?.id||"";
+   companhia.value=p?(p.role==="externo"?p.companhia||"":"CID"):"";
+   if(companhia.selectedIndex<0) companhia.value="";
+   acesso.checked=false;
+   atualizar("",p||{equipa_cordas:false,equipa_rt:false});
+ }
+ $("opMat").oninput=()=>{
+   const p=todos.find(x=>!x.ativo && String(x.matricula)===$("opMat").value.trim());
+   if(p||anterior) preencherFicha(p||null);
+ };
+ companhia.onchange=()=>atualizar();
+ acesso.onchange=()=>{atualizar();if(!email.disabled) email.focus();};
+ $("opConfig").onchange=ev=>atualizar(ev.target.id);
+ ficha.onsubmit=ev=>{ev.preventDefault();$("opAdd").click();};
+ $("opCancelar").onclick=()=>{novo.open=false;};
+ novo.ontoggle=()=>{
+   $("efConsulta").classList.toggle("hide",novo.open);
+   $("tum").className="msg";$("tum").textContent="";
+   if(!novo.open){
+     ficha.reset();preencherFicha(null);
+     novo.querySelector("summary").focus({preventScroll:true});
+   }
+   if(novo.isConnected&&novo.closest("#tu").classList.contains("on")) window.scrollTo(0,0);
+ };
+ atualizar();
+}
+
+
+export function montarEfetivo(box,turnos,hooks){
  const usuario=state.user;
  const todos=state.people.filter(p=>p.role!=="chefe_cordas");
  const ativos=todos.filter(p=>p.ativo);
- box.innerHTML=`<div class="ef-topo"><h2>Efetivo</h2>${form}</div>
+ box.innerHTML=`<div class="ef-topo"><h2>Efetivo</h2>${formularioOperacional(turnos)}</div>
+ <div id="efConsulta">
  <div class="ef-nav" role="group" aria-label="Gestão do efetivo">${Object.entries({equipas:"Equipas",diretorio:"Diretório",cursos:"Revalidações"}).map(([k,n])=>`<button type="button" data-ef="${k}">${n}</button>`).join("")}</div>
  <div id="efPesquisa"><input id="procurarFicha" type="search" autocomplete="off" placeholder="Nome, n.º, matrícula ou quartel" aria-label="Procurar ficha"></div>
  <div id="resultadosFicha" class="ef-dir surface hide" aria-live="polite"></div>
- <div id="listaTurnos"></div><div id="tum" class="msg" role="alert"></div>`;
+ <div id="listaTurnos"></div></div><div id="tum" class="msg" role="alert"></div>`;
  const pesquisa=$("procurarFicha"),saida=$("listaTurnos"),res=$("resultadosFicha");
  pesquisa.value=state.pesquisaFicha||"";
  const novo=box.querySelector(".novo-op");
- $("opMat").oninput=()=>{
-   const p=todos.find(x=>!x.ativo && String(x.matricula)===$("opMat").value.trim());
-   const mat=$("opConfig").dataset.reativar;
-   if(p||mat){
-     $("opConfig").dataset.reativar=p?String(p.matricula):"";
-     sincronizarEquipas("op",$("opExt").checked,"",p||{equipa_cordas:false,equipa_rt:false});
-     $("opCompanhia").value=p?.companhia||"";
-   }
- };
- const criar=()=>sincronizarEquipas("op",$("opExt").checked);
- criar();
- $("opConfig").onchange=ev=>sincronizarEquipas("op",$("opExt").checked,ev.target.id);
+ ligarNovoOperacional(novo,todos,turnos);
  const mostrar=()=>{
    if(!autorizado(usuario)||!saida.isConnected) return;
    box.querySelectorAll("[data-ef]").forEach(b=>b.setAttribute("aria-pressed",String(vista.area===b.dataset.ef)));
@@ -162,7 +278,35 @@ export function montarEfetivo(box,turnos,form,hooks){
  box.querySelectorAll("[data-ef]").forEach(b=>b.onclick=()=>{
    vista.area=b.dataset.ef;vista.grupo="";pesquisa.value="";novo.open=false;mostrar();
  });
- saida.onclick=ev=>{
+ let aGuardar=false;
+ saida.onclick=async ev=>{
+   const selecao=ev.target.closest("[data-eqcordas]");
+   if(selecao){
+     ev.stopPropagation();
+     if(aGuardar||!autorizado(usuario)||!selecao.isConnected)return;
+     const p=state.people.find(x=>String(x.id)===selecao.dataset.eqcordas && membroTurno(x));
+     if(!p||String(p.turno_id)!==vista.grupo)return;
+     const incluir=!emCordas(p);
+     aGuardar=true;selecao.disabled=true;
+     try{
+       const ok=await hooks.confirmar(incluir?"Incluir em Cordas":"Retirar de Cordas",
+         "N.º "+p.numero_operacional+" · "+(incluir?"Passa a contar":"Deixa de contar")+" para a prontidão de Cordas. O histórico e o teleférico mantêm-se.","Guardar");
+       if(!ok||!autorizado(usuario)||!selecao.isConnected)return;
+       const {error}=await withTimeout(Promise.resolve(db.from("profiles").update({equipa_cordas:incluir})
+         .eq("id",p.id).eq("versao_efetivo",p.versao_efetivo).select("id").single()));
+       if(error)throw error;
+       invalidatePeople();invalidateAllRegs();invalidateMyRegs();
+       if(!autorizado(usuario)||!selecao.isConnected)return;
+       await hooks.atualizar();hooks.toast("Participação atualizada.","ok");
+     }catch{
+       invalidatePeople();
+       if(autorizado(usuario)){
+         try{await hooks.atualizar();}catch{}
+         hooks.toast("Confirma a participação atualizada antes de repetir.","err",6000);
+       }
+     }finally{aGuardar=false;selecao.disabled=false;}
+     return;
+   }
    const g=ev.target.closest("[data-grupo]");
    if(g){vista.grupo=g.dataset.grupo;mostrar();box.scrollIntoView({block:"start"});}
    if(ev.target.closest("[data-ef-pendentes]")) box.querySelector('[data-ef="cursos"]').click();
@@ -319,7 +463,10 @@ export function resumoFicha(p,metricas,anel) {
  <details id="efEditar" class="surface ef-ano"><summary>Participação e qualificações</summary>
    <div class="ef-grid">
     <label>Nome<input id="efNome" maxlength="96" value="${e(p.nome||"")}" placeholder="${e(obterNome(p))}"></label>
-    ${p.role==="externo"?`<label>Companhia<input id="efCompanhia" maxlength="80" value="${e(p.companhia)}"></label>`:""}
+    ${p.role==="externo"?`<label>Companhia<select id="efCompanhia">
+      ${!companhias.includes(p.companhia)?`<option value="${e(p.companhia||"")}">${e(p.companhia||"Selecionar companhia")}</option>`:""}
+      ${companhias.filter(c=>c!=="CID").map(c=>`<option${c===p.companhia?" selected":""}>${e(c)}</option>`).join("")}
+    </select></label>`:""}
     <label>Quartel<input id="efQuartel" maxlength="80" value="${e(p.quartel)}"></label>
    </div>
    ${camposEquipas("ef",p)}
@@ -344,10 +491,14 @@ export function ligarFicha(p,hooks) {
    if(!autorizado(usuario)||btn.disabled)return;
    const patch={...lerEquipas("ef"),nome:$("efNome").value.trim()||null,quartel:$("efQuartel").value.trim()||null,
      companhia:$("efCompanhia")?.value.trim()||null};
-   if(p.role==="externo"&&!patch.quartel) return hooks.toast("Indica o quartel de origem.","err");
+   if(p.role==="externo"&&!patch.companhia&&!patch.quartel) return hooks.toast("Indica a companhia ou o quartel de origem.","err");
+   if(p.role==="externo"&&patch.companhia?.toUpperCase()==="CID") return hooks.toast("Usa a opção Importar para a CID no menu da ficha.","err");
    const retirados=tipos.filter(t=>segue(p,t)&&!patch.acompanhamento.includes(t));
    const texto=`N.º ${p.numero_operacional} · ${modalidades({...p,...patch})}. ${retirados.length?"Deixar de acompanhar "+retirados.join(", ").toUpperCase()+". ":""}O histórico mantém-se.`;
-   const ok=await hooks.confirmar("Guardar ficha",texto,"Guardar");
+   const transferir=p.role==="externo" && patch.companhia!==(p.companhia||null);
+   const ok=transferir
+     ?await hooks.confirmarTransferencia("Alterar companhia",`${texto} Nova companhia: ${patch.companhia}.`,"Guardar")
+     :await hooks.confirmar("Guardar ficha",texto,"Guardar");
    if(!ok||!autorizado(usuario)||!btn.isConnected)return;
    btn.disabled=true;
    try {

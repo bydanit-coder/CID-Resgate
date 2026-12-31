@@ -2,11 +2,17 @@ import {hoje, validadeCurso} from "./datas.js";
 import {formatDate} from "./utils.js";
 import {emCordas, emRT, interno, media, teleferico} from "./prontidao.js";
 
+export const companhias=Object.freeze(["CID","1.ª Comp.","2.ª Comp.","3.ª Comp.","4.ª Comp.","5.ª Comp.","6.ª Comp.","CCGMO","Escola (ERSBL)"]);
 export const tipos=["ru","ra","rt"];
 export const estados={pendente:"Por encaminhar",proposto:"Proposto",agendado:"Agendado",concluido:"Concluído",nao_realizado:"Não realizado"};
 export const prazosCurso={caducado:"Caducados",proximo:"Até 90 dias",planear:"91 a 180 dias",sem:"Sem data",valido:"Mais de 180 dias"};
 // Antes da migração, a existência de uma data era a única informação disponível.
 export const possui=(p,t)=>p.qualificacoes?.includes(t) ?? !!p["curso_"+t];
+// Diretório de gestão do turno: a filiação, ao contrário da prontidão,
+// não depende da escolha das equipas. Manter também membros por confirmar.
+export const membroTurno=p=>p.ativo && p.turno_id!=null &&
+ ["operacional","chefe_turno"].includes(p.role) &&
+ (tipos.some(t=>possui(p,t)) || emCordas(p) || emRT(p));
 export const segue=(p,t)=>possui(p,t) && !(t==="ru" && possui(p,"ra")) && (p.acompanhamento?.includes(t)??true);
 export const origem=p=>p.role==="externo" ? p.companhia || "Externa" : "CID";
 export const turnoDe=p=>p.role==="externo" ? p.turno_origem||"" : p.turno_id?"T"+p.turno_id:"";
