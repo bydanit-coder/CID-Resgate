@@ -1360,8 +1360,36 @@ def retoma_silenciosa():
         p.close()
         print('Retoma silenciosa · filtros, relatórios, ficha, rascunhos e atualização automática',largura,tema_inicial)
 
+def area_pessoal():
+    for role in ["operacional","chefe_turno","gestor"]:
+      for largura in [320,390,768,1024,1280]:
+        p=init(role,largura,toque=largura<=390)
+        b=p.locator('[data-x="reg"]')
+        assert b.inner_text()=="Área pessoal" and p.inner_text("#regTitulo")=="Área pessoal"
+        assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
+        assert b.evaluate("""e=>{const s=e.querySelector('span').getBoundingClientRect(),r=e.getBoundingClientRect();return s.left>=r.left-1&&s.right<=r.right+1&&s.top>=r.top-1&&s.bottom<=r.bottom+1}""")
+        p.click('#totalHoje')
+        assert p.is_visible('#mine')
+        p.click('[data-x="team"]')
+        b.click()
+        assert p.is_visible('#regTitulo')
+        p.click('#manualBtn')
+        m=p.locator('#manualOperacionalModal:visible,#manualChefeModal:visible')
+        assert m.is_visible() and "Área pessoal" in m.inner_text()
+        assert p.evaluate('escritas===0')
+        p.close()
+    p=init("chefe_cordas")
+    assert p.is_hidden('[data-x="reg"]')
+    p.close()
+    print('Área pessoal: título, navegação, manual, perfis e cinco larguras OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    area_pessoal()
+    if os.environ.get("CID_ONLY_AREA_PESSOAL"):
+        assert not erros, erros
+        browser.close()
+        raise SystemExit(0)
     filtro_lote()
     lote_posicoes()
     if os.environ.get("CID_ONLY_FILTRO"):
