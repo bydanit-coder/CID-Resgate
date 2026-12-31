@@ -16,7 +16,7 @@ import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
   renderMine, renderTeam, abrirManobra, initManage, refreshManage, renderUsers, mostrarGestao, syncSelectionUI,
-  syncCustomDate,
+  syncCustomDate, cicloFiltroLote,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
   openSimpleModal, closeSimpleModal, closeModals,
   loadFind, resetFind, updateOnlineStatus, rerenderMinePage,
@@ -189,6 +189,7 @@ const resetAuth = () => {
   $("clearTeamFilter").classList.add("hide");
   $("cf").inert=false;
   $("cf").reset();
+  $("loteUsers").dataset.filtro="equipa";
   syncCustomDate();
   setBtnBusy($("batchSubmit"),false);
   $("filtroEquipa").open=false;
@@ -400,10 +401,7 @@ const bindForms = () => {
     syncBatch();
   };
   $("loteUsers").onclick = () => {
-    const todos = !$("batchUsers").querySelector("input:checked");
-    for (const caixa of $("batchUsers").querySelectorAll("input")) caixa.checked=todos;
-    $("batchUsers").closest("details").open=true;
-    alterarLote();
+    cicloFiltroLote();
   };
   $("loteMoves").onclick = () => {
     for (const caixa of $("batchMoves").querySelectorAll("input")) caixa.checked=false;

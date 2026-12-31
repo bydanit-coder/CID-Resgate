@@ -217,3 +217,18 @@
  #gruposEfetivo{padding:9px 7px;gap:4px}
  #manage #gruposEfetivo button{font-size:clamp(.65rem,2.95vw,.78rem);letter-spacing:-.02em}
 }
+
+/* Filtro em ciclo: nunca seleciona os elementos automaticamente. */
+#cf #batchUsers .lote-filtrado{display:none}
+#loteForaFiltro{margin:0;padding:0 var(--g-pad) 12px;color:var(--blue);font-size:.8rem;overflow-wrap:anywhere}
+#cf .lote-grupo:has(#loteUsers) summary{padding-right:calc(var(--g-pad) + 99px)}
+#cf .lote-grupo:has(#loteUsers) summary .i:last-child{position:absolute;right:var(--g-pad)}
+#manage #loteUsers{min-width:80px;text-align:center;padding:0 3px}
+#users .g-efetivo-grupo{display:grid;gap:8px;min-width:0}
+#users .g-efetivo-grupo+.g-efetivo-grupo{margin-top:12px}
+#users .efetivo-grupo-titulo{display:flex;align-items:center;gap:9px;font-size:.95rem;margin:6px 0 2px;color:var(--ink)}
+#users .g-efetivo-grupo>.empty{padding:8px 0}
+@media(max-width:355px){
+ #cf .lote-grupo:has(#loteUsers) summary>.i:first-child{display:none}
+ #cf .lote-grupo:has(#loteUsers) summary{gap:5px}
+}

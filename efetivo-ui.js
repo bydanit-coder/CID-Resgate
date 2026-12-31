@@ -3,7 +3,7 @@ import {db,fetchAllPages} from "./api.js";
 import {escape as e,formatDate as data,withTimeout} from "./utils.js";
 import {hoje} from "./datas.js";
 import {porDefinir,estadoCordas,emCordas,emRT,interno,percentagem,corIndice} from "./prontidao.js";
-import {companhias,tipos,estados,prazosCurso,possui,segue,membroTurno,origem,turnoDe,modalidades,normalizar,dispositivo,situacao,avisos,planoCursos,trimestres,proposta,csvProposta} from "./efetivo.js";
+import {companhias,tipos,estados,prazosCurso,possui,segue,ordemNumero,separarCordas,membroTurno,origem,turnoDe,modalidades,normalizar,dispositivo,situacao,avisos,planoCursos,trimestres,proposta,csvProposta} from "./efetivo.js";
 
 const $=id=>document.getElementById(id);
 const primeiro=()=>({area:"equipas",grupo:"",prazo:"",ordem:"numero",filtros:{},selecionados:new Set(),pesquisa:""});
@@ -88,17 +88,19 @@ function equipas(pessoas,turnos,{metricas,anel}) {
     vista.grupo==="ext"?pessoas.filter(p=>p.role==="externo"):efetivo.filter(p=>String(p.turno_id)===vista.grupo);
    const turno=turnos.some(t=>String(t.id)===vista.grupo);
    const v=p=>vista.grupo==="rt"?dispositivo([p],state).valor:metricas([p]).valor;
-   grupo.sort((a,b)=>(vista.ordem==="menor"?(v(a)??101)-(v(b)??101):vista.ordem==="avisos"?avisos(b).length-avisos(a).length:0)||Number(a.numero_operacional)-Number(b.numero_operacional));
+   grupo.sort((a,b)=>(vista.ordem==="menor"?(v(a)??101)-(v(b)??101):vista.ordem==="avisos"?avisos(b).length-avisos(a).length:0)||ordemNumero(a,b));
+   const secao=(titulo,lista)=>`<section class="ef-dir surface ef-efetivo-grupo"><h4 class="efetivo-grupo-titulo">${titulo}<span class="ef-grupo-conta">${lista.length}</span></h4>${lista.map(gestaoTurno).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</section>`;
+   const [equipa,outros]=separarCordas(grupo);
    return `<div class="ef-sub"><button type="button" class="secondary" data-grupo="">‹ Equipas</button>
      <select id="efOrdenar" aria-label="Ordenar operacionais">${opcoes({numero:"Número",menor:"Menor prontidão",avisos:"Mais avisos"},vista.ordem)}</select></div>
      <h3>${e(titulo)} · ${grupo.length}</h3>
      ${turno?eTurno(grupo)+'<small>A equipa de Cordas é definida pelo chefe de turno. O RT inclui automaticamente o operacional no teleférico.</small>':""}
-     <div class="ef-dir surface">${grupo.map(p=>turno?gestaoTurno(p):pessoa(p,metricas,vista.grupo==="rt")).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</div>`;
+     ${turno?secao("Equipa de resgate com cordas",equipa)+secao("Restantes operacionais do turno",outros):`<div class="ef-dir surface">${grupo.map(p=>pessoa(p,metricas,vista.grupo==="rt")).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</div>`}`;
  }
  const fora=pessoas.filter(p=>!emCordas(p)&&!emRT(p));
  return `<div class="ef-kpis surface">${kpi(cid.length,"CID")}${kpi(equi.filter(emCordas).length,"Cordas")}${kpi(d.elegiveis,"Teleférico")}${kpi(pessoas.length-cid.length,"Externos")}</div>
  <div class="ef-turnos">${turnos.map(t=>{
-   const grupo=efetivo.filter(p=>p.turno_id===t.id),met=metricas(grupo);
+   const grupo=separarCordas(efetivo.filter(p=>p.turno_id===t.id).sort(ordemNumero)).flat(),met=metricas(grupo);
    return `<section class="surface ef-turno"><button type="button" data-grupo="${e(t.id)}">
      <span><b>Turno ${e(t.id)} <i>›</i></b><small>${grupo.length} ${grupo.length===1?"elemento":"elementos"}</small></span>${anel(met.pct,56,6)}</button>
      ${eTurno(grupo)}

@@ -203,3 +203,8 @@
 #tu .ef-leitura{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px;padding:14px 16px}
 #tu .ef-leitura span{color:var(--blue);font-weight:750}
 #tu .ef-leitura small{grid-column:1/-1}
+
+#tu .ef-efetivo-grupo{margin-top:12px}
+#tu .ef-efetivo-grupo .efetivo-grupo-titulo{display:flex;align-items:center;gap:9px;padding:12px 14px;margin:0;font-size:.95rem;border-bottom:1px solid var(--line);color:var(--ink)}
+#tu .ef-grupo-conta{display:inline-flex;align-items:center;padding:3px 8px;border-radius:7px;background:var(--faint);color:var(--sub);font-size:.76rem;white-space:nowrap}
+#tu .ef-efetivo-grupo>.empty{padding:12px 14px;margin:0}

@@ -9,6 +9,13 @@ export const prazosCurso={caducado:"Caducados",proximo:"Até 90 dias",planear:"9
 // Antes da migração, a existência de uma data era a única informação disponível.
 export const possui=(p,t)=>p.qualificacoes?.includes(t) ?? !!p["curso_"+t];
 export const membroTurno=membroCID;
+// Ordem numérica já adotada nas fichas da CID-Resgate. Os grupos são disjuntos.
+export const ordemNumero=(a,b)=>String(a.numero_operacional||"").localeCompare(String(b.numero_operacional||""),"pt",{numeric:true});
+export const separarCordas=pessoas=>[pessoas.filter(emCordas),pessoas.filter(p=>!emCordas(p))];
+export const filtrosLote=Object.freeze(["equipa","teleferico","todos"]);
+export const noFiltroLote=(p,filtro)=>membroCID(p) && (filtro==="equipa"?emCordas(p):
+  filtro==="teleferico"?emRT(p):emRT(p)||(p.tem_curso_cordas??(possui(p,"ru")||possui(p,"ra"))));
+
 export const segue=(p,t)=>possui(p,t) && !(t==="ru" && possui(p,"ra")) && (p.acompanhamento?.includes(t)??true);
 export const origem=p=>p.role==="externo" ? p.companhia || "Externa" : "CID";
 export const turnoDe=p=>p.role==="externo" ? p.turno_origem||"" : p.turno_id?"T"+p.turno_id:"";

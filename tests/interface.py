@@ -346,10 +346,10 @@ def gestao_turno():
             assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
         largura_correta()
         assert p.locator('#cf .batch-move:visible').count()==24
-        p.click('#loteUsers')
-        assert p.locator('.batch-user:checked').count()==2
-        p.click('#loteUsers')
-        assert p.locator('.batch-user:checked').count()==0
+        assert p.inner_text('#loteUsers')=='Equipa'
+        for grupo in ['Teleférico','Todos','Equipa']:
+            p.click('#loteUsers')
+            assert p.inner_text('#loteUsers')==grupo and p.locator('.batch-user:checked').count()==0
         p.check('.batch-user[value="u1"]')
         p.check('.batch-move[value="1"]')
         p.check('.batch-move[value="2"]')
@@ -832,6 +832,67 @@ def gestao_qualificados():
         p.close()
     print('Gestão do turno · consulta das decisões, cursos sem equipa, RT automático OK')
 
+def filtro_lote():
+    for role in ["chefe_turno","gestor","chefe_cordas"]:
+      for largura in [320,390,1280]:
+        p=init(role,largura,toque=largura<=390)
+        p.evaluate("""() => {
+          Object.assign(tables.profiles[0],{numero_operacional:"9900",equipa_cordas:true,equipa_rt:true,cordas_definido:true,qualificacoes:["ru","rt"]});
+          Object.assign(tables.profiles[1],{numero_operacional:"9901",equipa_cordas:false,equipa_rt:true,cordas_definido:true,qualificacoes:["rt"]});
+          for(const [id,n,ec,rt,q] of [["a",9000,true,false,["ra"]],["b",8000,false,false,["ru"]],["c0",7000,false,false,[]]]) {
+            tables.profiles.push({id,nome:"Teste "+id,numero_operacional:String(n),matricula:n,turno_id:1,ativo:true,role:"operacional",equipa_cordas:ec,equipa_rt:rt,cordas_definido:true,qualificacoes:q});
+          }
+          st.peopleDirty=true;
+        }""")
+        if role=="chefe_cordas":
+            tab(p,"tu")
+            p.click('.ef-turno [data-grupo="1"]')
+            grupos=p.locator('.ef-efetivo-grupo')
+            assert grupos.count()==2
+            assert grupos.nth(0).locator('.ef-pessoa[data-u]').evaluate_all("els=>els.map(e=>e.dataset.u)")==["a","u1"]
+            assert grupos.nth(1).locator('.ef-pessoa[data-u]').evaluate_all("els=>els.map(e=>e.dataset.u)")==["c0","b","u2"]
+            assert grupos.locator('.ef-grupo-conta').all_text_contents()==["2","3"]
+            assert p.evaluate('escritas===0 && document.documentElement.scrollWidth===innerWidth')
+            p.close()
+            continue
+        tab(p,'manage')
+        def visiveis():
+            return p.locator('.batch-user:visible').evaluate_all("els=>els.map(e=>e.value)")
+        assert p.inner_text('#loteUsers')=='Equipa' and visiveis()==["a","u1"]
+        assert p.locator('.batch-user:checked').count()==0
+        p.check('.batch-user[value=a]')
+        p.click('#loteUsers')
+        assert p.inner_text('#loteUsers')=='Teleférico' and visiveis()==["u1","u2"]
+        assert p.locator('.batch-user:checked').count()==1 and '9000' in p.inner_text('#loteForaFiltro')
+        p.check('.batch-user[value=u2]')
+        p.click('#loteUsers')
+        assert p.inner_text('#loteUsers')=='Todos' and visiveis()==["b","a","u1","u2"]
+        assert p.locator('.batch-user:checked').count()==2
+        assert p.inner_text('#batchUsersCount')=='2 / 4'
+        p.check('.batch-user[value=b]')
+        p.click('#loteUsers')
+        assert p.inner_text('#loteUsers')=='Equipa' and visiveis()==["a","u1"]
+        assert p.locator('.batch-user:checked').count()==3
+        assert '8000' in p.inner_text('#loteForaFiltro') and '9901' in p.inner_text('#loteForaFiltro')
+        p.check('.batch-move[value="1"]')
+        assert p.inner_text('#batchSubmit')=='Rever 3 registos'
+        p.click('#batchSubmit')
+        p.wait_for_selector("#confirmModal:visible")
+        assert '9000' in p.inner_text('#confirmModal') and '8000' in p.inner_text('#confirmModal') and '9901' in p.inner_text('#confirmModal')
+        p.click('#confirmCancel')
+        assert p.locator('.batch-user:checked').count()==3
+        p.click('#loteUsers') # Teleférico: botão não cruza nem sobrepõe o contador.
+        assert p.locator('#loteUsers').bounding_box()['x'] >= p.locator('#batchUsersCount').bounding_box()['x']+p.locator('#batchUsersCount').bounding_box()['width']
+        p.click('[data-gestao=efetivo]')
+        grupos=p.locator('.g-efetivo-grupo')
+        assert grupos.count()==2
+        assert grupos.nth(0).locator('.g-pessoa').evaluate_all("els=>els.map(e=>e.dataset.pessoa)")==["a","u1"]
+        assert grupos.nth(1).locator('.g-pessoa').evaluate_all("els=>els.map(e=>e.dataset.pessoa)")==["c0","b","u2"]
+        assert grupos.locator('h4 .g-conta').all_text_contents()==["2","3"]
+        assert p.evaluate('escritas===0 && document.documentElement.scrollWidth===innerWidth')
+        p.close()
+    print('Efetivo agrupado, ciclo Equipa/Teleférico/Todos e seleção individual OK')
+
 def prontidao_turno():
     for largura in [320,390,1280]:
         p=init("chefe_turno",largura,toque=largura<500)
@@ -1246,6 +1307,11 @@ def retoma_silenciosa():
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    filtro_lote()
+    if os.environ.get("CID_ONLY_FILTRO"):
+        assert not erros, erros
+        browser.close()
+        raise SystemExit(0)
     retoma_silenciosa()
     if os.environ.get('CID_ONLY_RETOMA'):
         testar_rede()
@@ -1554,7 +1620,9 @@ with sync_playwright() as pw:
                 if el.get_attribute('open') is None:
                     el.locator('summary').click()
                     p.wait_for_timeout(330)
-            for box in p.locator('.batch-user,.batch-move').all():
+            while p.inner_text('#loteUsers')!='Todos':
+                p.click('#loteUsers')
+            for box in p.locator('.batch-user:visible,.batch-move').all():
                 box.check()
             assert 'Rever 3 registos' == p.inner_text('#batchSubmit')
             assert 'Fora do dispositivo · 1' in p.inner_text('#batchPreview') and '1 operacional fora da equipa' in p.inner_text('#batchPreview')

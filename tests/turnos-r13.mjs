@@ -33,6 +33,9 @@ const retrato=()=>one("select jsonb_agg(to_jsonb(p)-'cordas_definido' order by i
 const retrato12=await retrato();
 await mig("db/fase13-prontidao.sql");
 assert.deepEqual(await retrato(),retrato12);
+const antesFiltro=await retrato();
+await mig("db/filtros-lote.sql");
+assert.deepEqual(await retrato(),antesFiltro);
 assert.equal((await one("select bool_and(cordas_definido) as ok from public.profiles")).ok,true);
 const chefe="00000000-0000-4000-8000-000000000020";
 const mat=n=>"00000000-0000-4000-8000-0000000000"+n;
@@ -81,10 +84,15 @@ assert.equal((await one(`select count(*)::int as n from public.auditoria where r
 await sql(`insert into auth.users(id,email,email_confirmed_at) values ('${mat('03')}','gestor@example.invalid',now());
  update public.profiles set auth_id='${mat('03')}',email='gestor@example.invalid',gestor=true where id='${mat(30)}'`);
 await login(3);
+const candidatos=await equipa();
+assert.ok(candidatos.some(p=>p.id===novo.id&&p.tem_curso_cordas===false));
+assert.ok(candidatos.some(p=>p.id===mat(30)&&p.tem_curso_cordas===true));
+assert.ok(!candidatos.some(p=>p.id===outro||p.id===mat(40)||"auth_id" in p||"email" in p||"versao_efetivo" in p||"tem_conta" in p||"qualificacoes" in p));
 await recusar(decidir(novo.id,false,3));
 await sair();
 await sql(`update public.profiles set gestor=false where id='${mat(30)}'`);
 await login(3);
+assert.ok(!(await equipa()).some(p=>"tem_curso_cordas" in p));
 await recusar(decidir(novo.id,false,3));
 await sair();
 await login(1);

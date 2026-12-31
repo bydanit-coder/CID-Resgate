@@ -1,6 +1,6 @@
 import {montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
 import {criarModalCursos} from "./cursos.js";
-import {segue,dispositivo,avisos} from "./efetivo.js";
+import {segue,dispositivo,avisos,ordemNumero,separarCordas,filtrosLote,noFiltroLote} from "./efetivo.js";
 import {emCordas,emRT,porDefinir,estadoCordas,podeTreinar,membroCID} from "./prontidao.js";
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
@@ -1121,6 +1121,8 @@ export const refreshManage = async (inicio=false,guarda=null) => {
   const sessao = state.user, token = ++tokens.manage;
   if (inicio) {
     M("gm","");
+    $("loteUsers").dataset.filtro="equipa";
+    $("loteUsers").disabled=true;
     $("users").innerHTML=skList();
     $("gruposEfetivo").dataset.grupo="todos";
     $("indicesEfetivo").replaceChildren();
@@ -1154,6 +1156,7 @@ export const refreshManage = async (inicio=false,guarda=null) => {
     $("consulta").inert=true;
     // Um erro de leitura não apaga uma seleção iniciada durante esta sessão.
     $("batchSubmit").disabled=true;
+    $("loteUsers").disabled=true;
     $("gm").className = "msg e";
     $("gm").innerHTML = repetir("manage","Não foi possível carregar a gestão.");
     return false;
@@ -1163,8 +1166,8 @@ export const refreshManage = async (inicio=false,guarda=null) => {
 const renderBatch = () => {
   const selecionados = selecaoLote();
   const batchMoves = [...state.moves].sort(byName);
-  $("batchUsers").innerHTML = state.people.filter(membroCID).map(p =>
-    `<label class="batch-choice"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${!emCordas(p) ? '<small>Treino pontual</small>' : ""}</label>`
+  $("batchUsers").innerHTML = state.people.filter(p=>filtrosLote.some(f=>noFiltroLote(p,f))).sort(ordemNumero).map(p =>
+    `<label class="batch-choice" data-filtros="${filtrosLote.filter(f=>noFiltroLote(p,f)).join(" ")}"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${!emCordas(p) ? emRT(p)?'<small>Teleférico</small>':'<small>Treino pontual</small>' : ""}</label>`
   ).join("") || '<p class="empty">Sem operacionais.</p>';
   $("batchMoves").innerHTML = porArea(batchMoves,m =>
     `<label class="batch-choice"><input class="batch-move" type="checkbox" value="${m.id}"><strong>${escape(m.nome)}</strong></label>`
@@ -1172,8 +1175,35 @@ const renderBatch = () => {
   for (const [classe,lista] of [["batch-user",selecionados.pessoas],["batch-move",selecionados.manobras]]) {
     for (const item of $("cf").querySelectorAll("."+classe)) item.checked=lista.includes(item.value);
   }
+  aplicarFiltroLote();
   syncBatch();
 };
+
+const rotulosLote={equipa:"Equipa",teleferico:"Teleférico",todos:"Todos"};
+function aplicarFiltroLote(){
+  const filtro=$("loteUsers").dataset.filtro||"equipa";
+  for(const item of $("batchUsers").querySelectorAll("[data-filtros]"))
+    item.classList.toggle("lote-filtrado",!item.dataset.filtros.split(" ").includes(filtro));
+  const vazio=$("batchUsers").querySelector(".lote-vazio");
+  if(vazio)vazio.remove();
+  if(!$("batchUsers").querySelector("[data-filtros]:not(.lote-filtrado)")&&!$("batchUsers").querySelector(".empty")){
+    const msg=document.createElement("p");
+    msg.className="empty lote-vazio";
+    msg.textContent="Sem operacionais neste grupo.";
+    $("batchUsers").append(msg);
+  }
+  $("loteUsers").textContent=rotulosLote[filtro];
+  const seguinte=filtrosLote[(filtrosLote.indexOf(filtro)+1)%filtrosLote.length];
+  $("loteUsers").setAttribute("aria-label",`Filtro: ${rotulosLote[filtro]}. Mostrar ${rotulosLote[seguinte]}`);
+}
+
+export function cicloFiltroLote(){
+  const botao=$("loteUsers");
+  botao.dataset.filtro=filtrosLote[(filtrosLote.indexOf(botao.dataset.filtro)+1)%filtrosLote.length];
+  $("batchUsers").closest("details").open=true;
+  aplicarFiltroLote();
+  syncBatch();
+}
 
 export const selecaoLote = () => {
   const ids = cl => [...$("cf").querySelectorAll(cl+":checked")].map(x=>x.value);
@@ -1184,12 +1214,15 @@ export const selecaoLote = () => {
 export const syncBatch = () => {
   const { pessoas,manobras,lote } = selecaoLote();
   const n = pessoas.length, m = manobras.length, total = lote.pares.length;
-  const pessoasTotal = $("batchUsers").querySelectorAll("input").length;
-  $("batchUsersCount").textContent = n+" / "+pessoasTotal;
+  const visiveis = $("batchUsers").querySelectorAll("[data-filtros]:not(.lote-filtrado) input");
+  const selecionadosVisiveis = [...visiveis].filter(x=>x.checked).length;
+  const ocultos=n-selecionadosVisiveis;
+  $("batchUsersCount").textContent = selecionadosVisiveis+" / "+visiveis.length;
+  const extra=$("loteForaFiltro");
+  extra.classList.toggle("hide",!ocultos);
+  extra.textContent=ocultos ? `${ocultos} ${ocultos===1?"operacional selecionado":"operacionais selecionados"} noutro filtro · ${[...$("batchUsers").querySelectorAll(".lote-filtrado input:checked")].map(x=>x.nextElementSibling.textContent).join(", ")}` : "";
   $("batchMovesCount").textContent = m+" / "+$("batchMoves").querySelectorAll("input").length;
-  $("loteUsers").disabled = !pessoasTotal;
-  $("loteUsers").textContent = n ? "Limpar" : "Todos";
-  $("loteUsers").setAttribute("aria-label",n?"Limpar operacionais":"Selecionar todos os operacionais");
+  $("loteUsers").disabled = !!$("gm").querySelector("[data-repetir-painel]");
   $("loteMoves").disabled = !m;
   $("loteMoves").setAttribute("aria-label","Limpar manobras");
   $("lotePessoas").textContent = n;
@@ -1241,7 +1274,6 @@ const starGestor = (p) => {
 };
 
 // Usa as mesmas médias por pessoa da Equipa, também para a ordenação.
-const ordemNumero = (a,b) => String(a.numero_operacional||"").localeCompare(String(b.numero_operacional||""),"pt",{numeric:true});
 
 function decisaoCordas(p) {
   if(!isChefeTurno()||p.turno_id!==state.profile.turno_id)return "";
@@ -1280,7 +1312,7 @@ export const renderUsers = () => {
     if (x==null || y==null) return x==null ? 1 : -1;
     return ordem==="menor" ? x-y : y-x;
   });
-  container.innerHTML = visiveis.map(p => {
+  const ficha = p => {
     const nome = p.nome || nomeFromEmail(p.email) || "";
     const num = escape(p.numero_operacional || "—"), valor = valores.get(p.id);
     const papel = p.role==="chefe_turno" ? "Chefe de turno" : p.role==="externo" ? "Externo" : p.gestor ? "Gestor" : "Operacional";
@@ -1312,7 +1344,11 @@ export const renderUsers = () => {
         ${!rt&&!praticas?'<p class="empty">Sem manobras atribuídas.</p>':""}
       </div>
     </details>`;
-  }).join("") || `<p class="empty">${atual[0]==="pendentes"?"Todas as decisões de Cordas estão registadas.":"Sem operacionais neste grupo."}</p>`;
+  };
+  const [equipa,outros]=separarCordas(visiveis);
+  const secao=(titulo,lista)=>`<section class="g-efetivo-grupo"><h4 class="efetivo-grupo-titulo">${titulo}<span class="g-conta">${lista.length}</span></h4>${lista.map(ficha).join("")||'<p class="empty">Sem elementos neste grupo.</p>'}</section>`;
+  container.innerHTML = atual[0]==="todos" ? secao("Equipa de resgate com cordas",equipa)+secao("Restantes operacionais do turno",outros) :
+    visiveis.map(ficha).join("") || `<p class="empty">${atual[0]==="pendentes"?"Todas as decisões de Cordas estão registadas.":"Sem operacionais neste grupo."}</p>`;
 };
 
 const renderFindFilters = (reset = false) => {

@@ -85,3 +85,16 @@ test("Treinar sem integrar não altera a média nem as prioridades de cordas",()
  }
  assert.equal(prontidao([titular,{...fora,cordas_definido:true,equipa_cordas:true}],manobras,est,ref).pct,50);
 });
+
+test("Filtros de lote: cursos sem data, RT, equipa sem curso e exclusão de elementos não ativos",async()=>{
+ const {separarCordas,noFiltroLote,filtrosLote,ordemNumero}=await import("../efetivo.js");
+ const membro=(n,ec,rt,curso)=>({id:String(n),numero_operacional:String(n),role:"operacional",turno_id:1,ativo:true,equipa_cordas:ec,equipa_rt:rt,tem_curso_cordas:curso});
+ const lista=[membro(1020,true,false,false),membro(20,false,true,false),membro(18,false,false,true),membro(4,true,true,true),membro(90,false,false,false),
+   {...membro(5,true,true,true),ativo:false},{...membro(6,true,true,true),role:"externo"}];
+ const ns=arr=>arr.map(x=>x.numero_operacional);
+ assert.deepEqual(filtrosLote,["equipa","teleferico","todos"]);
+ assert.deepEqual(ns(lista.filter(p=>noFiltroLote(p,"equipa")).sort(ordemNumero)),["4","1020"]);
+ assert.deepEqual(ns(lista.filter(p=>noFiltroLote(p,"teleferico")).sort(ordemNumero)),["4","20"]);
+ assert.deepEqual(ns(lista.filter(p=>noFiltroLote(p,"todos")).sort(ordemNumero)),["4","18","20"]);
+ assert.deepEqual(separarCordas(lista.slice(0,5).sort(ordemNumero)).map(ns),[["4","1020"],["18","20","90"]]);
+});

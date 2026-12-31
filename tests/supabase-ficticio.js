@@ -278,7 +278,8 @@ async function rpc(name, args = {}) {
     return {
       data: profiles
         .filter((p) => p.turno_id === 1 && p.ativo)
-        .map(({ curso_rt, email, curso_ru, auth_id, matricula, ...p }) => ({ ...p, tem_rt: !!curso_rt })),
+        .map(({ curso_rt, email, curso_ru, curso_ra, auth_id, matricula, ...p }) => ({ ...p, tem_rt: !!curso_rt,
+          ...(["chefe_turno","gestor"].includes(role)?{tem_curso_cordas:p.tem_curso_cordas??(p.qualificacoes?.some(t=>["ru","ra"].includes(t))??!!(curso_ru||curso_ra))}:{}) })),
     };
   if (name === "cid_estado") return { data: tables.registos };
   if (name === "cid_backup")
