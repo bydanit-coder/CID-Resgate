@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { criarEstado, acumular, aplicavel, interno, prontidao } from "../prontidao.js";
 import { prioridades, cobertura, frequencias, prazos } from "../instrucao.js";
-import { modalidades, planoCursos, trimestres, avisos, dispositivo, proposta, csvProposta, segue, situacao } from "../efetivo.js";
+import { membroTurno, modalidades, planoCursos, trimestres, avisos, dispositivo, proposta, csvProposta, segue, situacao } from "../efetivo.js";
 
 const ref="2026-12-29";
 const cid={ativo:true,role:"operacional",turno_id:3,id:"1",matricula:5100,numero_operacional:"500",
@@ -58,4 +58,17 @@ test("Fim de um ciclo concluído volta à lista de encaminhamento",()=>{
   const p={...cid,curso_rt:"2024-01-15",processos:{rt:{estado:"concluido",data:"2024-01-15"}}};
   assert.equal(situacao(p,"rt",ref).estado,"concluido");
   assert.equal(situacao(p,"rt","2027-11-25").estado,"pendente");
+});
+
+test("Gestão do turno inclui todos os qualificados e conserva o universo de prontidão",()=>{
+ const formacao={...cid,id:"4",equipa_rt:false,qualificacoes:["ra"],acompanhamento:["ra"]};
+ const desconhecido={...formacao,id:"5",qualificacoes:[],acompanhamento:[]};
+ const equipaPorConfirmar={...desconhecido,id:"6",equipa_cordas:true};
+ const est=criarEstado();
+ assert.ok(membroTurno(formacao));
+ assert.ok(membroTurno(equipaPorConfirmar));
+ assert.ok(!membroTurno(desconhecido) && !membroTurno(ext) && !membroTurno({...formacao,ativo:false}));
+ assert.deepEqual(prontidao([cid,formacao],manobras,est,ref).individuais.map(x=>x.p.id),["1"]);
+ assert.deepEqual(prontidao([cid,{...formacao,equipa_cordas:true}],manobras,est,ref).individuais.map(x=>x.p.id),["1","4"]);
+ assert.equal(dispositivo([cid,formacao],est,ref).elegiveis,1);
 });

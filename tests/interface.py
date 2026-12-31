@@ -700,6 +700,57 @@ def efetivo():
     print('Efetivo, só teleférico, revalidações, proposta e ficha externa sem equipa OK')
 
 
+def gestao_qualificados():
+    for largura in [320,390,1280]:
+        p=init("chefe_cordas",largura,toque=largura<500)
+        p.evaluate("""() => {
+          Object.assign(tables.profiles[0],{equipa_cordas:true,equipa_rt:true,qualificacoes:['ru','rt'],acompanhamento:['ru','rt'],versao_efetivo:1});
+          Object.assign(tables.profiles[1],{equipa_cordas:false,equipa_rt:false,qualificacoes:['ra'],acompanhamento:['ra'],versao_efetivo:1});
+          tables.profiles.push({id:'extra-rt',matricula:8500,nome:'RT sem data',numero_operacional:'9200',role:'operacional',turno_id:1,ativo:true,equipa_cordas:false,equipa_rt:true,qualificacoes:['rt'],acompanhamento:['rt'],versao_efetivo:1});
+          tables.profiles.push({id:'extra-outro',matricula:8501,nome:'Sem curso',numero_operacional:'9201',role:'operacional',turno_id:1,ativo:true,equipa_cordas:false,equipa_rt:false,qualificacoes:[],acompanhamento:[],versao_efetivo:1});
+          tables.profiles.push({id:'extra-ext',matricula:8502,nome:'Outra companhia',numero_operacional:'9202',role:'externo',turno_id:null,ativo:true,equipa_cordas:false,equipa_rt:false,qualificacoes:['rt'],acompanhamento:['rt'],versao_efetivo:1});
+          (async()=>{(await import('./state.js')).invalidatePeople()})();
+        }""")
+        p.wait_for_timeout(100)
+        tab(p,'tu')
+        p.click('.ef-turno [data-grupo="1"]')
+        assert p.locator('.ef-membro').count()==3
+        assert 'Cordas · 1' in p.inner_text('.ef-turno-medidas')
+        assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
+        assert p.locator('[data-eqcordas="u2"]').get_attribute('aria-pressed')=='false'
+        assert p.locator('[data-eqcordas="extra-rt"]').get_attribute('aria-pressed')=='false'
+        assert p.locator('[data-eqcordas="extra-outro"]').count()==0
+        assert p.locator('[data-eqcordas="extra-ext"]').count()==0
+        p.click('[data-eqcordas="u2"]')
+        p.click('#passModalClose')
+        p.wait_for_timeout(150)
+        assert not p.evaluate("tables.profiles.find(x=>x.id==='u2').equipa_cordas")
+        p.click('[data-eqcordas="u2"]')
+        pwok(p)
+        p.wait_for_selector('[data-eqcordas="u2"][aria-pressed="true"]')
+        assert 'Cordas · 2' in p.inner_text('.ef-turno-medidas')
+        assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
+        p.click('[data-eqcordas="u2"]')
+        pwok(p)
+        p.wait_for_selector('[data-eqcordas="u2"][aria-pressed="false"]')
+        assert 'Cordas · 1' in p.inner_text('.ef-turno-medidas')
+        assert 'Teleférico · 2' in p.inner_text('.ef-turno-medidas')
+        assert p.evaluate("tables.registos.length===3")
+        p.locator('.ef-membro [data-u="extra-rt"]').click()
+        p.click('#efEditar summary')
+        assert p.is_disabled('#efTele') and p.is_checked('#efTele')
+        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        p.click('#fichaBack')
+        p.click('.novo-op summary')
+        p.check('#opTemrt')
+        assert p.is_checked('#opTele') and p.is_disabled('#opTele')
+        p.check('#opExt')
+        assert not p.is_disabled('#opTele')
+        assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        p.close()
+    print('Gestão do turno · 3 larguras, cursos sem equipa, RT automático, seleção/descartar e invariantes OK')
+
+
 def catalogo_manobras():
     p=init('chefe_cordas',390,toque=True)
     p.evaluate("""() => {
@@ -914,6 +965,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
     modal_cursos()
     efetivo()
+    gestao_qualificados()
     catalogo_manobras()
     identidade()
     relatorios_e_auditoria()
