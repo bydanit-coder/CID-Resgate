@@ -377,7 +377,9 @@ def gestao_turno():
         p.click('#passModalClose')
         p.click('[data-pessoa=u2] .del')
         p.click('#passModalClose')
+        assert p.inner_text('[data-historico=u2]')=='Ver histórico'
         p.click('[data-historico=u2]')
+        assert p.locator('[data-gestao=consulta]').get_attribute('aria-pressed')=='true'
         p.wait_for_selector('.g-resultado')
         assert p.input_value('#findUser')=='u2' and p.locator('.g-resultado').count()==1
         p.click('#limparConsulta')
@@ -1409,8 +1411,20 @@ def registo_coletivo():
         p.wait_for_selector('#confirmModal:visible')
         assert p.is_hidden('#posModal') and "2 registos" in p.inner_text('#confirmMsg')
         p.click('#confirmCancel')
+        h=p.get_by_role('button',name='Histórico',exact=True)
+        assert h.is_visible() and h.get_attribute('aria-controls')=='consulta'
+        assert h.evaluate("e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1")
+        h.click()
+        assert h.get_attribute('aria-pressed')=='true'
+        assert p.is_visible('#consulta') and p.inner_text('#consultaTitulo')=='Pesquisar no histórico'
+        assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
+        p.click('#findToday')
+        p.wait_for_function('st.find.status==="done" && st.find.total>0')
+        p.click('#limparConsulta')
+        assert p.locator('#all .g-resultado').count()==0
         p.click('#manualBtn')
         m=p.locator('#manualOperacionalModal:visible,#manualChefeModal:visible')
+        assert m.get_by_text("Histórico",exact=True).count()==1
         assert m.is_visible() and " Lote" not in m.inner_text()
         assert p.evaluate('escritas===0')
         p.close()

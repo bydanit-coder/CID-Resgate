@@ -459,7 +459,7 @@ const bindForms = () => {
         if (panelVisible("reg")) await renderMine();
       }
     } catch {
-      if (sessao===state.user) M("gm",enviado ? "Confirma a gravação em «Localizar registo» antes de repetir." : "A verificação falhou. Não foram enviados registos. Tenta novamente.");
+      if (sessao===state.user) M("gm",enviado ? "Confirma a gravação no «Histórico» antes de repetir." : "A verificação falhou. Não foram enviados registos. Tenta novamente.");
     } finally {
       if (sessao===state.user) {
         $("cf").inert=false;

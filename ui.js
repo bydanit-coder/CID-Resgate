@@ -1358,7 +1358,7 @@ export const renderUsers = () => {
       <div class="g-detalhe">
         ${decisaoCordas(p)}
         <div class="g-acoes">
-          <button type="button" class="secondary" data-historico="${p.id}">Ver registos</button>
+          <button type="button" class="secondary" data-historico="${p.id}">Ver histórico</button>
           ${chefe?`<button type="button" class="secondary g-gerir" aria-expanded="false" aria-controls="acesso-${p.id}">Gerir acesso</button>`:""}
         </div>
         ${chefe?`<div id="acesso-${p.id}" class="g-acoes g-acesso hide">

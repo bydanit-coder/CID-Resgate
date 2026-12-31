@@ -484,7 +484,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <div class="g-nav" role="group" aria-label="Áreas de gestão">
 <button type="button" aria-controls="cf" aria-pressed="true" data-gestao="cf" aria-label="Registo coletivo"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1.5"/><path d="m8 14 2.5 2.5L16 11"/></svg><span class="g-largo">Registo coletivo</span><span class="g-curto">Reg. coletivo</span></button>
 <button type="button" aria-controls="efetivo" aria-pressed="false" data-gestao="efetivo"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></svg>Efetivo</button>
-<button type="button" aria-controls="consulta" aria-pressed="false" data-gestao="consulta"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7.5M3 5v6h6M12 7v5l3 2"/></svg>Registos</button>
+<button type="button" aria-controls="consulta" aria-pressed="false" data-gestao="consulta"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7.5M3 5v6h6M12 7v5l3 2"/></svg>Histórico</button>
 </div>
 </div>
 <div id="gm" class="msg" role="status" tabindex="-1"></div>
@@ -538,7 +538,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </section>
 <section id="consulta" class="hide" aria-labelledby="consultaTitulo">
 <div class="surface g-pesquisa">
-<div class="g-linha"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><h3 id="consultaTitulo">Localizar registos</h3><button type="button" class="g-link" id="limparConsulta">Limpar</button></div>
+<div class="g-linha"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><h3 id="consultaTitulo">Pesquisar no histórico</h3><button type="button" class="g-link" id="limparConsulta">Limpar</button></div>
 <div class="g-filtros">
 <label>Operacional<select id="findUser"><option value="">Todos</option></select></label>
 <label>Manobra<select id="findMove"><option value="">Todas</option></select></label>
@@ -752,6 +752,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>Sem seleção, a equipa inteira é considerada.</li>
 <li>Ao tocar numa manobra, aparecem os números dos operacionais com a cor correspondente.</li>
 </ul>
+<p>Se tens acesso à <strong>Gestão</strong>, usa <strong>Histórico</strong> para pesquisar os registos do turno por operacional, manobra ou data.</p>
 <h4>7. Resgate em Teleférico</h4>
 <ul>
 <li>Só aparece para registo se fores operacional de teleférico.</li>
@@ -805,7 +806,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <li>Em <strong>Registo coletivo</strong>, escolhe os operacionais e as manobras. O filtro alterna entre <strong>Equipa</strong>, <strong>Teleférico</strong> e <strong>Todos</strong>. Seleciona sempre cada operacional individualmente. No Teleférico, assinala diretamente as posições: cada operacional selecionado recebe todas as posições assinaladas. Para uma data anterior, toca em <strong>Alterar</strong>. Estes registos ficam assinalados na auditoria.</li>
 <li>Ao rever os registos, confirma a data, os números, as manobras ou as posições de Teleférico antes de registar. Podes consultar as outras áreas da Gestão sem perder a seleção.</li>
 <li>Em <strong>Efetivo</strong>, ordena por número ou prontidão e abre uma ficha para ver a última prática de cada manobra e o histórico. O chefe de turno escolhe <strong>Integra</strong> ou <strong>Não integra</strong> na ficha. Filtra por <strong>Por definir</strong> para ver as decisões em falta. Os gestores apenas consultam as decisões. Os treinos de Cordas de quem está fora da equipa ficam no histórico sem alterar a prontidão. O RT da CID conta automaticamente para o teleférico. O chefe de turno pode gerir o acesso à Gestão e desativar contas. O histórico mantém-se. Só o Chefe das Cordas pode reativar a conta.</li>
-<li>Em <strong>Registos</strong>, combina operacional, manobra e data para pesquisar na tua equipa. A eliminação dos registos selecionados exige a palavra-passe.</li>
+<li>Em <strong>Histórico</strong>, combina operacional, manobra e data para pesquisar na tua equipa. A eliminação dos registos selecionados exige a palavra-passe.</li>
 </ul>
 <div class="note">A criação e renomeação de manobras, os relatórios de comando, a auditoria global, o backup e a alteração de números operacionais são exclusivos do Chefe das Cordas.</div>
 <h4>5. Código de cores</h4>
