@@ -254,7 +254,7 @@ const cartaoRegisto = (m, meus, ref, atual) => {
     ${opcoes}</button>`;
 };
 
-export const renderMine = async (force = false, manterLista = false) => {
+export const renderMine = async (force = false, manterLista = false, guarda=null) => {
   const token = ++tokens.mine;
   $("rf").setAttribute("aria-busy","true");
   $("diaRegisto").textContent = "Hoje · "+formatDate(localDateKey());
@@ -271,9 +271,11 @@ export const renderMine = async (force = false, manterLista = false) => {
     if (force) state.myPage = 1;
     await Promise.all([loadMoves(), loadMyData(force), loadSpecialAssignments()]);
     if (token !== tokens.mine) return;
+    if(guarda&&!guarda()){ $("totalHoje").disabled=false;return null;}
     renderMineDom();
   } catch (_) {
     if (token !== tokens.mine) return;
+    if(guarda&&!guarda()){ $("totalHoje").disabled=false;return null;}
     $("planoMeu").replaceChildren();
     resumoProntidao(true,null);
     $("totalHoje").textContent = "Indisponível";
@@ -453,9 +455,9 @@ const teleBadge = (p) => {
   return null;
 };
 
-export const renderOverview = async () => {
+export const renderOverview = async (guarda=null) => {
   const box = $("ov");
-  box.innerHTML = skList(3, 80);
+  if(!guarda)box.innerHTML = skList(3, 80);
   await loadMoves();
   await Promise.all([loadPeople(), loadLatestAll(), loadSpecialAssignments()]);
   const turnos = await loadTurnos();
@@ -463,10 +465,12 @@ export const renderOverview = async () => {
   await loadExternos();
   const teleMv = state.moves.find(m => isSpecialMove(m));
   if (teleMv) await loadTelePosData(teleMv.id);
+  if(guarda&&!guarda())return null;
   if (state.overviewTurno) { renderTurnoDetail(turnos); return; }
     if (state.overviewTele) {
     const teleMove = state.moves.find(m => isSpecialMove(m));
     if (teleMove) await loadTelePosData(teleMove.id);
+    if(guarda&&!guarda())return null;
     renderTelefericoDetail(turnos);
     return;
   }
@@ -578,7 +582,7 @@ const carregarHistorico = async (turnos, referencia) => {
 };
 
 let pedidoAudit=0, pedidoReport=0;
-let auditPage=1, auditMode="manobras", auditData=null;
+let auditPage=1, auditMode="manobras", auditData=null, datasAuditEditadas=false, auditEmCurso=false;
 const AUDIT_PAGE=25;
 const monthStr=()=>hoje().slice(0,7);
 const icRA=d=>`<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -643,7 +647,7 @@ export const invalidaRelatorio=()=>{
 export const limparRelatorios=()=>{
   invalidaRelatorio();
   pedidoAudit++;
-  auditPage=1; auditMode="manobras"; auditData=null;
+  auditPage=1; auditMode="manobras"; auditData=null;datasAuditEditadas=false;auditEmCurso=false;
 };
 
 const filtrosLocais=()=>({turno:$("auTurno").value,num:$("auNum").value,por:$("auPor").value,
@@ -689,7 +693,7 @@ const renderAuditTable=()=>{
       <button id="auNext" class="secondary" type="button" ${auditPage===paginas?"disabled":""}>Seguinte</button></div>`:""}`;
 };
 
-export function setAuditMode(mode) {
+export function setAuditMode(mode,manterPagina=false) {
   if(!auditData || !["manobras","alteracoes"].includes(mode)) return;
   if (mode!==auditMode) {
     auditMode=mode;
@@ -700,7 +704,7 @@ export function setAuditMode(mode) {
     b.setAttribute("aria-pressed",String(b.dataset.auditar===mode));
     b.querySelector("span").textContent=auditData[b.dataset.auditar].length;
   }
-  auditPage=1;
+  if(!manterPagina)auditPage=1;
   renderAuditTable();
 }
 export const auditPager=delta=>{
@@ -716,20 +720,23 @@ export const resetAuditFilters=()=>{
   auditPager(0);
 };
 export const editarDatasAudit=()=>{
-  pedidoAudit++;
+  pedidoAudit++;datasAuditEditadas=true;auditEmCurso=false;
   auditData=null;
   $("auPainel").classList.add("hide");
   $("auCsv").disabled=true;
   $("auMsg").textContent=validarIntervalo($("auFrom").value,$("auTo").value)||"Aplica as datas para atualizar os resultados.";
 };
-export async function applyAuditFilters(aposEscrita=false) {
+export async function applyAuditFilters(aposEscrita=false,silencioso=false) {
   if (!isCordas()||!$("auFrom")) return false;
+  if(silencioso&&(datasAuditEditadas||auditEmCurso))return true; // Não aplicar datas que o utilizador ainda está a escolher.
   if (aposEscrita) invalidaRelatorio();
   const from=$("auFrom").value,to=$("auTo").value,user=state.user;
-  editarDatasAudit();
+  if(!silencioso)editarDatasAudit();else pedidoAudit++;
+  datasAuditEditadas=false;
   const pedido=pedidoAudit;
   if (validarIntervalo(from,to)) return false;
-  $("auMsg").textContent="A consultar a auditoria…";
+  auditEmCurso=true;
+  if(!silencioso)$("auMsg").textContent="A consultar a auditoria…";
   const valido=()=>user===state.user && isCordas() && pedido===pedidoAudit;
   try {
     const [turnos,,treinos,eventos]=await Promise.all([loadTurnos(),loadPeople(),
@@ -740,10 +747,10 @@ export async function applyAuditFilters(aposEscrita=false) {
         .select("id,tabela,operacao,registo_id,dados_antigos,dados_novos,criado_em,user_id,user_numero",{count:"exact"})
         .gte("criado_em",inicioLisboa(from)).lt("criado_em",inicioLisboa(nextDateKey(to)))
         .order("criado_em",{ascending:false}).order("id").range(lo,hi))]);
-    if(!valido()) return false;
+    if(!valido()) return silencioso?null:false;
     if(treinos.error||eventos.error) throw new Error("Auditoria indisponível.");
     const hist=await carregarHistorico(turnos,hoje());
-    if(!valido()) return false;
+    if(!valido()) return silencioso?null:false;
     auditData=prepararAuditoria(hist,treinos.data,eventos.data,state.people);
     const moves=new Map(auditData.manobras.map(r=>[r.move,r.nome]));
     const preencher=(id,lista,label)=>{
@@ -757,15 +764,17 @@ export async function applyAuditFilters(aposEscrita=false) {
     preencher("auMove",[...moves].sort((a,b)=>a[1].localeCompare(b[1],"pt")),"Todas");
     $("auPainel").classList.remove("hide");
     $("auMsg").textContent="";
-    setAuditMode(auditMode);
+    setAuditMode(auditMode,silencioso);
     return true;
   } catch {
     if (valido()) {
       auditData=null;
+      $("auPainel").classList.add("hide");
+      $("auCsv").disabled=true;
       $("auMsg").textContent="Auditoria indisponível. Tenta novamente em Aplicar datas.";
     }
-    return false;
-  }
+    return valido()?false:(silencioso?null:false);
+  } finally {if(pedido===pedidoAudit)auditEmCurso=false;}
 }
 
 export const exportCordasAuditCSV=()=>{
@@ -911,14 +920,15 @@ export const loadTelePosData = async () => {
   return state.telePosData;
 };
 
-export const renderCordasTurnos = async () => {
+export const renderCordasTurnos = async (guarda=null) => {
   state.fichaUser = null;
   const box = $("tu");
-  box.innerHTML = skList(3, 60);
+  if(!guarda)box.innerHTML = skList(3, 60);
   await Promise.all([loadPeople(), loadMoves(), loadLatestAll(), loadSpecialAssignments()]);
   const turnos = await loadTurnos();
   await loadExternos();
 
+  if(guarda&&!guarda())return null;
   if(state.fichaUser!=null||!isCordas()||!panelVisible("tu"))return;
   montarEfetivo(box,turnos,{usuario:state.user,metricas:metricsForPeople,anel:ringSVG,
     confirmar:confirmarRotina,curso:openCursoHist,atualizar:renderCordasTurnos,toast});
@@ -936,17 +946,19 @@ const modalCursos=criarModalCursos({
 });
 export const openCursoHist=modalCursos.abrir;
 
-export const renderOperacionalFicha = async (uid) => {
+export const renderOperacionalFicha = async (uid,guarda=null) => {
 state.fichaUser = uid;
 const box = $("tu");
-box.innerHTML = skList(3, 60);
+if(!guarda)box.innerHTML = skList(3, 60);
 await Promise.all([loadPeople(), loadMoves(), loadLatestAll(), loadSpecialAssignments()]);
 const turnos = await loadTurnos();
 await loadExternos();
 const p = state.people.find(x => String(x.id) === String(uid));
+if(guarda&&!guarda())return null;
 if (!p) return renderCordasTurnos();
 const teleMove = state.moves.find(m => isSpecialMove(m));
 if (teleMove) await loadTelePosData(teleMove.id);
+if(guarda&&!guarda())return null;
 if (state.fichaUser!==uid || !isCordas()) return;
 const nome = p.nome || nomeFromEmail(p.email) || "";
 const moves = state.moves.filter(m => !isSpecialMove(m) && emCordas(p));
@@ -1047,10 +1059,10 @@ export function abrirManobra(card,aberta) {
   card.querySelector(".details").setAttribute("aria-hidden",String(!aberta));
 }
 
-export const renderTeam = async () => {
+export const renderTeam = async (guarda=null) => {
   const token = ++tokens.team;
   const atualizar = state.movesDirty || state.peopleDirty || state.allDirty || !state.allLoaded;
-  if (atualizar) {
+  if (atualizar && !guarda) {
     $("planoEquipa").replaceChildren();
     $("teams").innerHTML = skTeam();
     resumoProntidao(false,null);
@@ -1059,6 +1071,7 @@ export const renderTeam = async () => {
   try {
     if (atualizar) await Promise.all([loadMoves(),loadPeople(),loadLatestAll()]);
     if (token !== tokens.team) return;
+    if(guarda&&!guarda())return null;
     const ativos = new Set(selecionar(state.people).map(p=>String(p.id)));
     for (const id of state.selectedTeamUsers) if (!ativos.has(id)) state.selectedTeamUsers.delete(id);
     const people = selecionar(state.people,state.selectedTeamUsers);
@@ -1074,6 +1087,7 @@ export const renderTeam = async () => {
     painelInstrucao("planoEquipa",people);
   } catch {
     if (token !== tokens.team) return;
+    if(guarda&&!guarda())return null;
     $("planoEquipa").replaceChildren();
     $("teams").innerHTML = repetir("team","Não foi possível carregar a equipa.");
     $("teamUserFilter").replaceChildren();
@@ -1102,7 +1116,7 @@ export function mostrarGestao(area) {
 }
 
 export const initManage = () => refreshManage(true);
-export const refreshManage = async (inicio=false) => {
+export const refreshManage = async (inicio=false,guarda=null) => {
   if (!isChief() && !state.profile?.gestor) return false;
   const sessao = state.user, token = ++tokens.manage;
   if (inicio) {
@@ -1120,6 +1134,7 @@ export const refreshManage = async (inicio=false) => {
   try {
     await refreshManageData();
     if (sessao!==state.user || token!==tokens.manage) return false;
+    if(guarda&&!guarda())return null;
     if ($("gm").querySelector("[data-repetir-painel]")) M("gm","");
     renderBatch();
     renderFindFilters(inicio);
@@ -1130,6 +1145,7 @@ export const refreshManage = async (inicio=false) => {
     return true;
   } catch {
     if (sessao!==state.user || token!==tokens.manage) return false;
+    if(guarda&&!guarda())return null;
     $("users").replaceChildren();
     $("indicesEfetivo").replaceChildren();
     $("gruposEfetivo").replaceChildren();

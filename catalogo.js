@@ -368,7 +368,7 @@ function ligar() {
   };
 }
 
-export async function renderCordasManobras(forcar=false) {
+export async function renderCordasManobras(forcar=false,guarda=null) {
   const usuario=state.user, box=$("mv");
   if (!valido(usuario) || (!forcar && (pendente || $("mvEditor")?.open))) return false;
   const token=++pedido;
@@ -377,6 +377,7 @@ export async function renderCordasManobras(forcar=false) {
     const [lista,analise]=await Promise.all([lerManobras(),
       Promise.all([loadPeople(),loadTurnos(),loadLatestAll()]).catch(()=>null)]);
     if (!valido(usuario) || pedido!==token) return false;
+    if(guarda&&!guarda())return null;
     const [pessoas,turnos]=analise||[[],[]];
     const estado=analise?{latestAll:state.latestAll,telePosData:state.telePosData}:null;
     dados={lista,pessoas,turnos,estado,ref:hoje()};
@@ -386,6 +387,7 @@ export async function renderCordasManobras(forcar=false) {
     desenhar();
     return !!estado;
   } catch {
+    if(guarda&&!guarda())return null;
     if (valido(usuario) && token===pedido) {
       box.classList.remove("mc-aberta");
       box.innerHTML=repetir("mv","Não foi possível obter as manobras.");

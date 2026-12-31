@@ -1135,8 +1135,123 @@ def relatorios_e_auditoria():
     print('Relatórios por turno, histórico, paginação, datas, filtros locais, CSV completo e confirmações OK')
 
 
+def retoma_silenciosa():
+    for largura in [390,1280]:
+        p=init("chefe_cordas",largura,toque=largura<=390)
+        minuto=0
+        def retomar():
+            nonlocal minuto
+            minuto+=3
+            p.clock.set_fixed_time(datetime.datetime(2026,12,28,12,0,tzinfo=datetime.timezone.utc)+datetime.timedelta(minutes=minuto))
+            p.evaluate("document.activeElement?.blur();document.dispatchEvent(new Event('visibilitychange'))")
+        def pedidos(t): return p.evaluate("(t)=>calls.filter(c=>c[0]===t).length",t)
+        def sem_aviso(): assert p.is_hidden('#avisoDados'),p.inner_text('#avisoDados')
+        tab(p,'au')
+        p.wait_for_selector('#auPainel:not(.hide)')
+        p.click('#rpGen')
+        p.wait_for_selector('#rpOut .relatorio')
+        rel=p.locator('#rpOut').inner_html()
+        p.click('[data-auditar=alteracoes]')
+        if not p.locator('#auRefinar').evaluate('e=>e.open'):p.click('#auRefinar summary')
+        p.fill('#auNum','9101')
+        p.evaluate("document.activeElement.blur()")
+        antes=pedidos('auditoria')
+        retomar()
+        p.wait_for_function("(n)=>calls.filter(c=>c[0]==='auditoria').length>n",arg=antes)
+        p.wait_for_timeout(300)
+        sem_aviso()
+        assert p.locator('#rpOut').inner_html()==rel
+        assert p.input_value('#auNum')=='9101' and p.get_attribute('[data-auditar=alteracoes]','aria-pressed')=='true'
+        p.evaluate("failed='auditoria'")
+        retomar()
+        p.wait_for_function("document.querySelector('#avisoDados').innerText.includes('Não foi possível atualizar')")
+        assert p.is_hidden('#auPainel') and p.is_disabled('#auCsv')
+        assert p.locator('#rpOut').inner_html()==rel
+        p.evaluate("failed=''")
+        p.click('#avisoDados button')
+        p.wait_for_selector('#avisoDados.hide',state='attached')
+        assert p.input_value('#auNum')=='9101' and p.is_visible('#auPainel')
+        p.fill('#auFrom','2026-12-10')
+        retomar()
+        p.wait_for_timeout(300)
+        sem_aviso()
+        assert p.input_value('#auFrom')=='2026-12-10' and p.is_hidden('#auPainel')
+        tab(p,'tu')
+        p.click('[data-ef=cursos]')
+        p.click('#efFiltros summary')
+        assert p.locator('#efFiltros').evaluate('e=>e.open')
+        antes=pedidos('profiles')
+        retomar()
+        p.wait_for_function("(n)=>calls.filter(c=>c[0]==='profiles').length>n+1",arg=antes)
+        p.wait_for_timeout(300)
+        sem_aviso()
+        assert p.locator('#efFiltros').evaluate('e=>e.open')
+        p.click('[data-ef=diretorio]')
+        p.fill('#procurarFicha','9101')
+        p.click('#resultadosFicha .ficha-btn')
+        p.click('.ficha-acesso summary')
+        retomar()
+        p.wait_for_timeout(500)
+        sem_aviso()
+        assert p.locator('.ficha-acesso').evaluate('e=>e.open')
+        # Se a edição começar enquanto a leitura está em trânsito, não substituir o formulário.
+        p.evaluate("""()=>{window.originalFrom=api.db.from;window.leituraPendente=false;
+          api.db.from=t=>{const q=originalFrom(t);
+            if(t==="profiles"){const range=q.range.bind(q);q.range=(...args)=>{
+              range(...args);const then=q.then.bind(q);q.then=(resolver,rejeitar)=>{
+                leituraPendente=true;setTimeout(()=>then(resolver,rejeitar),900);
+              };return q;};}
+            return q;};
+        }""")
+        retomar()
+        p.wait_for_function('leituraPendente')
+        p.click('#efEditar summary')
+        original=p.input_value('#efNome')
+        p.fill('#efNome','Edição durante a leitura')
+        p.wait_for_selector('#avisoDados:visible')
+        assert p.input_value('#efNome')=='Edição durante a leitura'
+        p.evaluate('api.db.from=originalFrom')
+        p.fill('#efNome',original)
+        p.click('#efEditar summary')
+        p.wait_for_selector('#avisoDados.hide',state='attached',timeout=8000)
+        p.click('#efEditar summary')
+        retomar()
+        p.wait_for_timeout(300)
+        sem_aviso()
+        assert p.locator('#efEditar').evaluate('e=>e.open')
+        original=p.input_value('#efNome')
+        p.fill('#efNome','Alteração ainda não guardada')
+        retomar()
+        p.wait_for_selector('#avisoDados:visible')
+        assert 'trabalho em curso' in p.inner_text('#avisoDados')
+        p.click('#avisoDados button')
+        assert p.input_value('#efNome')=='Alteração ainda não guardada'
+        p.fill('#efNome',original)
+        p.click('#efEditar summary')
+        p.evaluate("document.activeElement.blur()")
+        p.wait_for_selector('#avisoDados.hide',state='attached',timeout=8000)
+        p.click('#fichaBack')
+        p.click('.novo-op summary')
+        retomar()
+        p.wait_for_timeout(300)
+        sem_aviso()
+        p.fill('#opMat','8799')
+        retomar()
+        p.wait_for_selector('#avisoDados:visible')
+        p.click('#opCancelar')
+        p.wait_for_selector('#avisoDados.hide',state='attached',timeout=8000)
+        assert p.evaluate('escritas===0')
+        p.close()
+        print('Retoma silenciosa · filtros, relatórios, ficha, rascunhos e atualização automática',largura,tema_inicial)
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    retoma_silenciosa()
+    if os.environ.get('CID_ONLY_RETOMA'):
+        testar_rede()
+        assert not erros, erros
+        browser.close()
+        raise SystemExit(0)
     prontidao_turno()
     trocar_companhia()
     nova_ficha()

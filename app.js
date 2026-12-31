@@ -35,7 +35,8 @@ const $ = (id) => document.getElementById(id);
 const semRede = "Sem ligação. Nada foi enviado. Volta a confirmar quando tiveres rede.";
 function aviso(id, texto) {
   const box=$(id);
-  box.querySelector("span").textContent=texto || "";
+  const span=box.querySelector("span");
+  if(span.textContent!==(texto||""))span.textContent=texto||"";
   box.classList.toggle("hide",!texto);
 }
 function mostrarDuvidas() {
@@ -175,6 +176,7 @@ const resetAuth = () => {
   registoPendente=null;
   registos.limpar();
   ultimaRetoma=0;
+  cancelarRetomaAdiada();
   mostrarDuvidas();
   aviso("avisoDados","");
   $("myStatus").removeAttribute("aria-busy");
@@ -237,23 +239,27 @@ const marcarSeparador = () => {
   }
 };
 
-const mostrarTurnos = async (uid=null) => {
+const mostrarTurnos = async (uid=null,guarda=null) => {
   try {
-    if (uid==null) await renderCordasTurnos();
+    let resultado;
+    if (uid==null) resultado=await renderCordasTurnos(guarda);
     else {
-      await renderOperacionalFicha(uid);
+      resultado=await renderOperacionalFicha(uid,guarda);
       if (state.origemTele && $("fichaBack")) $("fichaBack").textContent="← Teleférico";
     }
+    if(resultado===null)return null;
   } catch {
+    if(guarda&&!guarda())return null;
     $("tu").innerHTML = repetir("tu","Não foi possível carregar "+(uid==null?"os turnos.":"a ficha."));
     return false;
   }
   return true;
 };
 
-const showOverview = async () => {
-  try { await renderOverview(); return true; }
+const showOverview = async (guarda=null) => {
+  try { return (await renderOverview(guarda))===null?null:true; }
   catch {
+    if(guarda&&!guarda())return null;
     $("ov").innerHTML = repetir("ov","Dados de prontidão indisponíveis.");
     return false;
   }
@@ -986,13 +992,64 @@ const bindTecladoMovel = () => {
   document.addEventListener("focusout",()=>requestAnimationFrame(atualizar));
 };
 
-let retomaEmCurso=null, ultimaRetoma=0;
-function ocupado(manual) {
-  if (registos.emCurso() || registoPendente || document.querySelector(".modal-overlay:not(.hide),.busy") ||
-      $("origemModal")?.getClientRects().length || document.querySelector(".panel.on .novo-op[open],#efEditar[open],#efProcesso[open],#efFiltros[open],.panel.on .ficha-acesso[open]") ||
-      (panelVisible("mv") && ocupadoCatalogo())) return true;
-  return !manual && (panelVisible("au") ||
-    (panelVisible("manage") && ($("cf").querySelector("input:checked") || state.selected.size)));
+let retomaEmCurso=null, ultimaRetoma=0, temporizadorRetoma, esperaRetoma="";
+let retomaGuardada=false;
+const seletoresRascunho=".novo-op,#efEditar,.ficha-acesso,#efProcesso,#mvEditor";
+let valoresIniciais=new WeakMap(), alterados=new WeakSet();
+const camposRascunho=el=>JSON.stringify([...el.querySelectorAll("input,select,textarea")].map(c=>
+  [c.id,c.type==="checkbox"||c.type==="radio"?c.checked:c.value]));
+function vigiarRascunhos(){
+  const raiz=e=>e.target.closest?.(seletoresRascunho);
+  document.addEventListener("focusin",e=>{
+    const el=raiz(e);if(el&&!valoresIniciais.has(el))valoresIniciais.set(el,camposRascunho(el));
+  },true);
+  document.addEventListener("toggle",e=>{
+    const el=e.target;
+    if(!el.matches?.(seletoresRascunho))return;
+    if(el.open&&!valoresIniciais.has(el))valoresIniciais.set(el,camposRascunho(el));
+    if(!el.open&&el.matches(".novo-op"))queueMicrotask(()=>{valoresIniciais.delete(el);alterados.delete(el);});
+  },true);
+  for(const tipo of ["input","change"])document.addEventListener(tipo,e=>{
+    const el=raiz(e);if(el)alterados.add(el);
+  },true);
+}
+function rascunhoAlterado(el){
+  return alterados.has(el)&&(!valoresIniciais.has(el)||valoresIniciais.get(el)!==camposRascunho(el));
+}
+// Nem toda a interação pendente é uma edição: a atualização pode esperar
+// silenciosamente por um formulário vazio, uma pesquisa ou uma consulta modal.
+function motivoRetoma(manual=false){
+  if(document.querySelector("#confirmModal:not(.hide),#posModal:not(.hide)"))return "edicao";
+  if(registos.emCurso()||registoPendente||[...document.querySelectorAll(".busy")].some(el=>el.getClientRects().length))return "esperar";
+  if([...document.querySelectorAll(".panel.on")].some(p=>[...p.querySelectorAll(seletoresRascunho)].some(rascunhoAlterado)))return "edicao";
+  if(!manual&&panelVisible("manage")&&($("cf").querySelector("input:checked")||state.selected.size))return "edicao";
+  if(document.querySelector(".modal-overlay:not(.hide)")||$("origemModal")?.getClientRects().length||
+     document.querySelector(".panel.on .novo-op[open],.panel.on #efEditar[open],#efProcesso[open]")||
+     (panelVisible("mv")&&ocupadoCatalogo())||
+     (document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]),select,textarea")&&document.activeElement.closest(".panel.on")))return "esperar";
+  return "";
+}
+function cancelarRetomaAdiada(){
+  clearTimeout(temporizadorRetoma);temporizadorRetoma=null;retomaGuardada=false;esperaRetoma="";
+  valoresIniciais=new WeakMap();alterados=new WeakSet();
+}
+function adiarRetoma(motivo){
+  retomaGuardada=true;
+  if(motivo==="edicao"){
+    aviso("avisoDados","Dados por atualizar. Mantivemos o trabalho em curso. Quando terminares, atualiza os dados.");
+    esperaRetoma="edicao";
+  }else if(["edicao","rede"].includes(esperaRetoma)&&ligado()){
+    aviso("avisoDados","");esperaRetoma="";
+  }
+  clearTimeout(temporizadorRetoma);
+  // Só vigiar o ecrã local durante uma retoma adiada; não fazer pedidos repetidos.
+  temporizadorRetoma=setTimeout(()=>{
+    if(!state.user||!retomaGuardada)return;
+    if(document.hidden||!ligado())return;
+    const motivo=motivoRetoma();
+    if(motivo||retomaEmCurso){adiarRetoma(motivo||"esperar");return;}
+    retomar(true);
+  },1200);
 }
 
 async function conferirPendentes(user) {
@@ -1031,9 +1088,9 @@ async function retomar(forcar=false, manual=false) {
     const pendentes=registos.pendentes();
     if (pendentes && !registos.emCurso()) await conferirPendentes(user);
     if (user!==state.user || document.hidden) return;
-    await atualizarDia(forcar || pendentes>0 || cursos || Date.now()-ultimaRetoma>=60000 || !$("avisoDados").classList.contains("hide"),manual);
+    await atualizarDia(forcar || retomaGuardada || pendentes>0 || cursos || Date.now()-ultimaRetoma>=60000 || !$("avisoDados").classList.contains("hide"),manual);
   } catch {
-    if (user===state.user) aviso("avisoDados","Não foi possível confirmar o acesso. Verifica a ligação e atualiza os dados.");
+    if (user===state.user) {esperaRetoma="erro";aviso("avisoDados","Não foi possível confirmar o acesso. Verifica a ligação e atualiza os dados.");}
   } finally {
     if (retomaEmCurso===user) retomaEmCurso=null;
   }
@@ -1043,7 +1100,7 @@ const bindConnectivity = () => {
   window.addEventListener("online",()=>{ updateOnlineStatus(); retomar(true); });
   window.addEventListener("offline",()=>{
     updateOnlineStatus();
-    ultimaRetoma=0;
+    ultimaRetoma=0;esperaRetoma="rede";
     if (state.user) aviso("avisoDados","Sem rede. Volta a verificar os dados quando recuperares a ligação.");
   });
   document.addEventListener("visibilitychange",()=>{ if (!document.hidden) retomar(); });
@@ -1057,6 +1114,7 @@ const bindConnectivity = () => {
       finally { b.disabled=false; }
     };
   }
+  vigiarRascunhos();
   updateOnlineStatus();
 };
 
@@ -1590,11 +1648,11 @@ const atualizarDia = async (novasDatas=false, manual=false) => {
   for (const id of ["findDate","customDate"]) if ($(id)) $(id).max = hoje;
   if (!state.user || !state.profile) return;
   if (panelVisible("manage") && mudou) syncBatch();
-  if (!ligado() || ocupado(manual)) {
-    aviso("avisoDados", !ligado() ? "Dados por atualizar. Verifica a ligação." :
-      "Dados por atualizar. Mantivemos o trabalho em curso. Quando terminares, atualiza os dados.");
-    return;
-  }
+  if (!ligado()) {esperaRetoma="rede";aviso("avisoDados","Dados por atualizar. Verifica a ligação.");return;}
+  const motivo=motivoRetoma(manual);
+  if(motivo){adiarRetoma(motivo);return;}
+  retomaGuardada=false;clearTimeout(temporizadorRetoma);
+
   const sessao = state.user;
   const aberto = document.querySelector(".panel.on .ip[open]");
   const alvo = aberto?.parentElement.id;
@@ -1602,19 +1660,29 @@ const atualizarDia = async (novasDatas=false, manual=false) => {
   const vista = aberto?.querySelector('[data-vista][aria-pressed="true"]')?.dataset.vista;
   invalidatePeople(); invalidateAllRegs(); invalidateMyRegs(); invalidateMoves();
   const painelAtivo=document.querySelector(".panel.on");
+  if(!painelAtivo)return;
+  const uid=state.fichaUser;
+  const guarda=()=>sessao===state.user&&painelAtivo?.classList.contains("on")&&uid===state.fichaUser&&!motivoRetoma(manual);
+  const detalhes=[...painelAtivo.querySelectorAll("details[id],details.ficha-acesso")].map(el=>[el.id||".ficha-acesso",el.open]);
   try {
     let ok;
-    if (panelVisible("reg")) ok=await renderMine();
-    else if (panelVisible("team")) ok=await renderTeam();
-    else if (panelVisible("ov")) ok=await showOverview();
-    else if (panelVisible("tu")) ok=await mostrarTurnos(state.fichaUser);
-    else if (panelVisible("manage")) ok=await refreshManage();
-    else if (panelVisible("mv")) ok=await renderCordasManobras();
-    else if (panelVisible("au") && manual) ok=await renderCordasAuditoria();
+    if (panelVisible("reg")) ok=await renderMine(false,true,guarda);
+    else if (panelVisible("team")) ok=await renderTeam(guarda);
+    else if (panelVisible("ov")) ok=await showOverview(guarda);
+    else if (panelVisible("tu")) ok=await mostrarTurnos(state.fichaUser,guarda);
+    else if (panelVisible("manage")) ok=await refreshManage(false,guarda);
+    else if (panelVisible("mv")) ok=await renderCordasManobras(false,guarda);
+    else if (panelVisible("au")) ok=await applyAuditFilters(false,true);
     else return;
     if (sessao!==state.user || !painelAtivo?.classList.contains("on")) return;
+    if(ok===null){adiarRetoma(motivoRetoma(manual)||"esperar");return;}
+    if(panelVisible("tu"))for(const [id,aberto] of detalhes){
+      const el=id.startsWith(".")?painelAtivo.querySelector(id):$(id);
+      if(el?.matches("details")&&!el.matches(".novo-op,#efEditar,#efProcesso,#mvEditor"))el.open=aberto;
+    }
     if (ok===false || painelAtivo.querySelector("[data-repetir-painel]")) throw new Error("Leitura incompleta.");
     ultimaRetoma=Date.now();
+    esperaRetoma="";retomaGuardada=false;clearTimeout(temporizadorRetoma);
     aviso("avisoDados","");
     if (manual) toast("Dados atualizados.","ok");
     if (state.user !== sessao || !alvo) return;
@@ -1628,7 +1696,7 @@ const atualizarDia = async (novasDatas=false, manual=false) => {
     if (vista) painel.querySelector(`[data-vista="${vista}"]`)?.click();
     painel.open = true;
   } catch {
-    if (state.user===sessao) aviso("avisoDados","Não foi possível atualizar os dados. Confirma a ligação e tenta novamente.");
+    if (state.user===sessao) {esperaRetoma="erro";aviso("avisoDados","Não foi possível atualizar os dados. Confirma a ligação e tenta novamente.");}
   }
 };
 
