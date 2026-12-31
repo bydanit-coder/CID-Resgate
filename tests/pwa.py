@@ -129,7 +129,7 @@ def ensaio(url, pasta):
         v1 = p.evaluate("async () => (await caches.keys())[0]")
         recursos = p.evaluate("""async nome => (await (await caches.open(nome)).keys())
                      .map(req=>new URL(req.url).pathname.split('/').pop())""", v1)
-        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js","manobras.css","manobras.js","catalogo.js",""} <= set(recursos)
+        assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js","manobras.css","manobras.js","catalogo.js","cursos.js","cursos.css",""} <= set(recursos)
         assert "index.html" not in recursos
         assert "supabase-config.js" not in recursos
         q = ctx.new_page()

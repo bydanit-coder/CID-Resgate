@@ -306,15 +306,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 #fichaMenu .mi-danger{color:var(--red)!important;border-color:var(--red)!important}
 #fichaMenu .mi-danger:hover{color:var(--white)!important;border-color:var(--red-dark)!important;background:var(--red)!important}
 
-/* ===== Modal de histórico de curso ===== */
-.curso-hist-list{display:grid;gap:4px;max-height:180px;overflow:auto;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--blue-pale)}
-.curso-hist-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:5px;font-size:.78rem;color:var(--navy)}
-.curso-hist-item.ativo{background:var(--white);border:1px solid var(--line);font-weight:800}
-.curso-hist-item small{color:var(--muted);font-weight:700;font-size:.68rem} 
-
-  /* ===== Escada de z-index dos modais ===== */
-#cursoHistModal { z-index: 1150 !important; }
-#cursoModal      { z-index: 1250 !important; }
+/* ===== Escada de z-index dos modais ===== */
 #passModal, #confirmModal { z-index: 1300 !important; }
 
   
@@ -340,6 +332,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 <link rel="stylesheet" href="./relatorios.css">
 <link rel="stylesheet" href="./manobras.css">
 <link rel="stylesheet" href="./efetivo.css">
+<link rel="stylesheet" href="./cursos.css">
 </head>
 <body>
 <div id="offlineBanner" class="offline-banner" role="alert">Sem ligação. Os dados podem estar desatualizados. Os registos não serão enviados.</div>
@@ -673,7 +666,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 </div>
   
-<div id="passModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="passModalTitle" data-simple-modal>
+<div id="passModal" class="modal-overlay hide" role="dialog" aria-modal="true" aria-labelledby="passModalTitle">
 <div class="modal-content">
 <div class="modal-header">
 <h3 id="passModalTitle">Confirmar operação</h3>
@@ -908,45 +901,81 @@ details summary:hover { background: rgba(18,97,160,.05); }
     <button id="externoOk" class="primary" type="button">Guardar</button>
   </div>
 </div>
-<div id="cursoModal" class="modal-overlay hide" role="dialog" aria-modal="true">
-<div class="modal-content" style="max-width:430px">
-<div class="modal-header"><h3 id="cursoModalTitle">Curso</h3><button id="cursoModalClose" class="modal-close" type="button" aria-label="Fechar">×</button></div>
-<div class="modal-body">
-<div class="field"><label>Data do curso<input id="cursoModalInput" type="date"></label></div>
-<button id="cursoModalOk" class="primary" type="button">Guardar</button>
-</div>
-</div>
-</div>
-
-<div id="cursoHistModal" class="modal-overlay hide" role="dialog" aria-modal="true">
-  <div class="modal-content" style="max-width:460px">
-    <div class="modal-header">
-      <h3 id="cursoHistTitle">Curso</h3>
-      <button id="cursoHistClose" class="modal-close" type="button" aria-label="Fechar">×</button>
-    </div>
-    <div class="modal-body">
-      <div id="cursoHistAtivo" style="display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--blue-soft);margin-bottom:12px">
-        <div style="flex:1;min-width:0">
-          <div style="font-size:.78rem;color:var(--muted);font-weight:700">Data ativa (última)</div>
-          <div id="cursoHistAtivoData" style="font-size:1rem;font-weight:800;color:var(--navy)">—</div>
-          <div id="cursoHistAtivoEstado" style="font-size:.78rem;font-weight:700;margin-top:2px"></div>
-        </div>
-        <div style="display:flex;flex-direction:column;gap:6px">
-          <button id="cursoHistEdit" class="secondary" type="button" style="width:32px;height:32px;min-height:32px;padding:0;font-size:.9rem" title="Editar" aria-label="Editar">✏️</button>
-          <button id="cursoHistDel" class="bin-btn" type="button" style="width:32px;height:32px;min-height:32px" title="Eliminar" aria-label="Eliminar">🗑</button>
-        </div>
+<dialog id="cursoHistModal" class="modal-overlay hide" aria-labelledby="cursoHistTitle" aria-describedby="cursoPessoa">
+  <div class="ch-conteudo">
+    <header class="ch-topo">
+      <span class="ch-emblema">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5M6 7h12M6 11h4"/><circle cx="17" cy="14" r="4"/><path d="m14.5 17.2-.5 4.3 3-1.6 3 1.6-.5-4.3"/></svg>
+      </span>
+      <div>
+        <h2 id="cursoHistTitle" tabindex="-1" autofocus>Curso</h2>
+        <p id="cursoPessoa"></p>
       </div>
-      <h4 style="margin:14px 0 6px;font-size:.88rem;color:var(--navy)">Histórico</h4>
-      <div id="cursoHistList" class="curso-hist-list"></div>
-      <h4 id="cursoHistAddLabel" style="margin:14px 0 6px;font-size:.88rem;color:var(--navy)">Nova revalidação</h4>
-      <div class="field" style="margin-bottom:0">
-        <input id="cursoHistNovo" type="date">
-      </div>
-      <button id="cursoHistAdd" class="primary" type="button" style="margin-top:10px">+ Adicionar revalidação</button>
-      <div id="cursoHistMsg" class="msg" role="alert"></div>
+      <button id="cursoHistClose" type="button" aria-label="Fechar">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="ch-corpo">
+      <div id="cursoCarregar" role="status">A consultar o histórico…</div>
+      <button id="cursoRepetir" type="button" class="secondary" hidden>Voltar a consultar</button>
+      <section id="cursoHistAtivo" hidden aria-label="Último registo">
+        <div class="ch-estado">
+          <span id="cursoSelo"></span>
+          <button type="button" id="cursoHistEdit">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 15 11-11a3.5 3.5 0 0 1 5 5L9 20l-6 1 1-6Zm9-9 5 5"/></svg>
+            Corrigir data
+          </button>
+        </div>
+        <div class="ch-datas">
+          <div><span id="cursoUltimo"></span><strong id="cursoHistAtivoData"></strong></div>
+          <div id="cursoHistAtivoEstado"><span>Válido até</span><strong id="cursoFim"></strong></div>
+        </div>
+      </section>
+      <p id="cursoNota" hidden></p>
+      <form id="cursoForm" novalidate hidden>
+        <div class="ch-legenda">
+          <span id="cursoHistAddLabel"></span>
+          <button class="ch-hoje" id="cursoHoje" type="button">Hoje</button>
+        </div>
+        <div role="group" aria-labelledby="cursoHistAddLabel" aria-describedby="cursoPrevisao cursoErro" class="ch-entrada">
+          <div class="ch-campos">
+            <input id="cursoDia" type="text" inputmode="numeric" placeholder="DD" maxlength="2" autocomplete="off" aria-label="Dia">
+            <span aria-hidden="true">/</span>
+            <input id="cursoMes" type="text" inputmode="numeric" placeholder="MM" maxlength="2" autocomplete="off" aria-label="Mês">
+            <span aria-hidden="true">/</span>
+            <input id="cursoAno" type="text" inputmode="numeric" placeholder="AAAA" maxlength="4" autocomplete="off" aria-label="Ano">
+          </div>
+          <label class="ch-calendario" title="Abrir calendário">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18m-13 4h1m3 0h1m3 0h.1M8 17h1m3 0h1"/></svg>
+            <input id="cursoHistNovo" type="date" aria-label="Escolher data no calendário">
+          </label>
+        </div>
+        <p id="cursoErro" role="alert"></p>
+        <p id="cursoPrevisao" aria-live="polite"></p>
+        <div class="ch-acoes">
+          <button type="button" id="cursoCancelar" class="secondary" hidden>Cancelar</button>
+          <button id="cursoHistAdd" class="primary" type="submit">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+            <span></span>
+          </button>
+        </div>
+      </form>
+      <div id="cursoHistMsg" role="status"></div>
+      <details id="cursoPassado" hidden>
+        <summary>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>
+          Histórico <span id="cursoContagem"></span>
+          <svg class="ch-seta" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <ol id="cursoHistList"></ol>
+      </details>
+      <button type="button" id="cursoHistDel" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1.5 14a1.1 1.1 0 0 0 1.1 1h8.8a1.1 1.1 0 0 0 1.1-1L19 6m-9 4v7m4-7v7"/></svg>
+        Eliminar esta data
+      </button>
     </div>
   </div>
-</div>
-    
+</dialog>
+
 </body>
 </html>

@@ -1,5 +1,6 @@
 import {camposEquipas,montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
-import {possui,segue,dispositivo,avisos} from "./efetivo.js";
+import {criarModalCursos} from "./cursos.js";
+import {segue,dispositivo,avisos} from "./efetivo.js";
 import {emCordas,emRT} from "./prontidao.js";
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
@@ -7,7 +8,7 @@ import { situacaoHoje, prepararLote, contagem, excecoes } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
 import { inicioJanela, frequencias } from "./instrucao.js";
-import { hoje, validadeCurso, limitesCurso, periodo, inicioLisboa, iso } from "./datas.js";
+import { hoje, validadeCurso, periodo, inicioLisboa, iso } from "./datas.js";
 import { aplicavel, selecionar, interno, prontidao, percentagem, corIndice, teleferico,
   criarEstado, acumular, media, resultado } from "./prontidao.js";
 import { historico, relatorio } from "./historico.js";
@@ -22,8 +23,7 @@ import {
   escape, isSpecialMove, byName, formatDate, localDateKey, nextDateKey,
   daysSince, statusOrder,
   pairKey, FIND_PAGE, MINE_PAGE,
-  estadoFromRecord, daysForRecord, isFutureRecord,
-  ordenaHistorico, cursoAtivo
+  estadoFromRecord, daysForRecord, isFutureRecord
 } from "./utils.js";
 
 const $ = (id) => document.getElementById(id);
@@ -932,182 +932,16 @@ export const renderCordasTurnos = async () => {
     confirmar:openPasswordConfirm,curso:openCursoHist,atualizar:renderCordasTurnos,toast});
 };
 
-const recDate = (dt) => dt ? (dt.realizado_em || (typeof dt === "string" ? dt : null)) : null;
-
-const renderCursoHistModal = () => {
-  const uid = state.fichaCursoUid;
-  const tipo = state.fichaCursoKey.replace("curso_", "");
-  const hist = ordenaHistorico(state.cursosHist?.get(String(uid))?.filter(h => h.tipo === tipo) || []);
-  const ativo = cursoAtivo(hist);
-  const semHistorico = !ativo && state.people.some(p => String(p.id) === String(uid) && p["curso_"+tipo]);
-  $("cursoHistAtivoData").textContent = ativo ? formatDate(ativo) :
-    (semHistorico ? "Ficha com data sem histórico. Confirma o curso inicial." : "— sem data —");
-  const col = ativo ? cursoCor(ativo) : { bg: "var(--black-bg)", bd: "var(--sub)" };
-  $("cursoHistAtivo").style.background = col.bg;
-  $("cursoHistAtivo").style.borderColor = col.bd;
-  const validade = validadeCurso(ativo);
-  $("cursoHistAtivoEstado").textContent = ativo
-    ? (validade.cor === "k" ? "Caducado" : validade.texto) + " · Último dia " + formatDate(validade.fim) : "";
-  $("cursoHistAtivoEstado").style.color = col.bd;
-  $("cursoHistEdit").disabled = !ativo;
-  $("cursoHistDel").disabled = !ativo;
-  $("cursoHistList").innerHTML = hist.length
-    ? hist.map((h, i) => `<div class="curso-hist-item${i === 0 ? " ativo" : ""}">
-        <span>${formatDate(h.data)}${h.nota ? ` · ${escape(h.nota)}` : ""}</span>
-        <small>${i === 0 ? "ativa" : (i === hist.length - 1 ? "1.º curso" : "revalidação")}</small>
-      </div>`).join("")
-    : '<p class="empty">Sem histórico.</p>';
-  const semRenovacao = tipo==="ru" && hist.length && possui(state.people.find(p=>String(p.id)===String(uid))||{},"ra");
-  $("cursoHistNovo").disabled=!!semRenovacao;
-  $("cursoHistAdd").disabled=!!semRenovacao;
-  $("cursoHistAddLabel").textContent = semRenovacao?"Com RA não se revalida o RU.":state.concluirProcesso?"Data de realização da revalidação":hist.length ? "Nova revalidação" : "Curso inicial";
-  $("cursoHistAdd").textContent = state.concluirProcesso?"Concluir":hist.length ? "+ Adicionar Revalidação" : "+ Registar curso";
-  const lim = cursoLimites(uid, tipo, "add");
-  const inp = $("cursoHistNovo");
-  inp.min = lim.min || "";
-  inp.max = lim.max || localDateKey();
-  inp.value = "";
-};
-
-export const loadCursoHist = async (uid) => {
-  if (!state.cursosHist) state.cursosHist = new Map();
-  const { data, error } = await fetchAllPages((lo,hi) => db.from("cursos_historico")
-    .select("id,tipo,data,nota,criado_em", {count:"exact"})
-    .eq("user_id", uid)
-    .order("data", { ascending: false }).order("id", { ascending:false }).range(lo,hi));
-  if (error) throw error;
-  state.cursosHist.set(String(uid), data || []);
-};
-
-const cursoDateModal = (current, min, max) => new Promise(resolve => {
-  const modal = $("cursoModal"); const input = $("cursoModalInput");
-  $("cursoModalTitle").textContent = "Editar data do curso";
-  modal.style.zIndex = "1250";
-  input.min = min || "";
-  input.max = max || localDateKey();
-  input.value = current || "";
-  const done = (v) => { modal.classList.add("hide"); resolve(v); };
-  $("cursoModalOk").onclick = () => done(input.value);
-  $("cursoModalClose").onclick = () => done(undefined);
-  modal.onclick = (e) => { if (e.target === modal) done(undefined); };
-  modal.classList.remove("hide");
-  setTimeout(() => input.focus(), 50);
+const modalCursos=criarModalCursos({
+  confirmar:(...args)=>openPasswordConfirm(...args),
+  overflow:()=>updateModalOverflow(),
+  atualizar:async()=>{
+    if(panelVisible("tu")&&state.fichaUser) await renderOperacionalFicha(state.fichaUser);
+    else if(panelVisible("tu")) await renderCordasTurnos();
+    else if(panelVisible("ov")) await renderOverview();
+  }
 });
-
-export const openCursoHist = async (uid, key, concluir=false) => {
-  const usuario=state.user;
-  state.concluirProcesso=concluir;
-  state.fichaCursoKey = key;
-  state.fichaCursoUid = uid;
-  const tipo = key.replace("curso_", "");
-  const p = state.people.find(x => String(x.id) === String(uid));
-  $("cursoHistTitle").textContent = `nº ${p?.numero_operacional || "—"} · Curso ${tipo.toUpperCase()}`;
-  $("cursoHistMsg").className = "msg"; $("cursoHistMsg").textContent = "";
-  await loadCursoHist(uid);
-  if (state.user!==usuario || !isCordas() || state.fichaCursoUid!==uid) return;
-  renderCursoHistModal();
-  $("cursoHistModal").classList.remove("hide");
-  $("cursoHistModal").style.zIndex = "1150";
-  document.body.style.overflow = "hidden";
-};
-
-const cursoLimites = (uid, tipo, modo) =>
-  limitesCurso(state.cursosHist?.get(String(uid)) || [], tipo, modo);
-
-export const bindCursoHistModal = () => {
-  const close = () => { state.concluirProcesso=false; $("cursoHistModal").classList.add("hide"); document.body.style.overflow = ""; };
-  $("cursoHistClose").onclick = close;
-  $("cursoHistModal").onclick = (e) => { if (e.target === $("cursoHistModal")) close(); };
-
-  const histDe = (uid, tipo) => ordenaHistorico((state.cursosHist?.get(String(uid)) || []).filter(h => h.tipo === tipo));
-
-
-  const validaData = (tipo, data, uid) => {
-    const lim = cursoLimites(uid,tipo,"add");
-    if (data > localDateKey()) return "A data não pode ser futura.";
-    if (data > lim.max) return "O RU inicial tem de ser anterior ou igual ao primeiro RA ou RT.";
-    if (lim.min && data < lim.min) return "Escolhe uma data a partir de " + formatDate(lim.min) + ".";
-    return null;
-  };
-
-  // ===== Helper: esconde o histórico enquanto corre outra ação (ex.: password) =====
-  const withHistClosed = async (fn) => {
-    $("cursoHistModal").classList.add("hide");
-    document.body.style.overflow = "";
-    let result;
-    try { result = await fn(); }
-    finally {
-      // Recarrega a lista e reabre o histórico
-    await loadCursoHist(state.fichaCursoUid);
-    invalidatePeople();
-    if (panelVisible("tu") && state.fichaUser) await renderOperacionalFicha(state.fichaUser);
-    else if (panelVisible("tu")) await renderCordasTurnos();
-    else if (panelVisible("ov")) await renderOverview();
-      renderCursoHistModal();
-      $("cursoHistModal").classList.remove("hide");
-      $("cursoHistModal").style.zIndex = "1150";
-      document.body.style.overflow = "hidden";
-    }
-    return result;
-  };
-
-  $("cursoHistAdd").onclick = async () => {
-    const uid = state.fichaCursoUid, tipo = state.fichaCursoKey.replace("curso_", "");
-    const data = $("cursoHistNovo").value;
-    if (!data) return M("cursoHistMsg", "Escolhe uma data.", "e");
-    const err = validaData(tipo, data, uid);
-    if (err) return M("cursoHistMsg", err, "e");
-    const first = !histDe(uid, tipo).length && !state.concluirProcesso;
-    const saved = await withHistClosed(async () => {
-      const ok = await openPasswordConfirm(first ? "Curso Inicial" : "Nova Revalidação",
-        `${first ? "Registar Curso Inicial" : "Adicionar Revalidação"} ${tipo.toUpperCase()} = ${formatDate(data)}?`,
-        first ? "Registar" : "Adicionar");
-      if (!ok) return;
-      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_data: data, p_nota:first?null:"Revalidação" });
-      if (error) { toast(error.message, "err"); return; }
-      state.concluirProcesso=false;
-      toast(first ? `Curso ${tipo.toUpperCase()} registado.` : `Curso ${tipo.toUpperCase()} revalidado.`, "ok");
-      return true;
-    });
-    if (saved) M("cursoHistMsg", "Histórico atualizado.", "ok");
-  };
-
-  $("cursoHistEdit").onclick = async () => {
-    const uid = state.fichaCursoUid, tipo = state.fichaCursoKey.replace("curso_", "");
-    const hist = histDe(uid, tipo);
-    const atual = cursoAtivo(hist);
-    const lim = cursoLimites(uid, tipo, "edit");
-    const nova = await cursoDateModal(atual, lim.min, lim.max);
-    if (!nova || nova === atual) return;
-    if (lim.min && nova < lim.min) return toast(`A data não pode ser anterior a ${formatDate(lim.min)}.`, "err");
-    if (lim.max && nova > lim.max) return toast(`A data não pode ser posterior a ${formatDate(lim.max)}.`, "err");
-    if (nova > localDateKey()) return toast("A data não pode ser futura.", "err");
-    await withHistClosed(async () => {
-      const ok = await openPasswordConfirm("Editar data ativa", `Alterar ${tipo.toUpperCase()} de ${formatDate(atual)} para ${formatDate(nova)}?`, "Editar");
-      if (!ok) return;
-      const { error } = await db.from("cursos_historico").update({ data: nova }).eq("id", hist[0].id).select("id").single();
-      if (error) { toast(error.message, "err"); return; }
-      toast(`Curso ${tipo.toUpperCase()} atualizado.`, "ok");
-    });
-  };
-
-  $("cursoHistDel").onclick = async () => {
-    const uid = state.fichaCursoUid, tipo = state.fichaCursoKey.replace("curso_", "");
-    const hist = histDe(uid, tipo);
-    if (!hist.length) return;
-    const msg = hist.length > 1
-      ? `Eliminar a revalidação de ${formatDate(hist[0].data)}? A data ${formatDate(hist[1].data)} volta a ficar ativa.`
-      : `Eliminar a data ${formatDate(hist[0].data)}? O curso ficará sem data.`;
-    await withHistClosed(async () => {
-      const ok = await openPasswordConfirm("Eliminar revalidação", msg, "Eliminar");
-      if (!ok) return;
-      const { error } = await db.rpc("cid_curso", { p_uid: uid, p_tipo: tipo, p_del: true });
-      if (error) { toast(error.message, "err"); return; }
-      toast(hist.length > 1 ? `Revalidação eliminada — ${formatDate(hist[1].data)} volta a ativa.` : "Curso eliminado.", "ok");
-    });
-  };
-};
-bindCursoHistModal();
+export const openCursoHist=modalCursos.abrir;
 
 export const renderOperacionalFicha = async (uid) => {
 state.fichaUser = uid;
@@ -1120,7 +954,6 @@ const p = state.people.find(x => String(x.id) === String(uid));
 if (!p) return renderCordasTurnos();
 const teleMove = state.moves.find(m => isSpecialMove(m));
 if (teleMove) await loadTelePosData(teleMove.id);
-await loadCursoHist(uid);
 if (state.fichaUser!==uid || !isCordas()) return;
 const nome = p.nome || nomeFromEmail(p.email) || "";
 const moves = state.moves.filter(m => !isSpecialMove(m) && emCordas(p));
@@ -1645,6 +1478,7 @@ export const closeSimpleModal = (id) => {
 };
 
 export const closeModals = () => {
+  modalCursos.fechar(false);
   if (flags.confirmResolver) $("confirmCancel").click();
   if (flags.cancelarPosicao) flags.cancelarPosicao();
   closePasswordConfirm(false);

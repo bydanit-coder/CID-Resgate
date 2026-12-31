@@ -167,7 +167,7 @@ const startSession = async () => {
 };
 
 const resetAuth = () => {
-  limparCatalogo();limparEfetivo();state.concluirProcesso=false;
+  limparCatalogo();limparEfetivo();
   state.user = null; state.profile = null; state.moves = []; state.people = [];
   state.latestAll = new Map(); state.latestMine = new Map(); state.myRows = []; state.myPage = 1;
   state.pesquisaFicha=""; state.origemTele=false;
@@ -205,7 +205,7 @@ const resetAuth = () => {
   state.selected.clear(); state.selectedTeamUsers.clear(); state.find = { rows: [], total: 0, page: 1, status: "idle" };
   state.promises = {}; state.movesDirty = true; state.peopleDirty = true; state.allDirty = true;
   state.allLoaded = false; state.myDirty = true; state.myLoaded = false;
-  state.telePosData.clear(); state.cursosHist?.clear();
+  state.telePosData.clear();
   clearTimeout(flags.findTimer);
   for (const key of Object.keys(tokens)) tokens[key]++;
   limparRelatorios();
@@ -922,7 +922,7 @@ const bindPasswordModal = () => {
   closeBtn.onclick = () => closePasswordConfirm(false);
   modal.onclick = (e) => { if (e.target === modal) closePasswordConfirm(false); };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") verifyPasswordAndConfirm(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.classList.contains("hide")) closePasswordConfirm(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.classList.contains("hide")) { e.preventDefault(); closePasswordConfirm(false); } });
 };
 
 const bindKeyboardShortcuts = () => {

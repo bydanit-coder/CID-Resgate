@@ -103,7 +103,7 @@ function table(t) {
         if(role!=="chefe_cordas"||valores.auth_id||valores.email) throw Error("Ficha inesperada");
         reativar=valores;return q;
       }
-      if (t==="manobras") { edicao=valores;return q; }
+      if (t==="manobras" || t==="cursos_historico") { edicao=valores;return q; }
       if (t!=="profiles" || valores.ativo!==true || valores.matricula || valores.email || valores.auth_id) throw Error("Alteração inesperada");
       reativar=valores;
       return q;
@@ -178,6 +178,13 @@ function table(t) {
       rows = rows.filter((x) => cond.every((f) => f(x)));
       for (const [k, d] of sorts.reverse()) rows.sort((a, b) => (a[k] < b[k] ? -d : a[k] > b[k] ? d : 0));
       const count = rows.length;
+      if (t==="cursos_historico" && edicao) {
+        if(role!=="chefe_cordas"||!one||cond.length<3||count!==1) throw Error("Correção inválida");
+        Object.assign(rows[0],edicao);
+        profiles.find(p=>p.id===rows[0].user_id)["curso_"+rows[0].tipo]=edicao.data;
+        window.escritas++;
+        return resolve({data:{id:rows[0].id},error:null});
+      }
       if (edicao) {
         if (role!=="chefe_cordas"||!one||cond.length<4||rows[0]?.especial) throw Error("Edição inesperada");
         if (count!==1) return resolve({error:{message:"Conflito"}});
@@ -228,6 +235,18 @@ async function rpc(name, args = {}) {
     return {error:null};
   }
   if (name === window.failed) return { error: { message: "Falha simulada." } };
+  if (name==="cid_curso") {
+    const {p_uid:uid,p_tipo:tipo,p_del:apagar,p_data:data,p_nota:nota}=args;
+    const p=profiles.find(r=>r.id===uid);
+    if(!p||role!=="chefe_cordas"||!["ru","ra","rt"].includes(tipo)) throw Error("Curso inválido");
+    const lista=tables.cursos_historico;
+    const ultimo=()=>lista.filter(h=>h.user_id===uid&&h.tipo===tipo).sort((a,b)=>b.data.localeCompare(a.data))[0];
+    if(apagar) lista.splice(lista.indexOf(ultimo()),1);
+    else lista.push({id:Math.max(0,...lista.map(x=>x.id))+1,user_id:uid,tipo,data,nota});
+    p["curso_"+tipo]=ultimo()?.data||null;
+    window.escritas++;
+    return {error:null};
+  }
   if (name === "cid_convite") {
     if (args.p_acao === "preparar")
       window.pending = { email: args.p_email, nome: args.p_nome, aceite: false };

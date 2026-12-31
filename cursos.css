@@ -1,0 +1,113 @@
+/* A caixa é nativa para manter a navegação por teclado dentro do curso. */
+#cursoHistModal {
+  --ch-pad:clamp(16px,5vw,24px);
+  --ch-linha:var(--line);
+  padding:0;
+  margin:auto;
+  width:min(464px,calc(100% - 28px));
+  height:fit-content;
+  max-width:none;
+  max-height:calc(100vh - 40px);
+  max-height:calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border:1px solid var(--ch-linha);
+  border-radius:18px;
+  background:var(--tile);
+  color:var(--ink);
+  overflow:hidden;
+  box-shadow:0 20px 72px #020f2250;
+  line-height:1.4;
+  font-variant-numeric:tabular-nums;
+  animation:none;
+}
+#cursoHistModal::backdrop{background:rgba(3,14,26,.68)}
+#cursoHistModal [hidden],#cursoHistModal:not([open]){display:none!important}
+#cursoHistModal .ch-conteudo{min-width:0;width:100%;display:flex;flex-direction:column;max-height:inherit}
+#cursoHistModal :is(p,h2,ol,li){margin:0;overflow-wrap:anywhere}
+#cursoHistModal button,#cursoHistModal summary{display:flex;align-items:center;justify-content:center;min-height:44px;gap:7px;line-height:1.25}
+#cursoHistModal button:not(.primary,.secondary){color:var(--blue);background:transparent;padding:0 3px;border:0;font-size:.86rem}
+#cursoHistModal svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#cursoHistModal .ch-topo{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:12px;padding:18px var(--ch-pad);border-bottom:1px solid var(--ch-linha);flex:none}
+#cursoHistModal .ch-emblema{display:grid;place-items:center;align-self:start;height:44px;color:var(--blue);background:var(--blue-soft);border-radius:12px}
+#cursoHistModal .ch-emblema svg{width:26px;height:26px;stroke-width:1.65}
+#cursoHistTitle{color:var(--ink);font-size:1.23rem;letter-spacing:-.025em;line-height:1.26;outline:0}
+#cursoPessoa{color:var(--sub);font-size:.865rem;line-height:1.38;padding-top:3px}
+#cursoHistModal button#cursoHistClose{color:var(--sub);background:var(--soft);border:1px solid var(--ch-linha);border-radius:50%;align-self:start}
+#cursoHistModal #cursoHistClose svg{width:22px;height:22px;stroke-width:2}
+#cursoHistModal .ch-corpo{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--ch-pad);scroll-padding:15px}
+#cursoHistModal .ch-corpo>*{min-width:0;flex:none}
+#cursoHistModal :is(#cursoHistMsg,#cursoErro,#cursoPrevisao):empty{display:none}
+#cursoCarregar,#cursoNota,#cursoHistMsg,#cursoErro,#cursoPrevisao{font-size:.86rem;line-height:1.43;color:var(--sub)}
+#cursoNota,#cursoHistMsg{background:var(--soft);border-radius:9px;padding:11px 12px}
+#cursoHistAtivo{border-radius:12px;background:var(--soft);padding:3px 14px 14px;border:1px solid var(--ch-linha)}
+#cursoHistModal :is(.ch-estado,.ch-legenda,.ch-acoes){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cursoHistModal .ch-estado{flex-wrap:wrap;row-gap:0;margin-bottom:5px}
+#cursoSelo{display:inline-flex;align-items:center;font-size:.79rem;line-height:1.35;font-weight:700;gap:7px;color:var(--sub)}
+#cursoSelo:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+#cursoHistModal [data-tom=ok]{color:var(--green)}
+#cursoHistModal [data-tom=aviso]{color:var(--yellow)}
+#cursoHistModal [data-tom=erro],#cursoHistModal #cursoErro{color:var(--red)}
+#cursoHistModal #cursoHistEdit{font-weight:650;font-size:.82rem}
+#cursoHistModal #cursoHistEdit svg{width:16px;height:16px}
+#cursoHistModal .ch-datas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));gap:10px}
+#cursoHistModal .ch-datas span{display:block;color:var(--sub);font-size:.8rem;margin-bottom:3px}
+#cursoHistModal .ch-datas strong{font-size:clamp(.93rem,4vw,1.08rem);letter-spacing:-.018em;overflow-wrap:anywhere}
+#cursoHistAtivoEstado{border-left:1px solid var(--line-dark);padding-left:clamp(8px,3vw,16px)}
+#cursoHistModal .ch-legenda{min-height:36px;font-weight:700;font-size:.95rem;margin:-7px 0 3px}
+#cursoHistModal #cursoHoje{min-width:48px;justify-content:flex-end}
+#cursoHistModal .ch-entrada{display:grid;grid-template-columns:minmax(0,1fr) 52px;align-items:stretch;gap:9px}
+#cursoHistModal .ch-campos{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.45fr);align-items:center;min-width:0;background:var(--soft);border:1px solid var(--line-dark);border-radius:10px;color:var(--sub);padding:3px 4px;gap:1px}
+#cursoHistModal .ch-campos input{min-width:0;width:100%;margin:0;text-align:center;padding:0;min-height:44px;border:0;background:transparent;font-size:1.07rem;font-weight:650;line-height:1.25;box-shadow:none;color:var(--ink);border-radius:6px}
+#cursoHistModal .ch-campos input::placeholder{font-size:.94rem;color:var(--sub);font-weight:500;opacity:.9}
+#cursoHistModal .ch-campos input:focus{background:var(--blue-soft);outline:1px solid var(--blue);outline-offset:0}
+#cursoHistModal .ch-campos:focus-within{border-color:var(--blue)}
+#cursoHistModal .ch-entrada[aria-invalid=true] .ch-campos{border-color:var(--red)}
+/* O seletor do sistema é uma alternativa à escrita. A sua largura intrínseca
+   no Safari fica contida no botão e nunca dimensiona a grelha. */
+#cursoHistModal .ch-calendario{display:grid;place-items:center;position:relative;overflow:hidden;margin:0;min-width:0;background:var(--blue-soft);color:var(--blue);border:1px solid var(--line);border-radius:10px}
+#cursoHistModal .ch-calendario:focus-within{outline:2px solid var(--blue);outline-offset:1px}
+#cursoHistModal .ch-calendario svg{width:23px;height:23px}
+#cursoHistModal input[type=date]{position:absolute;inset:0;box-sizing:border-box;min-width:0;min-height:0;width:100%;max-width:100%;height:100%;opacity:0;cursor:pointer;margin:0;padding:0;border:none;font-size:16px}
+#cursoHistNovo::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+#cursoHistModal :is(#cursoPrevisao,#cursoErro){margin-top:10px;font-size:.83rem}
+#cursoHistModal .ch-acoes{margin-top:18px}
+#cursoHistModal .ch-acoes button{padding:10px 12px;min-height:48px;font-size:.94rem;border-radius:10px}
+#cursoHistModal #cursoHistAdd{flex:1}
+#cursoHistModal #cursoHistAdd svg{stroke-width:2.35}
+#cursoHistModal #cursoHistMsg[data-tom=ok]{background:var(--green-bg)}
+#cursoHistModal #cursoHistMsg[data-tom=erro]{background:var(--red-soft)}
+#cursoHistModal #cursoHistDel{color:var(--red);justify-content:center;border-top:1px solid var(--line);width:100%;border-radius:0;padding-top:9px}
+#cursoHistModal #cursoHistDel svg{width:17px}
+#cursoPassado{border-top:1px solid var(--line);padding-top:7px;margin-bottom:-8px}
+#cursoHistModal #cursoPassado summary{justify-content:flex-start;list-style:none;color:var(--sub);font-weight:650;font-size:.89rem;cursor:pointer}
+#cursoPassado summary::after,#cursoPassado summary::-webkit-details-marker{display:none;content:none}
+#cursoContagem{border-radius:6px;background:var(--faint);padding:2px 7px;font-size:.78rem}
+#cursoPassado .ch-seta{margin-left:auto}
+#cursoPassado[open] .ch-seta{transform:rotate(180deg)}
+#cursoHistList{list-style:none;padding:0 0 5px}
+#cursoHistList li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:3px 12px;padding:10px 2px;font-size:.86rem;border-top:1px solid var(--line)}
+#cursoHistList li span{text-align:right;color:var(--sub)}
+#cursoHistList li small{grid-column:1/-1;color:var(--sub);font-size:.8rem}
+#cursoHistList time{font-weight:670}
+#cursoHistList li:first-child time{color:var(--blue)}
+@media(max-width:360px) {
+  #cursoHistModal .ch-topo{grid-template-columns:36px minmax(0,1fr) 44px;gap:9px}
+  #cursoHistModal .ch-emblema{height:36px}
+  #cursoHistModal .ch-emblema svg{width:22px;height:22px}
+  #cursoHistModal .ch-acoes button{font-size:.875rem;padding-inline:8px}
+  #cursoHistAtivo{padding-inline:10px}
+  #cursoHistModal .ch-entrada{gap:7px;grid-template-columns:minmax(0,1fr) 46px}
+}
+@media(max-height:520px) {
+  #cursoHistModal .ch-topo{padding-block:10px}
+  #cursoHistModal .ch-corpo{padding-block:12px}
+}
+@media(hover:hover) {
+  #cursoHistModal button:not(.primary,.secondary):hover,#cursoHistModal .ch-calendario:hover,#cursoHistModal summary:hover{color:var(--ink);background:var(--blue-soft)}
+}
+#cursoHistModal .ch-estado:has([hidden]){padding-block:8px 4px}
+#cursoHistModal .ch-campos input:focus{outline-offset:-2px}
+@media(max-width:360px) {
+  #cursoHistModal .ch-estado{gap:4px}
+  #cursoHistModal #cursoHistEdit{font-size:.77rem;gap:4px}
+  #cursoSelo{font-size:.76rem;gap:4px}
+}
