@@ -345,14 +345,14 @@ def gestao_turno():
         def largura_correta():
             assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
         largura_correta()
-        assert p.locator('#cf .batch-move:visible').count()==24
+        assert p.locator('#cf .batch-move:visible').count()==23
         assert p.inner_text('#loteUsers')=='Equipa'
         for grupo in ['Teleférico','Todos','Equipa']:
             p.click('#loteUsers')
             assert p.inner_text('#loteUsers')==grupo and p.locator('.batch-user:checked').count()==0
         p.check('.batch-user[value="u1"]')
         p.check('.batch-move[value="1"]')
-        p.check('.batch-move[value="2"]')
+        p.check('.batch-move[value="3"]')
         p.check('#customDateToggle')
         p.fill('#customDate','2026-12-24')
         assert p.inner_text('#batchSubmit')=='Rever 2 registos'
@@ -863,24 +863,35 @@ def filtro_lote():
         p.check('.batch-user[value=a]')
         p.click('#loteUsers')
         assert p.inner_text('#loteUsers')=='Teleférico' and visiveis()==["u1","u2"]
-        assert p.locator('.batch-user:checked').count()==1 and '9000' in p.inner_text('#loteForaFiltro')
+        assert p.locator('.batch-user:checked').count()==0 and 'cordas' in p.inner_text('#loteForaFiltro')
+        assert p.inner_text('#loteTipo')=='Posições'
+        assert p.locator('#batchMoves label:visible strong').all_text_contents()==["Resgatador 1","Resgatador 2","Terra","VE"]
         p.check('.batch-user[value=u2]')
+        for n in ["1","2"]:
+            p.check('.batch-move[value="'+n+'"]')
+        assert p.inner_text('#batchSubmit')=='Rever 2 registos'
+        p.click('#batchSubmit')
+        p.wait_for_selector('#confirmModal:visible')
+        assert p.is_hidden('#posModal') and '9901 (Resgatador 1)' in p.inner_text('#confirmMsg') and '9901 (Resgatador 2)' in p.inner_text('#confirmMsg')
+        p.click('#confirmCancel')
         p.click('#loteUsers')
         assert p.inner_text('#loteUsers')=='Todos' and visiveis()==["b","a","u1","u2"]
-        assert p.locator('.batch-user:checked').count()==2
-        assert p.inner_text('#batchUsersCount')=='2 / 4'
+        assert p.locator('.batch-user:checked').count()==1
+        assert p.inner_text('#batchUsersCount')=='1 / 4'
+        assert p.inner_text('#loteTipo')=='Manobras'
+        assert p.locator('#batchMoves label:visible strong').all_text_contents()==["Progressão em corda"]
         p.check('.batch-user[value=b]')
         p.click('#loteUsers')
         assert p.inner_text('#loteUsers')=='Equipa' and visiveis()==["a","u1"]
-        assert p.locator('.batch-user:checked').count()==3
-        assert '8000' in p.inner_text('#loteForaFiltro') and '9901' in p.inner_text('#loteForaFiltro')
+        assert p.locator('.batch-user:checked').count()==2
+        assert '8000' in p.inner_text('#loteForaFiltro') and 'teleférico' in p.inner_text('#loteForaFiltro')
         p.check('.batch-move[value="1"]')
-        assert p.inner_text('#batchSubmit')=='Rever 3 registos'
+        assert p.inner_text('#batchSubmit')=='Rever 2 registos'
         p.click('#batchSubmit')
         p.wait_for_selector("#confirmModal:visible")
-        assert '9000' in p.inner_text('#confirmModal') and '8000' in p.inner_text('#confirmModal') and '9901' in p.inner_text('#confirmModal')
+        assert '9000' in p.inner_text('#confirmModal') and '8000' in p.inner_text('#confirmModal') and '9901' not in p.inner_text('#confirmModal')
         p.click('#confirmCancel')
-        assert p.locator('.batch-user:checked').count()==3
+        assert p.locator('.batch-user:checked').count()==2
         p.click('#loteUsers') # Teleférico: botão não cruza nem sobrepõe o contador.
         assert p.locator('#loteUsers').bounding_box()['x'] >= p.locator('#batchUsersCount').bounding_box()['x']+p.locator('#batchUsersCount').bounding_box()['width']
         p.click('[data-gestao=efetivo]')
@@ -892,6 +903,50 @@ def filtro_lote():
         assert p.evaluate('escritas===0 && document.documentElement.scrollWidth===innerWidth')
         p.close()
     print('Efetivo agrupado, ciclo Equipa/Teleférico/Todos e seleção individual OK')
+
+def lote_posicoes():
+    for role in ["chefe_turno","gestor"]:
+      for largura in [320,390,1280]:
+        p=init(role,largura,toque=largura<=390)
+        tab(p,'manage')
+        p.check('.batch-user[value=u1]')
+        p.check('.batch-move[value="1"]')
+        p.click('#loteUsers')
+        assert p.inner_text('#loteTipo')=='Posições'
+        assert not p.locator('.batch-user:checked,.batch-move:checked').count()
+        p.check('.batch-user[value=u1]')
+        p.check('.batch-user[value=u2]')
+        p.check('.batch-move[value="1"]')
+        p.check('.batch-move[value="2"]')
+        assert p.inner_text('#batchSubmit')=='Rever 4 registos'
+        assert p.inner_text('#loteManobras')=='2'
+        p.click('#batchSubmit')
+        p.wait_for_selector('#confirmModal:visible')
+        assert p.is_hidden('#posModal')
+        msg=p.inner_text('#confirmMsg')
+        for n in ["9101","9102"]:
+            for pos in ["Resgatador 1","Resgatador 2"]:
+                assert n+" ("+pos+")" in msg
+        assert "4 registos" in msg and "Progressão" not in msg
+        p.click('#confirmCancel')
+        assert p.evaluate('escritas===0')
+        p.click('#loteUsers')
+        assert p.inner_text('#loteUsers')=='Todos' and p.inner_text('#batchSubmit')=='Rever 1 registo'
+        p.click('#loteUsers')
+        assert p.inner_text('#loteUsers')=='Equipa' and p.inner_text('#batchSubmit')=='Rever 1 registo'
+        p.click('#loteUsers')
+        assert p.inner_text('#batchSubmit')=='Rever 4 registos'
+        p.click('#batchSubmit')
+        p.click('#confirmOk')
+        p.wait_for_selector('#gm.ok')
+        assert "1 duplicado" in p.inner_text('#gm') and p.evaluate('tables.registos.length===6')
+        assert p.evaluate('tables.registos.filter(r=>r.manobra_id==2).some(r=>r.user_id==="u2"&&r.posicao===2)')
+        assert not p.locator('.batch-user:checked,.batch-move:checked').count()
+        p.click('#loteUsers')
+        assert p.inner_text('#batchSubmit')=='Rever 1 registo'
+        assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
+        p.close()
+    print('Lotes separados: posições comuns, revisão direta, duplicados e rascunhos preservados OK')
 
 def prontidao_turno():
     for largura in [320,390,1280]:
@@ -1308,6 +1363,7 @@ def retoma_silenciosa():
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
     filtro_lote()
+    lote_posicoes()
     if os.environ.get("CID_ONLY_FILTRO"):
         assert not erros, erros
         browser.close()
@@ -1602,7 +1658,7 @@ with sync_playwright() as pw:
             assert not p.evaluate("calls.some(c=>c[0]==='auditoria')")
             tab(p, 'manage')
             assert p.locator('.batch-user').count() == 2
-            assert p.locator('#batchMoves .area-manobras h3').all_text_contents()==['Resgate com cordas','Teleférico']
+            assert p.locator('#batchMoves label:visible strong').all_text_contents()==['Progressão em corda']
             assert p.locator('#findMove optgroup').count()==2
             assert p.locator('#cf details[open]').count()==2
             for el in p.locator('#cf summary').all():
@@ -1624,24 +1680,31 @@ with sync_playwright() as pw:
                 p.click('#loteUsers')
             for box in p.locator('.batch-user:visible,.batch-move').all():
                 box.check()
-            assert 'Rever 3 registos' == p.inner_text('#batchSubmit')
-            assert 'Fora do dispositivo · 1' in p.inner_text('#batchPreview') and '1 operacional fora da equipa' in p.inner_text('#batchPreview')
+            assert 'Rever 2 registos' == p.inner_text('#batchSubmit')
+            assert '1 operacional fora da equipa' in p.inner_text('#batchPreview')
+            p.check('#customDateToggle')
+            p.fill('#customDate','2026-12-27')
+            for acao in ['Cancel','Ok']:
+                p.click('#batchSubmit')
+                p.wait_for_selector('#confirmModal:visible')
+                msg = p.inner_text('#confirmMsg')
+                assert '27/12/2026' in msg and 'Progressão em corda · 9101, 9102' in msg and "sem alterar a prontidão" in msg, msg
+                assert p.is_hidden('#posModal')
+                p.click('#confirm' + acao)
+                p.wait_for_timeout(230)
+                assert p.evaluate('tables.registos.length') == (3 if acao=='Cancel' else 5)
+            while p.inner_text('#loteUsers')!='Teleférico':
+                p.click('#loteUsers')
+            assert p.locator('.batch-user:visible').count()==1
+            p.check('.batch-user[value=u1]')
+            p.check('.batch-move[value="3"]')
             p.check('#customDateToggle')
             p.fill('#customDate','2026-12-27')
             p.click('#batchSubmit')
-            p.wait_for_selector('#posModal:visible')
-            assert '9101' in p.inner_text('#posModal')
-            p.click('#posModalClose')
-            assert p.evaluate('tables.registos.length') == 3
-            for acao in ['Cancel','Ok']:
-                p.click('#batchSubmit')
-                p.click('#posModal [data-pos="3"]')
-                p.wait_for_selector('#confirmModal:visible')
-                msg = p.inner_text('#confirmMsg')
-                assert '27/12/2026' in msg and '9101 (T)' in msg and 'Progressão em corda · 9101, 9102' in msg and "sem alterar a prontidão" in msg, msg
-                p.click('#confirm' + acao)
-                p.wait_for_timeout(230)
-                assert p.evaluate('tables.registos.length') == (3 if acao=='Cancel' else 6)
+            p.wait_for_selector('#confirmModal:visible')
+            assert p.is_hidden('#posModal') and '9101 (Terra)' in p.inner_text('#confirmMsg')
+            p.click('#confirmOk')
+            p.wait_for_function('tables.registos.length===6')
             assert p.evaluate('tables.registos.slice(-3).every(r=>r.realizado_em==="2026-12-27")')
         if role == 'operacional':
             assert p.locator('.tab:visible').count() == 2

@@ -4,7 +4,7 @@ import {segue,dispositivo,avisos,ordemNumero,separarCordas,filtrosLote,noFiltroL
 import {emCordas,emRT,porDefinir,estadoCordas,podeTreinar,membroCID} from "./prontidao.js";
 import { apresentarRelatorio } from "./relatorios.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
-import { situacaoHoje, prepararLote, contagem, excecoes, avisoPontuais } from "./registo.js";
+import { situacaoHoje, prepararLoteModo, posicoesLote, contagem, excecoes, avisoPontuais } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { montarPainel } from "./painel.js";
 import { inicioJanela, frequencias } from "./instrucao.js";
@@ -1121,7 +1121,6 @@ export const refreshManage = async (inicio=false,guarda=null) => {
   const sessao = state.user, token = ++tokens.manage;
   if (inicio) {
     M("gm","");
-    $("loteUsers").dataset.filtro="equipa";
     $("loteUsers").disabled=true;
     $("users").innerHTML=skList();
     $("gruposEfetivo").dataset.grupo="todos";
@@ -1163,17 +1162,26 @@ export const refreshManage = async (inicio=false,guarda=null) => {
   }
 };
 
+// Cada modalidade tem um rascunho próprio. A seleção de cordas não é
+// transportada para o teleférico nem vice-versa; Equipa/Todos partilham-na.
+const modoLote=()=> $("loteUsers").dataset.filtro==="teleferico"?"teleferico":"cordas";
+const chaveLote=x=>x.closest("[data-lote-area]").dataset.loteArea+":"+x.value;
 const renderBatch = () => {
-  const selecionados = selecaoLote();
-  const batchMoves = [...state.moves].sort(byName);
-  $("batchUsers").innerHTML = state.people.filter(p=>filtrosLote.some(f=>noFiltroLote(p,f))).sort(ordemNumero).map(p =>
-    `<label class="batch-choice" data-filtros="${filtrosLote.filter(f=>noFiltroLote(p,f)).join(" ")}"><input class="batch-user" type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${!emCordas(p) ? emRT(p)?'<small>Teleférico</small>':'<small>Treino pontual</small>' : ""}</label>`
-  ).join("") || '<p class="empty">Sem operacionais.</p>';
-  $("batchMoves").innerHTML = porArea(batchMoves,m =>
-    `<label class="batch-choice"><input class="batch-move" type="checkbox" value="${m.id}"><strong>${escape(m.nome)}</strong></label>`
-  ) || '<p class="empty">Sem manobras.</p>';
-  for (const [classe,lista] of [["batch-user",selecionados.pessoas],["batch-move",selecionados.manobras]]) {
-    for (const item of $("cf").querySelectorAll("."+classe)) item.checked=lista.includes(item.value);
+  const escolhas=id=>new Set([...$(id).querySelectorAll("input:checked")].map(chaveLote));
+  const pessoas=escolhas("batchUsers"),manobras=escolhas("batchMoves");
+  const ativos=[...state.people].sort(ordemNumero);
+  $("batchUsers").innerHTML = ["cordas","teleferico"].map(area=>ativos.filter(p=>area==="teleferico"?noFiltroLote(p,"teleferico"):noFiltroLote(p,"equipa")||noFiltroLote(p,"todos")).map(p =>
+    `<label class="batch-choice" data-lote-area="${area}" data-filtros="${filtrosLote.filter(f=>noFiltroLote(p,f)).join(" ")}"><input type="checkbox" value="${p.id}"><strong>${escape(p.numero_operacional || "—")}</strong>${area==="cordas"&&!emCordas(p)?'<small>Treino pontual</small>':""}</label>`
+  ).join("")).join("");
+  const cordas=[...state.moves].filter(m=>!isSpecialMove(m)&&m.ativo!==false).sort(byName);
+  const tele=state.moves.filter(m=>isSpecialMove(m)&&m.ativo!==false);
+  $("batchMoves").innerHTML = cordas.map(m=>
+    `<label class="batch-choice" data-lote-area="cordas"><input type="checkbox" value="${m.id}"><strong>${escape(m.nome)}</strong></label>`
+  ).join("")+(tele.length===1?posicoesLote.map(([n,nome])=>
+    `<label class="batch-choice" data-lote-area="teleferico"><input type="checkbox" value="${n}"><strong>${nome}</strong></label>`
+  ).join(""):"");
+  for (const [id,lista] of [["batchUsers",pessoas],["batchMoves",manobras]]) {
+    for (const item of $(id).querySelectorAll("input"))item.checked=lista.has(chaveLote(item));
   }
   aplicarFiltroLote();
   syncBatch();
@@ -1181,17 +1189,23 @@ const renderBatch = () => {
 
 const rotulosLote={equipa:"Equipa",teleferico:"Teleférico",todos:"Todos"};
 function aplicarFiltroLote(){
-  const filtro=$("loteUsers").dataset.filtro||"equipa";
-  for(const item of $("batchUsers").querySelectorAll("[data-filtros]"))
-    item.classList.toggle("lote-filtrado",!item.dataset.filtros.split(" ").includes(filtro));
-  const vazio=$("batchUsers").querySelector(".lote-vazio");
-  if(vazio)vazio.remove();
-  if(!$("batchUsers").querySelector("[data-filtros]:not(.lote-filtrado)")&&!$("batchUsers").querySelector(".empty")){
-    const msg=document.createElement("p");
-    msg.className="empty lote-vazio";
-    msg.textContent="Sem operacionais neste grupo.";
-    $("batchUsers").append(msg);
+  const filtro=$("loteUsers").dataset.filtro||"equipa", modo=modoLote();
+  for(const [id,classe] of [["batchUsers","batch-user"],["batchMoves","batch-move"]]){
+    const caixa=$(id);
+    for(const item of caixa.querySelectorAll("[data-lote-area]")){
+      const ativo=item.dataset.loteArea===modo;
+      item.querySelector("input").classList.toggle(classe,ativo);
+      item.classList.toggle("lote-filtrado",!ativo||(id==="batchUsers"&&!item.dataset.filtros.split(" ").includes(filtro)));
+    }
+    caixa.querySelector(".lote-vazio")?.remove();
+    if(!caixa.querySelector("[data-lote-area]:not(.lote-filtrado)")){
+      const msg=document.createElement("p");
+      msg.className="empty lote-vazio";
+      msg.textContent=id==="batchUsers"?"Sem operacionais neste grupo.":modo==="teleferico"?"Teleférico indisponível.":"Sem manobras de cordas.";
+      caixa.append(msg);
+    }
   }
+  $("loteTipo").textContent=modo==="teleferico"?"Posições":"Manobras";
   $("loteUsers").textContent=rotulosLote[filtro];
   const seguinte=filtrosLote[(filtrosLote.indexOf(filtro)+1)%filtrosLote.length];
   $("loteUsers").setAttribute("aria-label",`Filtro: ${rotulosLote[filtro]}. Mostrar ${rotulosLote[seguinte]}`);
@@ -1208,27 +1222,31 @@ export function cicloFiltroLote(){
 export const selecaoLote = () => {
   const ids = cl => [...$("cf").querySelectorAll(cl+":checked")].map(x=>x.value);
   const pessoas = ids(".batch-user"), manobras = ids(".batch-move");
-  return { pessoas, manobras, lote:prepararLote(state.people,state.moves,pessoas,manobras) };
+  const modo=modoLote();
+  return { pessoas, manobras, modo, lote:prepararLoteModo(state.people,state.moves,pessoas,manobras,modo) };
 };
 
 export const syncBatch = () => {
-  const { pessoas,manobras,lote } = selecaoLote();
+  const { pessoas,manobras,lote,modo } = selecaoLote();
+  const tele=modo==="teleferico";
   const n = pessoas.length, m = manobras.length, total = lote.pares.length;
-  const visiveis = $("batchUsers").querySelectorAll("[data-filtros]:not(.lote-filtrado) input");
+  const visiveis = $("batchUsers").querySelectorAll("[data-filtros]:not(.lote-filtrado) input.batch-user");
   const selecionadosVisiveis = [...visiveis].filter(x=>x.checked).length;
   const ocultos=n-selecionadosVisiveis;
   $("batchUsersCount").textContent = selecionadosVisiveis+" / "+visiveis.length;
   const extra=$("loteForaFiltro");
-  extra.classList.toggle("hide",!ocultos);
-  extra.textContent=ocultos ? `${ocultos} ${ocultos===1?"operacional selecionado":"operacionais selecionados"} noutro filtro · ${[...$("batchUsers").querySelectorAll(".lote-filtrado input:checked")].map(x=>x.nextElementSibling.textContent).join(", ")}` : "";
-  $("batchMovesCount").textContent = m+" / "+$("batchMoves").querySelectorAll("input").length;
+  const outro=$("cf").querySelector(`[data-lote-area]:not([data-lote-area="${modo}"]) input:checked`);
+  const textoOcultos=ocultos ? `${ocultos} ${ocultos===1?"operacional selecionado":"operacionais selecionados"} noutro filtro · ${[...$("batchUsers").querySelectorAll(".lote-filtrado input.batch-user:checked")].map(x=>x.nextElementSibling.textContent).join(", ")}` : "";
+  extra.classList.toggle("hide",!ocultos&&!outro);
+  extra.textContent=[textoOcultos,outro?`Seleção de ${tele?"cordas":"teleférico"} mantida separadamente.`:""].filter(Boolean).join(" · ");
+  $("batchMovesCount").textContent = m+" / "+$("batchMoves").querySelectorAll(".batch-move").length;
   $("loteUsers").disabled = !!$("gm").querySelector("[data-repetir-painel]");
   $("loteMoves").disabled = !m;
-  $("loteMoves").setAttribute("aria-label","Limpar manobras");
+  $("loteMoves").setAttribute("aria-label",tele?"Limpar posições":"Limpar manobras");
   $("lotePessoas").textContent = n;
   $("loteManobras").textContent = m;
   $("lotePessoas").nextElementSibling.textContent = n===1 ? "Operacional" : "Operacionais";
-  $("loteManobras").nextElementSibling.textContent = m===1 ? "Manobra" : "Manobras";
+  $("loteManobras").nextElementSibling.textContent = tele ? (m===1?"Posição":"Posições") : m===1 ? "Manobra" : "Manobras";
   const btn = $("batchSubmit"), nota = $("batchPreview");
   const hoje = localDateKey(), personalizada = $("customDateToggle").checked;
   const dia = personalizada ? $("customDate").value : hoje;
@@ -1242,7 +1260,7 @@ export const syncBatch = () => {
     aviso ? "Excluídos · "+aviso : "",avisoPontuais(lote),lote.alterado ? "Seleção desatualizada. Revê o lote." : ""].filter(Boolean).join(" · ");
   const resumo = $("loteResumo");
   resumo.replaceChildren();
-  for (const [seletor,titulo] of [[".batch-user","Operacionais"],[".batch-move","Manobras"]]) {
+  for (const [seletor,titulo] of [[".batch-user","Operacionais"],[".batch-move",tele?"Posições":"Manobras"]]) {
     const lista = [...$("cf").querySelectorAll(seletor+":checked")].map(x=>x.nextElementSibling.textContent);
     if (!lista.length) continue;
     const linha = document.createElement("p"), descricao = document.createElement("strong");
@@ -1250,11 +1268,19 @@ export const syncBatch = () => {
     linha.append(descricao,lista.join(seletor === ".batch-user" ? ", " : " · "));
     resumo.append(linha);
   }
-  if (!n && !m) resumo.textContent="Seleciona os operacionais e as manobras para preparar o lote.";
+  if (!n && !m) resumo.textContent=tele?"Seleciona os operacionais e as posições para preparar o lote.":"Seleciona os operacionais e as manobras para preparar o lote.";
   if (btn.classList.contains("busy")) return;
   btn.disabled = !!$("gm").querySelector("[data-repetir-painel]") || !total || lote.alterado || !dia || dia>hoje;
-  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? "Faltam manobras" : m ? "Falta o efetivo" : "Rever lote";
+  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? (tele?"Faltam posições":"Faltam manobras") : m ? "Falta o efetivo" : "Rever lote";
 };
+
+export function limparLoteGuardado(){
+  for(const x of $("cf").querySelectorAll(".batch-user,.batch-move"))x.checked=false;
+  if(!$("cf").querySelector("[data-lote-area] input:checked")){
+    $("customDateToggle").checked=false;
+    $("customDate").value="";
+  }
+}
 
 export const syncCustomDate = () => {
   const on = $("customDateToggle").checked;

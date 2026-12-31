@@ -68,3 +68,37 @@ test("A confirmação mostra apenas os números aplicáveis, o dia escolhido e a
   assert.match(texto,/Excluídos do lote/);
   assert.ok(!JSON.stringify(exclusivo).includes("posicao"));
 });
+
+test("Lote teleférico valida posições explícitas sem modais ou elementos fora do dispositivo",async()=>{
+  const {prepararLotePosicoes}=await import("../registo.js");
+  const a={id:"a",ativo:true,role:"operacional",turno_id:1,equipa_rt:true,equipa_cordas:false};
+  const b={...a,id:"b"};
+  const m={id:10,nome:"Resgate em Teleférico",especial:true,ativo:true};
+  const lote=prepararLotePosicoes([a,b],[m],new Map([["a",[1,2]],["b",[3,4]]]));
+  assert.deepEqual(lote.pares.map(({p,posicao})=>[p.id,posicao]),[["a",1],["a",2],["b",3],["b",4]]);
+  assert.equal(lote.alterado,false);
+  for(const selecoes of [new Map([["a",[1,1]]]),new Map([["a",[5]]]),new Map([["c",[1]]]),new Map([["b",[]]])]){
+    const invalido=prepararLotePosicoes([a,b],[m],selecoes);assert.ok(invalido.alterado);assert.equal(invalido.pares.length,0);
+  }
+  assert.ok(prepararLotePosicoes([{...a,equipa_rt:false}],[m],new Map([["a",[1]]])).alterado);
+  assert.ok(prepararLotePosicoes([a],[{...m,ativo:false}],new Map([["a",[1]]])).alterado);
+});
+
+test("Modo em lote: cada participante recebe todas as posições, sem misturar manobras de cordas",async()=>{
+ const {prepararLoteModo}=await import("../registo.js");
+ const a={id:"a",ativo:true,role:"operacional",turno_id:1,equipa_rt:true,equipa_cordas:true,tem_curso_cordas:true};
+ const b={...a,id:"b",equipa_cordas:false};
+ const c={...a,id:"c",equipa_rt:false};
+ const d={...a,id:"d",equipa_rt:false,equipa_cordas:false,tem_curso_cordas:false};
+ const m={id:1,nome:"Elevação",ativo:true},t={id:2,nome:"Teleférico",especial:true,ativo:true};
+ const ops=[a,b,c,d], moves=[m,t];
+ const tele=prepararLoteModo(ops,moves,["a","b"],["1","2"],"teleferico");
+ assert.deepEqual(tele.pares.map(({p,m,posicao})=>[p.id,m.id,posicao]),[["a",2,1],["a",2,2],["b",2,1],["b",2,2]]);
+ assert.ok(prepararLoteModo(ops,moves,["a","c"],["1"],"teleferico").alterado);
+ assert.ok(prepararLoteModo(ops,moves,["a","a"],["1"],"teleferico").alterado);
+ assert.ok(prepararLoteModo(ops,moves,["a"],["1","01"],"teleferico").alterado);
+ assert.equal(prepararLoteModo(ops,moves,["a"],[],"teleferico").pares.length,0);
+ assert.ok(prepararLoteModo(ops,moves,["a"],["2"],"cordas").alterado);
+ assert.ok(prepararLoteModo(ops,moves,["d"],["1"],"cordas").alterado);
+ assert.equal(prepararLoteModo(ops,moves,["a","c"],["1"],"cordas").pares.length,2);
+});

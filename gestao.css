@@ -219,7 +219,7 @@
 }
 
 /* Filtro em ciclo: nunca seleciona os elementos automaticamente. */
-#cf #batchUsers .lote-filtrado{display:none}
+#cf :is(#batchUsers,#batchMoves) .lote-filtrado{display:none}
 #loteForaFiltro{margin:0;padding:0 var(--g-pad) 12px;color:var(--blue);font-size:.8rem;overflow-wrap:anywhere}
 #cf .lote-grupo:has(#loteUsers) summary{padding-right:calc(var(--g-pad) + 99px)}
 #cf .lote-grupo:has(#loteUsers) summary .i:last-child{position:absolute;right:var(--g-pad)}

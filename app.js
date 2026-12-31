@@ -7,7 +7,7 @@ import {companhias,origem as companhiaAtual} from "./efetivo.js";
  */
 import { renderCordasManobras, limparCatalogo, ocupadoCatalogo } from "./catalogo.js";
 import { ligado } from "./resiliencia.js";
-import { contagem, situacaoHoje, prepararLote, resumoLote } from "./registo.js";
+import { contagem, situacaoHoje, prepararLoteModo, resumoLote } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
 import { diaSeguinte, inicioLisboa } from "./datas.js";
 import { state, tokens, flags, invalidateMoves, invalidatePeople, invalidateAllRegs, invalidateMyRegs } from "./state.js";
@@ -16,7 +16,7 @@ import {
   M, setBtnBusy, toast, applyLegend,
   isChief, isCordas, isChefeTurno, panelVisible, applicableMovesForUser, manterFoco, updateModalOverflow, repetir, syncBatch, selecaoLote,
   renderMine, renderTeam, abrirManobra, initManage, refreshManage, renderUsers, mostrarGestao, syncSelectionUI,
-  syncCustomDate, cicloFiltroLote,
+  syncCustomDate, cicloFiltroLote, limparLoteGuardado,
   openPasswordConfirm, closePasswordConfirm, verifyPasswordAndConfirm,
   openSimpleModal, closeSimpleModal, closeModals,
   loadFind, resetFind, updateOnlineStatus, rerenderMinePage,
@@ -404,7 +404,7 @@ const bindForms = () => {
     cicloFiltroLote();
   };
   $("loteMoves").onclick = () => {
-    for (const caixa of $("batchMoves").querySelectorAll("input")) caixa.checked=false;
+    for (const caixa of $("batchMoves").querySelectorAll(".batch-move")) caixa.checked=false;
     alterarLote();
   };
   $("cf").addEventListener("change", (e) => {
@@ -420,7 +420,7 @@ const bindForms = () => {
     const btn = $("batchSubmit");
     if (!sessao || btn.disabled || btn.classList.contains("busy")) return;
     if (!ligado()) { M("gm",semRede); $("gm").focus(); return; }
-    const {pessoas,manobras} = selecaoLote();
+    const {pessoas,manobras,modo} = selecaoLote();
     const hoje = !$("customDateToggle").checked;
     const dia = hoje ? localDateKey() : $("customDate").value;
     if (!dia || dia>localDateKey()) return M("gm","Escolhe uma data até hoje.");
@@ -431,13 +431,8 @@ const bindForms = () => {
     try {
       await Promise.all([loadSpecialAssignments(true),loadMoves(true)]);
       if (sessao!==state.user || !panelVisible("manage")) return;
-      const lote = prepararLote(state.people,state.moves,pessoas,manobras);
+      const lote = prepararLoteModo(state.people,state.moves,pessoas,manobras,modo);
       if (lote.alterado || !lote.pares.length) return M("gm","A seleção já não é válida. Atualiza a Gestão e revê as escolhas.");
-      for (const par of lote.pares) {
-        if (!isSpecialMove(par.m)) continue;
-        par.posicao = await openPosModal(`N.º ${par.p.numero_operacional} · ${formatDate(dia)}. Escolhe a posição para incluir na revisão.`);
-        if (!par.posicao || sessao!==state.user) return;
-      }
       const ok = await openConfirm({title:"Rever registos", message:resumoLote(lote,dia),confirmLabel:"Registar"});
       if (!ok || sessao!==state.user || !panelVisible("manage")) return;
       if (hoje && dia!==localDateKey()) return M("gm","O dia mudou. Revê a data e confirma de novo.");
@@ -452,7 +447,7 @@ const bindForms = () => {
       const texto = result.verificado ? formatDate(dia)+" · Todos os registos do lote foram confirmados no histórico." :
         formatDate(dia)+" · "+contagem(inserted)+(inserted===1?" guardado.":" guardados.")+
         (ignored ? ` ${ignored} duplicado${ignored===1?" ignorado.":"s ignorados."}` : "");
-      e.target.reset();
+      limparLoteGuardado();
       syncCustomDate();
       if (panelVisible("manage")) {
         const atualizado = await refreshManage();

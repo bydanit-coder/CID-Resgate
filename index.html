@@ -500,7 +500,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </div>
 <div class="surface lote-grupo">
 <details open>
-<summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 1.5 1.5 3-3M11 6h10M3 12l1.5 1.5 3-3M11 12h10M3 18l1.5 1.5 3-3M11 18h10"/></svg><span>Manobras</span><span class="g-conta" id="batchMovesCount">0 / 0</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+<summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 1.5 1.5 3-3M11 6h10M3 12l1.5 1.5 3-3M11 12h10M3 18l1.5 1.5 3-3M11 18h10"/></svg><span id="loteTipo">Manobras</span><span class="g-conta" id="batchMovesCount">0 / 0</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
 <div id="batchMoves" class="batch-list"></div>
 </details>
 <button type="button" class="g-link" id="loteMoves" disabled>Limpar</button>
@@ -802,7 +802,7 @@ details summary:hover { background: rgba(18,97,160,.05); }
 </ul>
 <h4>4. Gestão</h4>
 <ul>
-<li>Em <strong>Lote</strong>, escolhe os operacionais e as manobras. O filtro alterna entre <strong>Equipa</strong>, <strong>Teleférico</strong> e <strong>Todos</strong>. Seleciona sempre cada operacional individualmente. Para uma data anterior, toca em <strong>Alterar</strong>. Estes registos ficam assinalados na auditoria.</li>
+<li>Em <strong>Lote</strong>, escolhe os operacionais e as manobras. O filtro alterna entre <strong>Equipa</strong>, <strong>Teleférico</strong> e <strong>Todos</strong>. Seleciona sempre cada operacional individualmente. No Teleférico, assinala diretamente as posições: cada operacional selecionado recebe todas as posições assinaladas. Para uma data anterior, toca em <strong>Alterar</strong>. Estes registos ficam assinalados na auditoria.</li>
 <li>Ao rever o lote, indica as posições de Teleférico quando forem pedidas. Confirma a data, os números e as manobras antes de registar. Podes consultar as outras áreas da Gestão sem perder a seleção.</li>
 <li>Em <strong>Efetivo</strong>, ordena por número ou prontidão e abre uma ficha para ver a última prática de cada manobra e o histórico. O chefe de turno escolhe <strong>Integra</strong> ou <strong>Não integra</strong> na ficha. Filtra por <strong>Por definir</strong> para ver as decisões em falta. Os gestores apenas consultam as decisões. Os treinos de Cordas de quem está fora da equipa ficam no histórico sem alterar a prontidão. O RT da CID conta automaticamente para o teleférico. O chefe de turno pode gerir o acesso à Gestão e desativar contas. O histórico mantém-se. Só o Chefe das Cordas pode reativar a conta.</li>
 <li>Em <strong>Registos</strong>, combina operacional, manobra e data para pesquisar na tua equipa. A eliminação dos registos selecionados exige a palavra-passe.</li>
