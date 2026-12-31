@@ -444,7 +444,7 @@ const bindForms = () => {
       invalidateAllRegs(); invalidateMyRegs();
       if (result.error) return M("gm",result.error.message);
       const {inserted,ignored} = result;
-      const texto = result.verificado ? formatDate(dia)+" · Todos os registos do lote foram confirmados no histórico." :
+      const texto = result.verificado ? formatDate(dia)+" · Todos os registos coletivos foram confirmados no histórico." :
         formatDate(dia)+" · "+contagem(inserted)+(inserted===1?" guardado.":" guardados.")+
         (ignored ? ` ${ignored} duplicado${ignored===1?" ignorado.":"s ignorados."}` : "");
       limparLoteGuardado();

@@ -1257,7 +1257,7 @@ export const syncBatch = () => {
   nota.classList.toggle("hide",!(aviso || lote.pontuais || lote.alterado || personalizada));
   nota.classList.toggle("aviso",!!aviso || lote.alterado);
   nota.textContent = [personalizada ? (dia ? formatDate(dia) : "Escolhe a data") : "",
-    aviso ? "Excluídos · "+aviso : "",avisoPontuais(lote),lote.alterado ? "Seleção desatualizada. Revê o lote." : ""].filter(Boolean).join(" · ");
+    aviso ? "Excluídos · "+aviso : "",avisoPontuais(lote),lote.alterado ? "Seleção desatualizada. Revê a seleção." : ""].filter(Boolean).join(" · ");
   const resumo = $("loteResumo");
   resumo.replaceChildren();
   for (const [seletor,titulo] of [[".batch-user","Operacionais"],[".batch-move",tele?"Posições":"Manobras"]]) {
@@ -1268,10 +1268,10 @@ export const syncBatch = () => {
     linha.append(descricao,lista.join(seletor === ".batch-user" ? ", " : " · "));
     resumo.append(linha);
   }
-  if (!n && !m) resumo.textContent=tele?"Seleciona os operacionais e as posições para preparar o lote.":"Seleciona os operacionais e as manobras para preparar o lote.";
+  if (!n && !m) resumo.textContent=tele?"Seleciona os operacionais e as posições para preparar o registo.":"Seleciona os operacionais e as manobras para preparar o registo.";
   if (btn.classList.contains("busy")) return;
   btn.disabled = !!$("gm").querySelector("[data-repetir-painel]") || !total || lote.alterado || !dia || dia>hoje;
-  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? (tele?"Faltam posições":"Faltam manobras") : m ? "Falta o efetivo" : "Rever lote";
+  btn.textContent = total ? "Rever "+contagem(total) : n&&m ? "Sem pares aplicáveis" : n ? (tele?"Faltam posições":"Faltam manobras") : m ? "Falta o efetivo" : "Rever registos";
 };
 
 export function limparLoteGuardado(){

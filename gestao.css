@@ -232,3 +232,12 @@
  #cf .lote-grupo:has(#loteUsers) summary>.i:first-child{display:none}
  #cf .lote-grupo:has(#loteUsers) summary{gap:5px}
 }
+
+/* A designação abreviada tem espaço sem apertar Efetivo e Registos. */
+@media(max-width:555px){
+ #manage .g-nav{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr))}
+ #manage [data-gestao="cf"] .g-curto{white-space:nowrap}
+}
+@media(max-width:355px){
+ #manage [data-gestao="cf"]{font-size:.78rem;gap:4px}
+}

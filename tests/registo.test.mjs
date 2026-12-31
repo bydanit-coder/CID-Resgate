@@ -65,7 +65,7 @@ test("A confirmação mostra apenas os números aplicáveis, o dia escolhido e a
   assert.match(texto,/27\/12\/2026 · 3 registos/);
   assert.match(texto,/Elevação em corda · 9101, 9103\n/);
   assert.match(texto,/Teleférico · 9103 \(VE\)/);
-  assert.match(texto,/Excluídos do lote/);
+  assert.match(texto,/Excluídos do registo/);
   assert.ok(!JSON.stringify(exclusivo).includes("posicao"));
 });
 

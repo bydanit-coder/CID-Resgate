@@ -1383,8 +1383,46 @@ def area_pessoal():
     p.close()
     print('Área pessoal: título, navegação, manual, perfis e cinco larguras OK')
 
+def registo_coletivo():
+    for role in ["chefe_turno","gestor"]:
+      for largura in [320,355,390,555,556,768,1024,1280]:
+        p=init(role,largura,toque=largura<=390)
+        tab(p,'manage')
+        b=p.locator('[data-gestao="cf"]')
+        rotulo=b.locator('.g-curto' if largura<=555 else '.g-largo')
+        assert rotulo.is_visible()
+        assert rotulo.inner_text()==("Reg. coletivo" if largura<=555 else "Registo coletivo")
+        assert b.get_attribute("aria-label")=="Registo coletivo"
+        assert p.evaluate("document.documentElement.scrollWidth===innerWidth")
+        assert rotulo.evaluate("""e=>{const s=e.getBoundingClientRect(),r=e.closest('button').getBoundingClientRect(),i=e.closest('button').querySelector('.i').getBoundingClientRect();return s.left>=Math.max(r.left,i.right)-1&&s.right<=r.right+1&&s.top>=r.top-1&&s.bottom<=r.bottom+1}""")
+        assert p.get_attribute('#cf','aria-label')=='Registo coletivo'
+        assert p.inner_text('#batchSubmit')=='Rever registos'
+        p.check('.batch-user[value=u1]')
+        p.check('.batch-move[value="1"]')
+        assert p.inner_text('#batchSubmit')=='Rever 1 registo'
+        p.click('#loteUsers')
+        p.check('.batch-user[value=u1]')
+        p.check('.batch-move[value="1"]')
+        p.check('.batch-move[value="2"]')
+        assert p.inner_text('#batchSubmit')=='Rever 2 registos'
+        p.click('#batchSubmit')
+        p.wait_for_selector('#confirmModal:visible')
+        assert p.is_hidden('#posModal') and "2 registos" in p.inner_text('#confirmMsg')
+        p.click('#confirmCancel')
+        p.click('#manualBtn')
+        m=p.locator('#manualOperacionalModal:visible,#manualChefeModal:visible')
+        assert m.is_visible() and " Lote" not in m.inner_text()
+        assert p.evaluate('escritas===0')
+        p.close()
+    print('Registo coletivo: navegação, oito larguras, filtros, revisão e manual OK')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
+    registo_coletivo()
+    if os.environ.get("CID_ONLY_COLETIVO"):
+        assert not erros, erros
+        browser.close()
+        raise SystemExit(0)
     area_pessoal()
     if os.environ.get("CID_ONLY_AREA_PESSOAL"):
         assert not erros, erros

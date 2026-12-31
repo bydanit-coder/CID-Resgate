@@ -80,5 +80,5 @@ export function resumoLote(lote, data) {
   const linhas = [...grupos.values()].map(g=>g.nome+" · "+g.numeros.join(", "));
   const aviso = excecoes(lote);
   return [formatDate(data)+" · "+contagem(lote.pares.length),...linhas,avisoPontuais(lote),
-    aviso ? "Excluídos do lote\n"+aviso : "", "Os duplicados serão ignorados."].filter(Boolean).join("\n\n");
+    aviso ? "Excluídos do registo\n"+aviso : "", "Os duplicados serão ignorados."].filter(Boolean).join("\n\n");
 }
