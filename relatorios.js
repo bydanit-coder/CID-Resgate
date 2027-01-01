@@ -1,84 +1,554 @@
-import { escape as esc, formatDate as data } from "./utils.js";
-import { corIndice, percentagem as pct } from "./prontidao.js";
-import { nomePosicao } from "./instrucao.js";
+import { escape as e, formatDate as data } from "./utils.js";
 
-const paleta=["var(--blue)","var(--green)","var(--yellow)","var(--red)"];
-const indicador=v=>`<span class="ra-pct" data-cor="${corIndice(v)}">${pct(v)}</span>`;
-const tabela=(cols,linhas,id="")=>`<table class="indices" data-quadro="${id}">
-  <thead><tr>${cols.map(c=>`<th scope="col">${c}</th>`).join("")}</tr></thead>
-  <tbody>${linhas.map(([titulo,...dados])=>`<tr><th scope="row">${titulo}</th>${dados.map(d=>`<td>${d}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-const secao=(titulo,conteudo,nota="")=>`<section class="ra-bloco"><h3>${titulo}</h3>${nota?`<p>${nota}</p>`:""}${conteudo}</section>`;
-const quadros=(r,campo)=>tabela(["Turno","Índice","Elegíveis","V","A","R","P"],r.per.map(l=>{
-  const m=l[campo];
-  return [esc(l.t.nome),indicador(m.valor),m.elegiveis,...["g","y","r","k"].map(c=>m.varp[c])];
-}),campo);
+import { origem, estados } from "./efetivo.js";
+import { motivos, integral } from "./balanco.js";
 
-function tendencia(r,intervalo,turno) {
-  const cortes=intervalo.cortes;
-  const linhas=[{name:turno||"Companhia",values:r.evolucao.map(c=>c.pct),color:"var(--ink)"}];
-  if (!turno) linhas.push(...r.series.map((s,i)=>({...s,color:paleta[i%paleta.length]})));
-  if (!linhas.some(l=>l.values.some(v=>v!=null))) return "<p>Sem elegíveis nas datas de corte.</p>";
-  const x=i=>36+478*i/(cortes.length-1), y=v=>140-1.22*v;
-  const f=(i,v)=>x(i)+" "+y(v);
-  const tracos=linhas.map((l,k)=>{
-    let d="",pontos="";
-    l.values.forEach((v,i)=>{
-      if(v==null) return;
-      d+=(l.values[i-1]==null?"M":"L")+f(i,v);
-      pontos+=`<circle cx="${x(i)}" cy="${y(v)}" r="${k?2.6:3.9}" fill="${l.color}"><title>${esc(l.name)} · ${cortes[i].label} · ${pct(v)}</title></circle>`;
-    });
-    return `<path d="${d}" stroke="${l.color}" stroke-width="${k?2:3}" ${k?'stroke-dasharray="6 3"':""} fill="none"/>${pontos}`;
-  }).reverse().join("");
-  const grelha=[0,25,50,75,100].map(v=>`<path stroke="var(--line)" d="M33 ${y(v)}H519"/><text x="27" y="${y(v)+4}" text-anchor="end">${v}</text>`).join("");
-  const eixo=cortes.map((c,i)=>cortes.length<6||!i||i%2===1&&i>1?`<text x="${x(i)}" y="163" text-anchor="middle">${c.label}</text>`:"").join("");
-  return `<div class="ra-grafico"><svg viewBox="0 0 542 172" role="img" aria-label="Prontidão em percentagem por data de fecho. Valores na tabela de evolução.">
-    <g fill="var(--sub)" font-size="13">${grelha}${eixo}</g>${tracos}</svg>
-    <div class="ra-legenda">${linhas.map(l=>`<span><i style="background:${l.color}"></i>${esc(l.name)}</span>`).join("")}</div></div>
-    <details class="ra-pormenor"><summary>Consultar valores por data</summary>
-      ${tabela(["Data",...linhas.map(l=>esc(l.name))],cortes.map((c,i)=>[data(c.key)+(r.evolucao[i].estimado?" *":""),...linhas.map(l=>pct(l.values[i]))]))}
-    </details>`;
+const pos = ["Resgatador 1", "Resgatador 2", "Terra", "VE"];
+const meses =
+  "Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro Outubro Novembro Dezembro".split(" ");
+const mes = (d) => meses[+d.slice(5, 7) - 1];
+const pct = (v, ok = true) => (!ok ? "N/D" : v == null ? "—" : v.toFixed(1).replace(".", ",") + "%");
+const pp = (v) =>
+  v == null
+    ? "N/D"
+    : (v >= 0.05 ? "+" : "") + (Math.abs(v) < 0.05 ? 0 : v).toFixed(1).replace(".", ",") + " p.p.";
+const ratio = (x, n, ok = true) => (!ok ? "N/D" : n ? x + "/" + n : "—");
+const h = (t) => "<h3>" + t + "</h3>";
+const nota = (t) => '<p class="rp-sub">' + t + "</p>";
+const destaque = (titulo, t) => '<div class="rp-contexto"><b>' + titulo + "</b><p>" + t + "</p></div>";
+const info = (t, v) => '<details class="rp-interno"><summary>' + t + "</summary>" + v + "</details>";
+const linhas = (
+  c,
+  l,
+  id = "",
+) => `<div class="rp-scroll" tabindex="0" role="region" aria-label="${e(c[0])}"><table data-quadro="${id}">
+<thead><tr>${c.map((x) => '<th scope="col">' + x + "</th>").join("")}</tr></thead><tbody>${l.map(([a, ...b]) => '<tr><th scope="row">' + a + "</th>" + b.map((x) => "<td>" + x + "</td>").join("") + "</tr>").join("")}</tbody></table></div>`;
+const numero = (p) => e(p?.numero_operacional || "Sem n.º");
+const cobertura = (x) => ratio(x.recentes, x.n);
+const kpi = (l, v, b) => `<div><span>${l}</span><strong>${v}</strong><small>${b}</small></div>`;
+const estadoMes = (m) =>
+  m.conflito
+    ? "Rever fecho"
+    : m.incerto
+      ? "Parcial"
+      : !m.completo
+        ? "Em curso"
+        : m.nota?.estado === "suspenso"
+          ? "Suspensão"
+          : m.nota?.estado === "sem_treino"
+            ? "Sem treino"
+            : m.nota?.estado === "condicionado"
+              ? "Condicionado"
+              : m.atividade.n
+                ? "Com prática"
+                : "Por confirmar";
+
+export function contexto(r, n) {
+  const { meses, grupos, parciais, f } = r;
+  const motivo = motivos[n.motivo];
+  let titulo = "Atividade registada",
+    texto = "";
+  if (!r.atual.conhecido) {
+    const cond = r.meses.filter((m) => m.nota?.estado === "condicionado" && m.nota.motivo === "operacional");
+    const texto =
+      (motivo ? e(motivo) + ". " : "") +
+      (cond.length
+        ? "Meses com condicionamentos operacionais comunicados pela chefia · " +
+          cond.map((m) => mes(m.inicio).toLowerCase()).join(", ") +
+          ". "
+        : "");
+    return destaque(
+      "Enquadramento do período",
+      texto + e(n.texto || "O histórico disponível permite apenas uma leitura parcial da atividade."),
+    );
+  }
+  if (f.anual) {
+    const validos = meses.filter((m) => m.completo && !m.incerto);
+    const c = validos.filter((m) => !m.conflito && integral(m.nota));
+    const inc = validos.filter((m) => !m.atividade.n && !integral(m.nota));
+    const oper = validos.filter((m) => !m.conflito && m.nota?.motivo === "operacional");
+    const lista = (arr) => new Intl.ListFormat("pt-PT").format(arr.map((x) => mes(x.inicio).toLowerCase()));
+    titulo = "Enquadramento do ano";
+    texto = `Meses completos com prática documentada · ${validos.filter((m) => m.atividade.n).length} em ${validos.length}. `;
+    if (c.length) texto += "A chefia confirmou que não houve instrução em " + lista(c) + ". ";
+    if (oper.length) texto += "O serviço operacional condicionou a instrução em " + lista(oper) + ". ";
+    if (inc.length) texto += "Falta confirmar a atividade de " + lista(inc) + ". ";
+    if (meses.some((m) => m.conflito)) texto += "Há fechos mensais a rever após correções. ";
+    if (meses.length > validos.length) texto += "Os meses parciais ficam fora desta contagem. ";
+    if (motivo) texto += "Enquadramento anual · " + e(motivo) + ". ";
+  } else if (integral(n) && r.podeSuspender) {
+    titulo = n.estado === "suspenso" ? "Instrução suspensa" : "Sem instrução no mês";
+    texto = motivo
+      ? e(motivo) + ". "
+      : n.estado === "suspenso"
+        ? "Motivo por indicar. "
+        : "A chefia confirmou que não se realizou instrução. ";
+  } else {
+    if (n.estado === "condicionado") {
+      titulo = "Instrução condicionada";
+      texto = e(motivo || "Motivo por indicar") + ". ";
+    }
+    if (parciais) texto += "Só se apresenta a atividade com vínculo comprovado. ";
+    else if (!grupos[3].n) {
+      if (!motivo) titulo = "Sem prática registada";
+      texto +=
+        "Não há registos de prática no âmbito selecionado. É necessário confirmar se a instrução se realizou. ";
+    } else if (!motivo)
+      texto +=
+        "Os dias de prática e os participantes são contados uma vez no total, mesmo quando houve várias manobras. ";
+  }
+  return destaque(titulo, texto + e(n.texto));
 }
 
-export function apresentarRelatorio(r,intervalo,referencia,chefe,turno="") {
-  const {inicio,fim}=intervalo;
-  const titulo=turno||"Companhia", anterior=r.evolucao.at(-2);
-  const dif=r.geral.pct!=null && anterior?.pct!=null?r.geral.pct-anterior.pct:null;
-  const variacao=r.geral.pct==null?"Sem elegíveis no fecho":dif==null?"Sem período anterior comparável":
-    `${dif===0?"Sem variação":(dif>0?"+":"")+dif+" p.p."} face a ${data(anterior.key)}${anterior.estimado?" *":""}`;
-  const kpi=(l,v)=>`<div><strong>${v}</strong><small>${l}</small></div>`;
-  const numero=p=>`N.º ${esc(p.numero_operacional||"—")} · ${esc(r.per.find(l=>l.t.id===p.turno_id)?.t.nome||"T"+p.turno_id)}`;
-  const lista=(arr,fn)=>`<div class="ra-lista">${arr.map(x=>`<span>${fn(x)}</span>`).join("")}</div>`;
-  const atividade=r.atividade.map(t=>[esc(t.nome),t.dias,t.participantes,t.n]);
-  if(!turno) atividade.push(["Companhia",r.atividadeTotal.dias,r.atividadeTotal.participantes,r.totalAct]);
-  const abertura=`<header class="ra-capa"><div><b>Prontidão e instrução · ${esc(titulo)}</b><span>${data(inicio)} a ${data(fim)}</span></div>
-     <small>Emitido em ${data(referencia)} · ${esc(chefe)}</small></header>
-    <div class="indicadores">${kpi("Prontidão",pct(r.geral.valor))}${kpi("Elegíveis",r.geral.elegiveis)}${kpi("Registos",r.totalAct)}${kpi("Teleférico",pct(r.rt.valor))}</div>
-    <p class="ra-variacao">${variacao} · Cordas ${pct(r.rc.valor)} · ${r.geral.total?pct(100*r.geral.g/r.geral.total)+" das avaliações a verde":"Sem avaliações"}</p>
-    ${r.estimado?`<p class="nota-historico">* Histórico parcial. Há estimativas ${[r.fechoEstimado?"na prontidão de fecho":"",r.atividadeEstimada?"na atividade":"",r.evolucao.some(x=>x.estimado)?"na evolução":""].filter(Boolean).join(" e ")}. Nos dias sem histórico completo usámos a informação disponível.</p>`:""}`;
-  const alertas=[
-    secao("Prontidão inferior a 50% · "+r.risco.length,
-      r.risco.length?lista(r.risco,x=>numero(x.p)+" "+indicador(x.valor)):"<p>Sem casos no fecho.</p>"),
-    secao("Sem treino no período · "+r.semTreino.length,
-      r.semTreino.length?lista(r.semTreino,numero):"<p>Sem casos no fecho.</p>",
-      "Elegíveis no fecho sem registos neste período"+(turno?" neste turno.":" na Companhia.")),
-    secao("Validade dos cursos · "+r.cursos.length,
-      r.cursos.length?tabela(["Operacional","Curso","Válido até","Estado"],r.cursos.map(x=>[numero(x.p),x.tipo,data(x.fim),
-        x.caducado?'<span class="ra-atraso">Caducado</span>':x.fim===fim?"Último dia":"A renovar"])):"<p>Sem prazos a assinalar.</p>",
-      `Cursos com data conhecida já caducados ou a terminar até ${data(r.ate)} (90 dias após o fecho). O RA substitui o RU nesta lista.`)
-  ].join("");
-  const atividadeHtml=secao("Atividade no período",tabela(["Âmbito","Dias","Participantes","Registos"],atividade,"atividade")+
-    `<small>Cada posição conta uma vez no turno do dia do treino. Os dias e os participantes contam uma única vez por linha. Só entram registos existentes na emissão.</small>
-    ${r.semVinculo?`<p>Registos sem vínculo identificável na Companhia, excluídos da atividade · ${r.semVinculo}</p>`:""}`);
-  const manobras=secao("Resgate com cordas · "+pct(r.rc.valor),
-    quadros(r,"rc")+
-    `<h4>Manobras por número de operacionais a vermelho ou preto</h4>${r.manobras.length?tabela(["Manobra","Índice","R + P","Sem registo"],r.manobras.map(x=>[esc(x.m.nome),indicador(x.valor),x.n?x.bad+" / "+x.n:"—",x.n?x.sem:"—"]),"cordas"):"<p>Sem manobras ativas.</p>"}
-    <small>R + P mostra os casos a vermelho ou preto sobre os elegíveis. Inclui quem nunca registou a manobra até ao fecho.</small>`);
-  const posicoes=secao("Teleférico · "+pct(r.rt.valor),quadros(r,"rt")+
-    (r.rt.elegiveis?`<h4>Prática por posição</h4>${tabela(["Posição","Com registo","≥ 6 meses","Sem registo"],r.posicoesRT.map(x=>[nomePosicao(x.n),x.total-x.sem.length,x.antigas,x.sem.length]),"posicoes")}
-      <small>A posição 1 vale 50%. As posições 2, T e VE dividem o restante. A coluna de antiguidade conta apenas as últimas práticas com seis ou mais meses completos.</small>`:"<p>Sem elegíveis para Teleférico.</p>"));
-  return `<article class="relatorio" data-inicio="${inicio}" data-fim="${fim}">${abertura}<div class="ra-dupla">
-    ${secao("Prontidão por turno",quadros(r,"m")+`<small>V, A, R e P indicam operacionais a verde, amarelo, vermelho e preto. Cada elegível tem o mesmo peso. Externos excluídos. O traço indica ausência de elegíveis.</small>`)}
-    ${atividadeHtml}</div>${secao("Evolução · "+(intervalo.cortes.length===12?"12 meses":"5 anos"),tendencia(r,intervalo,turno))}
-    <div class="ra-acompanhamento">${alertas}</div>${manobras}${posicoes}
-    <section class="ra-bloco ra-observacoes"><h3>Observações</h3><div></div><p>O Chefe das Cordas</p></section></article>`;
+function orientar(r) {
+  const { atual, manobras, grelha, prazos, pendentes, parciais } = r;
+  const itens = [];
+  if (parciais || !atual.conhecido)
+    itens.push([
+      "Confirmar a cobertura histórica",
+      "Conferir as datas e a composição das equipas antes de estabelecer metas comparativas.",
+    ]);
+  const recorrente =
+    r.f.anual &&
+    [...manobras].filter((x) => x.persistentes > 0).sort((a, b) => b.persistentes - a.persistentes)[0];
+  const m = recorrente || manobras.find((x) => x.antigas);
+  if (m) {
+    const t = m.alvos[0];
+    itens.push([
+      "Cordas · " + e(m.m.nome),
+      recorrente
+        ? `${m.persistentes} elementos chegaram aos quatro fechos trimestrais com a última prática há pelo menos seis meses. Prever um ciclo de revisão no próximo trimestre, com datas alternativas para acomodar o serviço.`
+        : `Última prática há pelo menos seis meses para ${m.antigas} de ${m.n} elementos. ${t ? "Propor a retoma em " + e(t.t.nome) + " (" + t.n + " de " + t.total + "), na primeira oportunidade operacional." : ""}`,
+    ]);
+  } else if (pendentes)
+    itens.push([
+      "Cordas · confirmar participação",
+      `Os chefes de turno têm ${pendentes} decisões de inclusão por registar.`,
+    ]);
+  const lacuna = grelha
+    .flatMap((g) => g.pos.map((v, i) => ({ ...v, i, nome: g.nome })))
+    .filter((x) => x.n > x.recentes)
+    .sort((a, b) => a.recentes / a.n - b.recentes / b.n || a.i - b.i || b.n - a.n)[0];
+  if (lacuna)
+    itens.push([
+      "Teleférico · " + pos[lacuna.i],
+      `${e(lacuna.nome)} · ${lacuna.recentes} de ${lacuna.n} com prática documentada nos últimos 90 dias. Confirmar os registos e diversificar a rotação na próxima instrução.`,
+    ]);
+  if (prazos[4] || prazos[0] || prazos[5])
+    itens.push([
+      "Formação · acompanhamento",
+      r.f.anual && r.renovacoes && !parciais
+        ? `Revalidações concluídas com atraso · ${r.renovacoes.tarde}. Por concluir · ${r.renovacoes.pendente}. Reservar vagas para os ${prazos[0] + prazos[1] + prazos[2]} cursos que atingem o prazo nos próximos 90 dias.`
+        : `Cursos caducados · ${prazos[4]}. Com termo até 30 dias · ${prazos[0]}. Datas por confirmar · ${prazos[5]}. Rever os processos com o Chefe das Cordas.`,
+    ]);
+  if (!itens.length)
+    itens.push([
+      "Planeamento da instrução",
+      "Rever os registos com os chefes de turno e programar a próxima rotação em função da disponibilidade operacional.",
+    ]);
+  return (
+    h(r.f.anual ? "Prioridades para o próximo ciclo de instrução" : "Propostas para o mês seguinte") +
+    itens
+      .slice(0, 3)
+      .map(([k, v], i) => `<div class="rp-proposta"><i>0${i + 1}</i><div><b>${k}</b><p>${v}</p></div></div>`)
+      .join("")
+  );
+}
+
+function evolucao(r) {
+  const { meses, delta, estavel, mesmos, f } = r;
+  const dif =
+    delta == null
+      ? "Sem dois fechos comparáveis."
+      : `Variação de ${pp(delta)} ${f.anual ? "desde janeiro" : "face ao mês anterior"}. ` +
+        (estavel == null
+          ? "Sem grupo comum comparável."
+          : `Para os mesmos ${mesmos} operacionais, com as mesmas manobras aplicáveis, a variação foi de ${pp(estavel)}`);
+  if (!f.anual) return nota(dif);
+  return (
+    h("Evolução da prontidão documentada") +
+    `<div class="rp-grafico">${meses.map(({ fecho: x, inicio, completo }) => `<div><strong>${x.geral.valor == null ? pct(null, x.conhecido) : Math.round(x.geral.valor)}</strong><i style="height:${x.geral.valor == null ? 0 : Math.max(1, x.geral.valor * 0.75)}px"></i><span>${mes(inicio).slice(0, 3)}${completo ? "" : "*"}</span></div>`).join("")}</div>` +
+    nota("Percentagem em cada fecho. " + dif + (r.aberto ? " * Período em curso." : ""))
+  );
+}
+function sintese(r, n) {
+  const { atual: x, f, grupos: g, parciais } = r,
+    ok = x.conhecido;
+  const ind = (l, b) => kpi(l, pct(b.valor, ok), ok ? b.elegiveis + " elegíveis" : "Histórico insuficiente");
+  const linhasGrupo = g
+    .slice(0, f.turno ? 4 : 5)
+    .map((b, i) => [
+      [
+        "Cordas · equipa",
+        "Teleférico · CID",
+        "Fora das equipas",
+        "Total CID",
+        "Teleférico · outras companhias",
+      ][i],
+      ...[b.pessoas, b.dias, b.n].map((v) => (parciais && !v ? "N/D" : v)),
+    ]);
+  const detalhe = info(
+    "Atividade por turno e origem",
+    linhas(
+      ["Âmbito", "Pessoas", "Dias", "Registos"],
+      [
+        ...r.turnos.map((y) => [e(y.t.nome), y.atividade.pessoas, y.atividade.dias, y.atividade.n]),
+        ...linhasGrupo,
+      ],
+      "atividade",
+    ) +
+      nota(
+        "As transferências podem fazer a mesma pessoa aparecer em mais de um turno. Registos introduzidos após o fim do período · " +
+          r.retroativos +
+          ".",
+      ),
+  );
+  return (
+    `<div class="rp-kpis">${ind("Prontidão geral", x.geral)}${ind("Cordas", x.rc)}${ind("Teleférico CID", x.rt)}${kpi("Participantes CID", parciais && !g[3].n ? "N/D" : g[3].pessoas, parciais ? "cobertura parcial" : g[3].dias + " dias com prática")}</div>` +
+    contexto(r, n) +
+    evolucao(r) +
+    (!f.anual
+      ? h("Participação na instrução") +
+        linhas(["Âmbito", "Pessoas", "Dias", "Registos"], linhasGrupo) +
+        nota("Cada posição ou manobra é um registo individual. O número de sessões não está disponível.")
+      : "") +
+    detalhe +
+    orientar(r) +
+    nota(
+      "A prontidão mede a atualidade da prática registada. A disponibilidade para o serviço e a aptidão operacional exigem avaliação própria.",
+    ) +
+    (parciais
+      ? nota(
+          "Histórico parcial · " +
+            r.porAtribuir +
+            " registos em " +
+            r.diasPorAtribuir +
+            " dias sem atribuição segura na base. N/D indica informação insuficiente.",
+        )
+      : "")
+  );
+}
+
+function cordas(r) {
+  const { atual: x, f, manobras, turnos, parciais } = r;
+  const turno = linhas(
+    ["Turno", "Índice geral", "Cordas", "Equipa", "Com prática em 90 dias"],
+    turnos.map((y) => [
+      e(y.t.nome),
+      pct(y.geral.valor),
+      pct(y.rc.valor),
+      y.rc.elegiveis,
+      ratio(y.comPratica, y.rc.elegiveis),
+    ]),
+    "m",
+  );
+  const quadro = (ms) =>
+    linhas(
+      ["Manobra", "Participantes", "≥ 6 meses", "Sem registo", ...(f.anual ? ["Persistentes"] : [])],
+      ms.map((z) => [
+        e(z.m.nome),
+        parciais ? "N/D" : z.participantes,
+        ratio(z.antigas, z.n),
+        z.sem,
+        ...(f.anual ? [z.persistentes ?? "N/D"] : []),
+      ]),
+      "cordas",
+    );
+  const cont = r.continuidade.filter((y) => y.completos);
+  const total = cont.reduce((s, y) => s + y.completos, 0);
+  const obs = cont.reduce((s, y) => s + y.praticou, 0);
+  const condicionados = r.meses.filter((m) => m.suspenso).reduce((s, m) => s + m.membrosCompletos, 0);
+  const antigos = r.fichas.filter((f) => f.ultima && !f.recente).length;
+  const sem = r.fichas.filter((f) => !f.ultima).length;
+  const comTreino = r.manobras.filter((m) => m.participantes).length;
+  const baixas = [...manobras].sort((a, b) => a.participantes - b.participantes || b.antigas - a.antigas);
+  const min = baixas[0]?.participantes,
+    iguais = baixas.filter((m) => m.participantes === min);
+  const coberturaRC =
+    h("Alcance da instrução") +
+    (parciais
+      ? ""
+      : nota(
+          `Das ${manobras.length} manobras ativas no fecho, ${comTreino} tiveram prática registada pela equipa.` +
+            (comTreino
+              ? ` Menor participação · ${e(iguais[0].m.nome)}${iguais.length > 1 ? " e mais " + (iguais.length - 1) + " com o mesmo valor" : ""} (${min} ${min === 1 ? "participante" : "participantes"}).`
+              : ""),
+        )) +
+    nota(
+      `Equipa no fecho · ${antigos} com última prática anterior à janela de 90 dias e ${sem} sem qualquer prática documentada em Cordas. Confirmar o histórico antes de planear a retoma.`,
+    );
+  const continuidade = f.anual
+    ? destaque(
+        "Regularidade da instrução",
+        parciais || !total
+          ? "Não há meses completos suficientes para avaliar a continuidade."
+          : `Em ${obs} de ${total} meses individuais completos em equipa houve prática registada. Cada mês completo de cada elemento conta uma vez.${condicionados ? " Destes, " + condicionados + " coincidiram com suspensão por compromissos operacionais." : ""}`,
+      )
+    : "";
+  const detalhes =
+    info(
+      "Consultar todas as manobras · " + manobras.length,
+      quadro(manobras) +
+        manobras
+          .map((z) =>
+            info(
+              e(z.m.nome),
+              linhas(
+                ["N.º", "Turno", "Última prática"],
+                z.casos.map((c) => [
+                  numero(c.p),
+                  "T" + e(c.p.turno_id),
+                  c.data ? data(c.data) : "Sem registo",
+                ]),
+              ),
+            ),
+          )
+          .join(""),
+    ) +
+    info(
+      "Acompanhamento individual · Cordas",
+      linhas(
+        ["N.º", "Turno", "Última prática", "≥ 6 meses", "Sem registo"],
+        r.fichas.map((z) => [numero(z.p), "T" + e(z.p.turno_id), data(z.ultima), z.antigas, z.sem]),
+      ),
+    ) +
+    (f.anual
+      ? info(
+          "Continuidade por operacional",
+          linhas(
+            ["N.º", "Com prática", "Completos", "Parciais"],
+            r.continuidade.map((y) => [numero(y.p), y.praticou, y.completos, y.parciais]),
+          ),
+        )
+      : "");
+  return (
+    destaque(
+      "Participação na equipa de Cordas",
+      parciais
+        ? "Histórico insuficiente para calcular uma taxa de participação."
+        : !r.integrantes
+          ? "Sem elementos na equipa durante o período."
+          : `${r.grupos[0].pessoas} de ${r.integrantes} operacionais treinaram enquanto integravam a equipa. Incluem-se entradas e saídas no período. No fecho, a equipa tinha ${x.rc.elegiveis} elementos.`,
+    ) +
+    (x.conhecido
+      ? h("Situação no fecho por turno") +
+        turno +
+        nota(
+          "A cobertura a 90 dias considera pelo menos uma manobra de Cordas. Decisões de inclusão por registar · " +
+            r.pendentes +
+            ".",
+        )
+      : "") +
+    (x.conhecido && x.rc.elegiveis
+      ? h("Manobras a acompanhar") +
+        quadro(manobras.slice(0, 4)) +
+        nota(
+          "A ordenação privilegia o número de elementos com última prática conhecida há seis ou mais meses. Os casos sem registo ficam separados." +
+            (f.anual
+              ? " Persistentes são os mesmos elementos nessa condição nos quatro fechos trimestrais."
+              : ""),
+        ) +
+        coberturaRC +
+        continuidade +
+        detalhes
+      : destaque(
+          x.conhecido ? "Sem elegíveis no fecho" : "Histórico insuficiente",
+          "Os indicadores por manobra dependem da composição documentada da equipa.",
+        )) +
+    (f.anual
+      ? info(
+          "Doze meses · valores e enquadramento",
+          linhas(
+            ["Mês", "Geral", "Cordas", "Teleférico", "Pessoas CID", "Situação"],
+            r.meses.map((m) => [
+              mes(m.inicio),
+              ...[m.fecho.geral, m.fecho.rc, m.fecho.rt].map((z) => pct(z.valor, m.fecho.conhecido)),
+              m.incerto ? "N/D" : m.atividade.pessoas,
+              estadoMes(m),
+            ]),
+          ),
+        )
+      : "") +
+    nota(
+      "Cada elegível tem o mesmo peso na média geral. A prática sem registo vale zero no índice documental. O traço indica ausência de elegíveis.",
+    )
+  );
+}
+
+function tele(r) {
+  const { atual: x, f, grelha, internas, outras, formacao, renovacoes: s, prazos: b } = r;
+  if (!x.conhecido)
+    return (
+      destaque(
+        "Histórico insuficiente",
+        "O enquadramento das fichas e das qualificações à data de fecho não está documentado. Não é possível apurar a cobertura nem a validade dos cursos.",
+      ) + nota("Composição disponível desde " + data(f.desde) + ".")
+    );
+  const grelhaRT = (zs) =>
+    linhas(
+      ["Âmbito", "Resg. 1", "Resg. 2", "Terra", "VE"],
+      zs.map((z) => [e(z.nome), ...z.pos.map(cobertura)]),
+      "rt",
+    );
+  const n = formacao.length;
+  const form = (ls) => [
+    ls.length,
+    ls.filter((z) => z.classe < 4).length,
+    ...[4, 5].map((i) => ls.filter((z) => z.classe === i).length),
+  ];
+  const posicoes = info(
+    "Prática por posição e operacional",
+    linhas(
+      ["Posição CID", "Em 90 dias", "≥ 6 meses", "Sem registo"],
+      internas.map((z, i) => [pos[i], z.recentes, z.antigas, z.sem]),
+      "posicoes",
+    ) +
+      linhas(
+        ["N.º", "Origem", ...pos],
+        r.dispositivo.map((z) => [
+          numero(z.p),
+          z.p.role === "externo" ? e(origem(z.p)) : "T" + e(z.p.turno_id),
+          ...z.pos.map((y) => data(y.data)),
+        ]),
+      ) +
+      (r.origens.length ? grelhaRT(r.origens) : ""),
+  );
+  const ag = formacao.filter(
+    (z) => z.classe === 0 && z.estado === "agendado" && z.prevista >= f.fim && z.prevista <= z.fim,
+  ).length;
+  return (
+    h("Teleférico · cobertura nos últimos 90 dias") +
+    grelhaRT([
+      ...grelha,
+      ...(f.turno
+        ? []
+        : [
+            { nome: "Total CID", pos: internas },
+            { nome: "Outras companhias", pos: outras },
+          ]),
+    ]) +
+    nota(
+      "Pessoas com prática na posição sobre o efetivo do dispositivo no fecho. Resgatador 1 pesa 50% no índice. As outras três posições repartem o restante.",
+    ) +
+    nota(
+      "Participação na equipa CID no período · " +
+        ratio(r.grupos[1].pessoas, r.rtPeriodo, !r.parciais) +
+        (f.turno
+          ? ""
+          : ". Participantes de outras companhias · " + (r.parciais ? "N/D" : r.grupos[4].pessoas)) +
+        ".",
+    ) +
+    posicoes +
+    h("Formação · cursos em acompanhamento") +
+    linhas(
+      ["Curso", "Total", "Válidos", "Caducados", "Sem data"],
+      [
+        ...["ra", "ru", "rt"].map((t) => [t.toUpperCase(), ...form(formacao.filter((z) => z.t === t))]),
+        ["Total", ...form(formacao)],
+      ],
+    ) +
+    nota(
+      "Inclui fichas sem equipa" +
+        (f.turno ? " do turno." : " e de outras companhias.") +
+        " O RA dispensa a revalidação do RU. Cada curso mantém a validade até ao fim do dia indicado.",
+    ) +
+    h("Prazos dos cursos válidos") +
+    linhas(["0–30 dias", "31–60 dias", "61–90 dias", "Mais de 90 dias"], [b.slice(0, 4)]) +
+    nota("Agendamentos dentro do prazo para os próximos 30 dias · " + ag + " de " + b[0] + ".") +
+    (s
+      ? destaque(
+          "Revalidações com prazo original no período",
+          r.parciais
+            ? "Histórico parcial. O cumprimento anual não pode ser confirmado."
+            : `Dentro do prazo · ${s.prazo}. Concluídas com atraso · ${s.tarde}. Por concluir · ${s.pendente}. Por confirmar · ${s.incerto}.`,
+        )
+      : "") +
+    info(
+      "Cursos e processos individuais · " + n,
+      linhas(
+        ["N.º", "Origem", "Curso", "Válido até", "Situação"],
+        formacao.map((z) => [
+          numero(z.p),
+          e(origem(z.p)),
+          z.t.toUpperCase(),
+          z.fim ? data(z.fim) : "Sem data",
+          e(estados[z.estado] || "Por confirmar"),
+        ]),
+      ),
+    ) +
+    '<div class="rp-assina">O Chefe das Cordas</div>'
+  );
+}
+function atividadeAnterior(r) {
+  const a = r.arquivoParcial;
+  if (!a)
+    return destaque(
+      "Turno sem composição histórica confirmada",
+      "Consulta o âmbito Companhia para ver a atividade agregada do sistema. Não há atribuição segura por turno.",
+    );
+  const f = r.f,
+    modo = f.anual;
+  const dados = a.linhas.map((x) => [
+    modo ? x.k + ".º trimestre" : x.k ? pos[x.k - 1] : "Sem posição",
+    x.pessoas,
+    x.dias,
+    x.n,
+  ]);
+  const posicao = modo
+    ? h("Teleférico · registos por posição") + linhas(pos, [a.posicoes.map((p) => p.n)])
+    : "";
+  return (
+    h("Atividade documentada · todas as origens") +
+    nota(
+      "O quadro inclui a CID e outras companhias em conjunto. Cada pessoa e cada dia contam uma única vez no total.",
+    ) +
+    linhas(
+      [modo ? "Período" : "Posição", "Pessoas", "Dias", "Registos"],
+      [...dados, ["Total", a.pessoas, a.dias, a.n]],
+    ) +
+    posicao +
+    nota(
+      "Um registo corresponde a uma prática individual. A ausência de registos não demonstra que a instrução tenha sido suspensa. Registos introduzidos após o período · " +
+        a.tardios +
+        ".",
+    )
+  );
+}
+export function apresentarRelatorio(r, doc, n) {
+  const { f, atual } = r;
+  const amb = f.turno ? atual.turnos[0]?.nome || "T" + f.turno : "Companhia";
+  const titulo = f.anual ? f.inicio.slice(0, 4) : mes(f.inicio) + " de " + f.inicio.slice(0, 4);
+  const ed = doc.versao
+    ? "Emissão " + doc.versao
+    : r.aberto || f.fim === doc.hoje
+      ? "Provisório"
+      : "Pré-visualização";
+  const cab = `<div class="rp-cab"><img src="./icons/resgate.svg" alt="" width="43" height="43"><div><b>CID-Resgate</b><span>Relatório ${f.anual ? "anual" : "mensal"} · ${e(amb)}</span></div><div><b>${doc.teste ? "Dados fictícios · " : ""}${ed}</b><span>${data(f.inicio)} a ${data(f.fim)}</span></div></div>`;
+  const paginas = atual.conhecido
+    ? [
+        ["Síntese para a chefia", titulo, sintese(r, n)],
+        ["Instrução", "Resgate com cordas", cordas(r)],
+        ["Dispositivo e qualificações", "Teleférico e formação", tele(r)],
+      ]
+    : [
+        [
+          "Síntese parcial para a chefia",
+          titulo,
+          contexto(r, n) +
+            atividadeAnterior(r) +
+            h("Limites da informação disponível") +
+            tele(r) +
+            destaque(
+              "Próximo passo",
+              "Conferir os registos na auditoria e solicitar às chefias a confirmação da composição e da atividade à data. A prontidão e as variações ficam por apurar.",
+            ),
+        ],
+      ];
+  return `<article class="relatorio rp-doc" data-inicio="${f.inicio}" data-fim="${f.fim}">${paginas
+    .map(
+      ([label, title, body], i) => `
+ <section class="rp-pagina">${cab}<div class="rp-rubrica">0${i + 1} · ${label}</div><h2>${title}</h2>${body}
+ <div class="rp-rodape"><span>CID-Resgate · ${titulo} · ${data(doc.data)}</span><b>0${i + 1} / 0${paginas.length}</b></div></section>`,
+    )
+    .join("")}</article>`;
 }

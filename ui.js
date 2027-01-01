@@ -2,7 +2,7 @@ import {montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js"
 import {criarModalCursos} from "./cursos.js";
 import {segue,dispositivo,avisos,ordemNumero,separarCordas,filtrosLote,noFiltroLote} from "./efetivo.js";
 import {emCordas,emRT,porDefinir,estadoCordas,podeTreinar,membroCID} from "./prontidao.js";
-import { apresentarRelatorio } from "./relatorios.js";
+import { abrirRelatorio,prepararImpressao } from "./emissao.js";
 import { prepararAuditoria, filtrarAuditoria, csvAuditoria, validarIntervalo } from "./auditoria.js";
 import { situacaoHoje, prepararLoteModo, posicoesLote, contagem, excecoes, avisoPontuais } from "./registo.js";
 import { nomePosicao } from "./instrucao.js";
@@ -11,7 +11,7 @@ import { inicioJanela, frequencias } from "./instrucao.js";
 import { hoje, validadeCurso, periodo, inicioLisboa, iso } from "./datas.js";
 import { aplicavel, selecionar, interno, prontidao, percentagem, corIndice, teleferico,
   criarEstado, acumular, media, resultado } from "./prontidao.js";
-import { historico, relatorio } from "./historico.js";
+import { historico } from "./historico.js";
 /**
  * @module ui
  * Renderização, modais, feedback, skeletons, anel de prontidão
@@ -597,7 +597,7 @@ const baseAuditoria=()=>`<header class="ra-topo"><h2 id="rpTitulo" tabindex="-1"
   <button type="button" class="ra-link" data-ra-ir="auTitulo">Auditoria ↓</button></header>
   <section class="surface ra-rel" aria-labelledby="rpNome">
     <div class="ra-titulo">${icRA("M4 20V4h10l6 6v10H4Z M14 4v6h6 M8 16v-2m4 2v-5m4 5v-2")}<div>
-      <h3 id="rpNome">Relatório de prontidão</h3><small>Atividade, evolução, manobras e validade dos cursos</small></div></div>
+      <h3 id="rpNome">Instrução e prontidão</h3><small>Síntese para a chefia · Mensal e anual · Arquivo de emissões</small></div></div>
     <div class="ra-periodo">
       <label>Período<select id="rpMode"><option value="mensal">Mensal</option><option value="anual">Anual</option></select></label>
       <label id="rpMesLabel">Mês<input type="month" id="rpMonth" min="2000-01" max="${monthStr()}" value="${monthStr()}"></label>
@@ -831,8 +831,7 @@ document.addEventListener("click", e => {
 export function printReport() {
   const out=$("rpOut"),area=$("printArea");
   if (!isCordas()||!out?.querySelector(".relatorio")) return;
-  area.innerHTML=out.innerHTML;
-  window.print();
+  if(prepararImpressao(out,area))window.print();
   // Os navegadores móveis podem devolver o controlo antes do fim da pré-visualização.
 }
 window.addEventListener("afterprint",()=>$("printArea")?.replaceChildren());
@@ -841,14 +840,9 @@ export async function buildCommandReport(mode,month,year,turno="") {
   if (!isCordas()) return;
   const pedido=++pedidoReport, sessao=state.user, ref=hoje();
   const intervalo=periodo(mode,month,year,ref);
-  const [turnos]=await Promise.all([loadTurnos(),loadPeople()]);
-  if (!isCordas()||sessao!==state.user||pedido!==pedidoReport) return;
-  const [hist,treinos]=await Promise.all([carregarHistorico(turnos,ref),fetchAllRegistos(intervalo.fim)]);
-  if (!isCordas()||sessao!==state.user||pedido!==pedidoReport) return;
-  const r=relatorio(hist,treinos,intervalo,turno);
-  const nome=turno?(r.per[0]?.t.nome||turnos.find(t=>String(t.id)===turno)?.nome||"Turno"):"";
-  const chefe=state.profile.nome||state.profile.numero_operacional||"Chefe das Cordas";
-  return apresentarRelatorio(r,intervalo,ref,chefe,nome);
+  const valido=()=>!!sessao&&isCordas()&&sessao===state.user&&pedido===pedidoReport;
+  return abrirRelatorio($("rpOut"),{p_inicio:intervalo.inicio,p_anual:mode==="anual",p_turno:Number(turno)},
+    args=>db.rpc("cid_relatorio",args),valido);
 }
 
 const fetchAllRegistos = async fim => {

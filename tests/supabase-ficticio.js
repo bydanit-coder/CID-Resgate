@@ -239,6 +239,27 @@ async function rpc(name, args = {}) {
     return {error:null};
   }
   if (name === window.failed) return { error: { message: "Falha simulada." } };
+  if (name==="cid_relatorio") {
+    if(role!=="chefe_cordas" || window.failed==="registos")return {error:{message:"Falha simulada."}};
+    const {p_inicio:inicio,p_turno:turno,p_anual:anual,p_versao:v,p_nota:nota}=args;
+    const hoje="2026-12-28";
+    const eventos=[];
+    for(const tabela of ["profiles","manobras","turnos"]){
+      for(const row of tables[tabela]){
+        const chain=tables.auditoria.filter(x=>x.tabela===tabela&&x.registo_id===String(row.id));
+        if(chain[0]?.operacao!=="INSERT")eventos.push(["2024-01-01",tabela,row.id,chain[0]?.dados_antigos||row]);
+        for(const z of chain)eventos.push([z.criado_em.slice(0,10),tabela,row.id,z.dados_novos||null]);
+      }
+    }
+    const fim=new Date(Date.UTC(+inicio.slice(0,4),anual?12:+inicio.slice(5,7),0)).toISOString().slice(0,10);
+    const fonte={inicio,fim:fim<hoje?fim:hoje,anual,turno,modelo:1,desde:"2024-01-01",eventos,meses:[],
+      registos:tables.registos.map(r=>[r.user_id,r.manobra_id,r.realizado_em,r.posicao,r.criado_em?.slice(0,10)]),
+      cursos:tables.cursos_historico.map(r=>[r.user_id,r.tipo,r.data])};
+    const lista=(window.arquivoRP??={})[[inicio,anual,turno]]??=[];
+    if(nota)lista.push(structuredClone({fonte,nota}));
+    const versao=v<0||nota?lista.length:v;
+    return {data:{fonte,nota:lista.at(-1)?.nota,...lista[versao-1],versao,hoje,data:hoje,total:lista.length,base:"ensaio"}};
+  }
   if (name==="cid_curso") {
     const {p_uid:uid,p_tipo:tipo,p_del:apagar,p_data:data,p_nota:nota}=args;
     const p=profiles.find(r=>r.id===uid);

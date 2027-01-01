@@ -1,0 +1,463 @@
+/* Vistas de chefia • impressos independentes da interface de gestão. */
+.rp-comandos,
+.rp-pagina {
+  padding: clamp(15px, 3.8vw, 34px);
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 15px auto;
+  max-width: 930px;
+  min-width: 0;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.rp-comandos {
+  padding: var(--ra-pad);
+  max-width: 100%;
+}
+.rp-comandos p {
+  color: var(--sub);
+  font-size: 0.85rem;
+  margin: 10px 0 0;
+}
+.rp-comandos #rpMsg:not(:empty) {
+  font-weight: 650;
+  color: var(--yellow);
+}
+#au .rp-comandos [hidden],
+#rpMsg:empty {
+  display: none !important;
+}
+.rp-nav,
+.rp-form-grid {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rp-nav label,
+.rp-form-grid label {
+  flex: 1 1 190px;
+}
+.rp-comandos fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.rp-comandos legend {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 1rem;
+  padding: 0;
+  margin-bottom: 12px;
+}
+.rp-comandos .rp-nav + fieldset,
+.rp-comandos .rp-diff + fieldset,
+.rp-form > label,
+.rp-form button {
+  margin-top: 12px;
+}
+#au .rp-comandos :is(select, input, textarea) {
+  width: 100%;
+  border: 1px solid var(--line-dark);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--soft);
+  font-size: 1rem;
+}
+.rp-comandos textarea {
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 84px;
+  padding: 10px;
+}
+#rpOut .rp-doc {
+  background: transparent;
+  overflow: visible;
+  margin: 0 auto;
+  border: 0;
+  box-shadow: none;
+}
+.rp-doc {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  letter-spacing: normal;
+  color: var(--ink);
+}
+.rp-doc :is(h2, h3, p, table, details) {
+  margin: 0;
+  padding: 0;
+}
+.rp-doc p {
+  color: inherit;
+  font-weight: 450;
+  line-height: 1.45;
+  font-size: inherit;
+}
+.rp-doc .rp-cab,
+.rp-rodape,
+.rp-rubrica,
+.rp-proposta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rp-cab {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.rp-cab img {
+  border-radius: 11px;
+  width: 43px;
+  flex: none;
+}
+.rp-cab > div:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.rp-cab b,
+.rp-cab span,
+.rp-kpis :is(small, span, strong) {
+  display: block;
+}
+.rp-cab b {
+  font-size: 1.18em;
+  letter-spacing: -0.03em;
+}
+.rp-cab > div:last-child b {
+  display: inline-block;
+  font-size: 0.81em;
+  letter-spacing: 0.015em;
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin-bottom: 2px;
+}
+.rp-cab span,
+.rp-rodape,
+.rp-kpis small,
+.rp-doc .rp-sub {
+  font-size: 0.88em;
+  color: var(--sub);
+  line-height: 1.42;
+}
+.rp-rubrica {
+  color: var(--blue);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  margin-top: 1.75em;
+}
+.rp-rubrica:before {
+  content: "";
+  width: 22px;
+  height: 3px;
+  background: var(--active);
+  flex: none;
+}
+.rp-doc .rp-pagina h2 {
+  color: var(--ink);
+  font-size: 2em;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+  margin: 0.22em 0 0.45em;
+}
+.rp-doc .rp-pagina h3 {
+  color: var(--ink);
+  font-size: 1.18em;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  margin: 1.15em 0 0.55em;
+}
+.rp-doc .rp-sub {
+  margin-top: 0.7em;
+}
+.rp-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0.45em 0 1em;
+}
+.rp-kpis > div {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
+.rp-kpis span {
+  font-size: 0.87em;
+  color: var(--sub);
+  font-weight: 630;
+}
+.rp-kpis strong {
+  font-size: 1.82em;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+  margin: 0.1em 0;
+}
+.rp-kpis > div:first-child {
+  background: var(--mast);
+  color: white;
+  border-color: var(--mast);
+}
+.rp-kpis > div:first-child :is(span, small) {
+  color: #e0eaf7;
+}
+.rp-contexto {
+  background: var(--blue-soft);
+  border-left: 3px solid var(--blue);
+  border-radius: 3px 9px 9px 3px;
+  padding: 0.82em 1em;
+  margin: 0.8em 0 0.4em;
+}
+.rp-doc .rp-contexto b {
+  color: var(--blue);
+}
+.rp-doc :is(.rp-contexto, .rp-proposta) p {
+  margin-top: 0.18em;
+}
+.rp-proposta {
+  align-items: flex-start;
+  padding: 0.75em 0;
+  border-top: 1px solid var(--line);
+}
+.rp-proposta i {
+  font-weight: 700;
+  color: var(--blue);
+  font-style: normal;
+  flex: none;
+  font-size: 1.14em;
+}
+.rp-rodape {
+  justify-content: space-between;
+  margin-top: 2em;
+  border-top: 1px solid var(--line);
+  padding-top: 1em;
+}
+.rp-rodape b {
+  white-space: nowrap;
+}
+.rp-scroll {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+}
+.rp-doc .rp-pagina table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.95em;
+  line-height: 1.31;
+  table-layout: auto;
+  background: none;
+}
+.rp-doc .rp-pagina :is(td, th) {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: normal;
+  padding: 0.62em 0.7em;
+  text-align: right;
+  vertical-align: middle;
+  background: transparent;
+  color: inherit;
+  font-weight: 470;
+}
+.rp-doc .rp-pagina th:first-child {
+  text-align: left;
+  font-weight: 640;
+  max-width: 32ch;
+  overflow-wrap: anywhere;
+  min-width: 7em;
+}
+.rp-doc .rp-pagina thead th {
+  background: var(--faint);
+  font-size: 0.91em;
+  font-weight: 670;
+  color: var(--sub);
+}
+.rp-doc .rp-interno {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  margin-top: 10px;
+  padding: 0 0.9em;
+  border-radius: 10px;
+}
+.rp-doc .rp-interno[open] {
+  padding-bottom: 10px;
+}
+.rp-doc .rp-interno summary {
+  color: var(--blue);
+  font-size: 0.96em;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0;
+  list-style: revert;
+  font-weight: 640;
+}
+.rp-assina {
+  border-top: 1px solid var(--line-dark);
+  max-width: 16em;
+  text-align: center;
+  padding-top: 0.45em;
+  color: var(--sub);
+  margin: 3.8em auto 0;
+}
+.rp-grafico {
+  display: flex;
+  gap: 0.45em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5em;
+  max-width: 100%;
+}
+.rp-grafico > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  align-items: center;
+  gap: 0.28em;
+  color: var(--sub);
+  font-size: 0.88em;
+}
+.rp-grafico i {
+  display: block;
+  width: 70%;
+  max-width: 34px;
+  background: var(--blue);
+  border-radius: 5px 5px 0 0;
+}
+.rp-grafico strong {
+  color: var(--ink);
+  font-size: 1em;
+}
+@media screen and (max-width: 760px) {
+  .rp-doc .rp-pagina {
+    padding: 14px 12px;
+  }
+  .rp-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rp-kpis > div {
+    padding: 10px;
+  }
+  .rp-cab {
+    flex-wrap: wrap;
+  }
+  .rp-cab > div:last-child {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+  .rp-grafico {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    row-gap: 14px;
+  }
+  .rp-doc .rp-pagina table {
+    font-size: 0.87em;
+  }
+  .rp-doc .rp-pagina :is(td, th) {
+    padding: 9px 5px;
+  }
+  .rp-doc .rp-pagina h2 {
+    font-size: 1.68em;
+  }
+  .rp-doc .rp-interno {
+    padding: 0 8px;
+  }
+  .rp-doc .rp-scroll:has(table th:nth-child(5)) {
+    mask-image: linear-gradient(90deg, black 98%, #0007);
+  }
+}
+@media print {
+  #printArea .rp-doc {
+    font-family: Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.31;
+    border: none;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+  }
+  .rp-doc .rp-pagina {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    min-height: 264mm;
+    box-sizing: border-box;
+    box-shadow: none;
+    border: 0;
+    margin: 0;
+    break-before: page;
+    border-radius: 0;
+  }
+  .rp-doc .rp-pagina:first-child {
+    break-before: auto;
+  }
+  .rp-doc .rp-interno,
+  .rp-comandos {
+    display: none !important;
+  }
+  .rp-doc .rp-cab {
+    padding-bottom: 2mm;
+  }
+  .rp-doc .rp-rubrica {
+    margin-top: 3mm;
+  }
+  .rp-doc .rp-pagina h2 {
+    font-size: 20pt;
+    margin-bottom: 2mm;
+  }
+  .rp-doc .rp-pagina h3 {
+    margin: 3.8mm 0 2mm;
+    font-size: 11.5pt;
+  }
+  .rp-doc .rp-kpis {
+    margin: 0.5mm 0 1mm;
+  }
+  .rp-doc .rp-kpis > div {
+    padding: 2.5mm;
+  }
+  .rp-doc .rp-contexto {
+    margin: 2.5mm 0 0;
+    padding: 2mm 3mm;
+  }
+  .rp-doc .rp-scroll {
+    overflow: visible;
+  }
+  .rp-doc .rp-pagina :is(td, th) {
+    font-size: 9.2pt;
+    padding: 1.5mm 2mm;
+  }
+  .rp-doc .rp-proposta {
+    padding: 2mm 0;
+  }
+  .rp-doc .rp-sub {
+    margin-top: 1.8mm;
+  }
+  .rp-doc .rp-rodape {
+    margin-top: auto;
+    padding-top: 2mm;
+  }
+  .rp-doc .rp-pagina:after {
+    content: "";
+    height: 0;
+  }
+  .rp-doc .rp-rodape:before {
+    display: none;
+  }
+  .rp-doc .rp-pagina > *:nth-last-child(2) {
+    margin-bottom: 3mm;
+  }
+  .rp-doc .rp-pagina :is(p, .rp-proposta, .rp-contexto, .rp-rodape, tr) {
+    break-inside: avoid;
+  }
+}

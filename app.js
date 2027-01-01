@@ -525,9 +525,8 @@ const bindDelegated = () => {
       inputs.forEach(el=>el.disabled=true);
       try {
         invalidateMoves(); invalidatePeople(); invalidateAllRegs();
-        const html=await buildCommandReport(...inputs.map(el=>el.value));
-        if (html && out.isConnected && isCordas()) {
-          out.innerHTML=html;
+        const pronto=await buildCommandReport(...inputs.map(el=>el.value));
+        if (pronto && out.isConnected && isCordas()) {
           $("rpAcoes").classList.remove("hide");
         }
       } catch (e) {

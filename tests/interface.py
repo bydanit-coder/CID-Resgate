@@ -1202,7 +1202,7 @@ def relatorios_e_auditoria():
     p.wait_for_selector('#rpOut .relatorio')
     assert p.locator('#rpOut [data-quadro=m] tbody tr').count()==1
     assert p.locator('#rpOut [data-quadro=posicoes] tbody tr').count()==4
-    assert p.locator('#rpOut .indicadores strong').nth(2).inner_text()=='29'
+    assert p.locator('#rpOut [data-quadro=atividade] tr').filter(has_text='Total CID').locator('td').last.text_content()=='29'
     antes=p.inner_html('#rpOut')
     leituras=p.evaluate('calls.length')
     p.click('#auNext')
@@ -1602,18 +1602,18 @@ with sync_playwright() as pw:
         tab(p, 'au')
         p.click('#rpGen')
         p.wait_for_selector('#rpOut .relatorio')
-        assert p.locator('#rpOut .indicadores strong').all_text_contents() == ['25%', '5', '3', '25%']
-        assert p.locator('#rpOut table[data-quadro=m] tbody tr').first.locator('td').first.inner_text() == '63%'
-        assert p.locator('#rpOut table[data-quadro=rt] tbody tr').first.locator('td').first.inner_text() == '25%'
+        assert p.locator('#rpOut .rp-kpis strong').all_text_contents() == ['25,0%', '40,0%', '25,0%', '2']
+        assert p.locator('#rpOut table[data-quadro=m] tbody tr').first.locator('td').first.inner_text() == '62,5%'
+        assert p.locator('#rpOut [data-quadro=m] tr').nth(1).locator('td').nth(1).inner_text() == '100,0%'
         measure('relatorio')
         p.fill('#rpMonth', '2026-01')
         p.click('#rpGen')
         p.wait_for_selector('#rpOut .relatorio')
-        assert p.locator('#rpOut .indicadores strong').all_text_contents() == ['0%', '5', '0', '0%']
+        assert p.locator('#rpOut .rp-kpis strong').all_text_contents() == ['0,0%', '0,0%', '0,0%', '0']
         p.select_option('#rpMode', 'anual')
         p.click('#rpGen')
         p.wait_for_selector('#rpOut .relatorio')
-        assert p.locator('#rpOut .indicadores strong').all_text_contents() == ['25%', '5', '3', '25%']
+        assert p.locator('#rpOut .rp-kpis strong').all_text_contents() == ['25,0%', '40,0%', '25,0%', '2']
         assert '01/01/2026 a 28/12/2026' in p.inner_text('#rpOut')
         p.fill('#rpYear', '2027')
         assert not p.locator('#rpPrint').is_visible() and not p.inner_text('#rpOut')
@@ -1742,9 +1742,10 @@ with sync_playwright() as pw:
     assert any((row[0] == '2026-12-12' and row[2:5] == ['20', 'T2', 'À data'] and ('[T]' in row[5]) for row in rows))
     p.click('#rpGen')
     p.wait_for_selector('.relatorio')
+    p.locator('#rpOut .rp-interno').first.locator('summary').first.click()
     assert p.locator('#rpOut [data-quadro=atividade] tr').filter(has_text='T2').locator('td').last.inner_text()=='1'
     p.click('#rpPrint')
-    assert p.evaluate("window.printed===document.querySelector('#rpOut').innerHTML")
+    assert p.evaluate("!!window.printed && !printed.includes('rp-interno') && !printed.includes('9102') && document.querySelectorAll('#printArea .rp-pagina').length===3")
     p.evaluate("document.querySelector('#printArea').innerHTML=printed")
     p.emulate_media(media='print')
     assert p.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'light'
