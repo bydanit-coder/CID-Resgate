@@ -1434,6 +1434,29 @@ def registo_coletivo():
         p.close()
     print('Registo coletivo: navegação, oito larguras, filtros, revisão e manual OK')
 
+def testar_brasao_compacto():
+    # O brasão mantém a geometria e transparência, sem transferir a versão de impressão.
+    for tema in ('light', 'dark'):
+        for largura in (320, 390, 1280):
+            for role, seletor in [('inativo', '#auth .brasao'), ('operacional', '#app .brasao')]:
+                p = browser.new_page(color_scheme=tema, viewport={'width': largura, 'height': 844},
+                                     device_scale_factor=3, service_workers='block')
+                p.route('**/*', handle)
+                pedidos = []
+                p.on('request', lambda r: pedidos.append(urlparse(r.url).path))
+                p.goto('https://cid.test/index.html?r=' + role)
+                img = p.locator(seletor)
+                img.wait_for(state='visible')
+                p.wait_for_function("e=>e.complete && e.naturalWidth===192", arg=img.element_handle())
+                assert img.get_attribute('src') == 'icons/brasao-192-v1.webp'
+                assert max(img.bounding_box()['width'], img.bounding_box()['height']) <= 48
+                assert '/icons/brasao-192-v1.webp' in pedidos
+                assert '/icons/icon-512.png' not in pedidos
+                assert '/icons/emblema.png' not in pedidos
+                p.close()
+    print('Brasão compacto: login e aplicação, três larguras, dois temas e ecrã 3× OK')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN'))
     registo_coletivo()
@@ -1494,6 +1517,7 @@ with sync_playwright() as pw:
     p.close()
     print('Histórico por área e perfil só Teleférico OK')
     testar_rede()
+    testar_brasao_compacto()
     testar_temas()
     operacao_movel()
     for width in [390, 320, 1280]:

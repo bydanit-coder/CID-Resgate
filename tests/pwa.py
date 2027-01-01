@@ -130,6 +130,8 @@ def ensaio(url, pasta):
         recursos = p.evaluate("""async nome => (await (await caches.open(nome)).keys())
                      .map(req=>new URL(req.url).pathname.split('/').pop())""", v1)
         assert {"cid.css","arranque.js","tema.js","cid.svg","resiliencia.js","manobras.css","manobras.js","catalogo.js","cursos.js","cursos.css",""} <= set(recursos)
+        assert "brasao-192-v1.webp" in recursos
+        assert "icon-512.png" not in recursos and "emblema.png" not in recursos
         assert "index.html" not in recursos
         assert "supabase-config.js" not in recursos
         q = ctx.new_page()
@@ -175,7 +177,7 @@ def ensaio(url, pasta):
         assert p.is_disabled("#lf button")
         assert p.evaluate("document.documentElement.dataset.theme==='light'")
         p.click("#auth [data-tema]")
-        assert p.evaluate("document.documentElement.dataset.theme==='dark' && document.querySelector('#auth .cid-wordmark').naturalWidth>0")
+        assert p.evaluate("document.documentElement.dataset.theme==='dark' && document.querySelector('#auth .cid-wordmark').naturalWidth>0 && document.querySelector('#auth .brasao').naturalWidth===192")
         ligar = True
         ctx.set_offline(False)
         p.click("#falhaArranque button")
