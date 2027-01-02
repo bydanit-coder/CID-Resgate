@@ -16,7 +16,7 @@ if (!/window\.SB_URL\s*=\s*"https:\/\/[a-z0-9]{20}\.supabase\.co"/.test(config) 
   throw new Error("Falta a configuração publicável.");
 const ficheiros = [
   "index.html","_headers","manifest.json","supabase-config.js","sw.js",
-  "api.js","app.js","arranque.js","backup.js","cofre.js","backup-guiado.js","datas.js","historico.js","instrucao.js",
+  "api.js","app.js","arranque.js","cofre.js","backup-guiado.js","datas.js","historico.js","instrucao.js",
   "painel.js","prontidao.js","registo.js","resiliencia.js","state.js","tema.js","ui.js","utils.js",
   "cid.css","gestao.css","operacao.css","manobras.css","manobras.js","catalogo.js","efetivo.js","efetivo-ui.js","efetivo.css","cursos.js","cursos.css","relatorios.css","relatorios.js","balanco.js","emissao.js","balanco.css","auditoria.js","experiencia.css","instrucao.css","icons/cid.svg","icons/icon-180.png",
   // O brasão compacto serve os ecrãs; conserva-se o original para impressão/compatibilidade.

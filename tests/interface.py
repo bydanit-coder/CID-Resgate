@@ -1874,15 +1874,8 @@ with sync_playwright() as pw:
             assert p.locator('#rpGen').is_enabled() and (not p.locator('#rpPrint').is_visible())
             assert 'indisponível' in p.inner_text('#rpOut')
             p.evaluate("failed=''")
-            p.click('#bkAnteriores summary')
-            with p.expect_download() as ev:
-                p.click('#bkExport')
-                pwok(p)
-            assert json.load(open(ev.value.path()))['meta']['contagens']['registos'] == 3
-            with p.expect_download() as ev:
-                p.click('#bkExportSql')
-                pwok(p)
-            assert 'COMMIT;' in ev.value.path().read_text()
+            assert p.locator('#bkGuiado').is_visible()
+            assert not p.locator('#bkAnteriores,#bkExport,#bkExportSql').count()
             tab(p, 'tu')
             p.locator('.ficha-btn[data-u="u1"]').first.click()
             p.wait_for_timeout(120)

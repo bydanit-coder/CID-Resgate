@@ -24,7 +24,7 @@ import {
   openConfirm, bindConfirmModal, confirmarRotina,
   renderOverview, renderCordasTurnos, renderOperacionalFicha,
   editarDatasAudit, resetAuditFilters, invalidaRelatorio, limparRelatorios, renderCordasAuditoria, buildCommandReport, printReport,
-  exportCordasAuditCSV, applyAuditFilters, auditPager, exportBackupJSON, nomeFromEmail, setAuditMode, openCursoHist,
+  exportCordasAuditCSV, applyAuditFilters, auditPager, nomeFromEmail, setAuditMode, openCursoHist,
 } from "./ui.js";
 import {
   localDateKey, isSpecialMove, escape, vibrate, formatDate, FIND_PAGE
@@ -536,11 +536,6 @@ const bindDelegated = () => {
         setBtnBusy(btn,false);
       }
       return;
-    }
-    if (btn.id==="bkExport") {
-      setBtnBusy(btn,true,"A exportar…");
-      await exportBackupJSON();
-      setBtnBusy(btn,false);
     }
   });
 

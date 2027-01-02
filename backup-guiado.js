@@ -15,11 +15,6 @@ export function painelBackup(icone) {
     <div id="bkEstado" role="status" aria-live="polite"></div>
     <div class="bk-ajuda"><strong>Como recuperar</strong>
     <p>Extrai o ZIP no PC e abre <b>Abrir.html</b>. Para receberes ajuda, envia ao ChatGPT apenas <b>GUIA-CHATGPT.txt</b>. Nunca envies o ZIP, a frase ou o SQL.</p></div>
-    <details id="bkAnteriores"><summary>Exportações anteriores</summary>
-      <p>JSON e SQL sem cifragem, limitados às oito tabelas públicas. Não incluem a aplicação, os vínculos privados nem o arquivo de relatórios.</p>
-      <div class="bk-campos"><button id="bkExport" class="secondary" type="button">Exportar JSON</button>
-      <button id="bkExportSql" class="secondary" type="button">Exportar SQL</button></div>
-    </details>
    </section>`;
 }
 const el=id=>document.getElementById(id);
@@ -49,8 +44,7 @@ export async function exportarGuiado({state,db,isCordas,openPasswordConfirm,setB
   limparBackup();
   const id=geracao,valido=()=>id===geracao && botao.isConnected && state.user===sessao && isCordas();
   setBtnBusy(botao,true,'A preparar…');
-  const outros=[a,b,el('bkExport'),el('bkExportSql')];
-  outros.forEach(c=>c.disabled=true);
+  a.disabled=b.disabled=true;
   msg.className='';msg.textContent='';
   try {
     const ok=await openPasswordConfirm('Confirmar backup','Introduz a palavra-passe de acesso à app. A frase de recuperação é usada apenas neste dispositivo.','Criar ZIP',valor=>valor!==frase);
@@ -83,7 +77,7 @@ export async function exportarGuiado({state,db,isCordas,openPasswordConfirm,setB
       msg.textContent='Não foi possível concluir o backup. Nenhum ZIP foi gerado. Confirma a ligação e a versão da app e volta a tentar.';
     }
   } finally {
-    outros.forEach(c=>c.disabled=false);
+    a.disabled=b.disabled=false;
     setBtnBusy(botao,false);
   }
 }

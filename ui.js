@@ -18,7 +18,6 @@ import { historico } from "./historico.js";
  * Renderização, modais, feedback, skeletons, anel de prontidão
  */
 import { state, tokens, flags, invalidatePeople } from "./state.js";
-import { sqlRestauro, verificarCopia } from "./backup.js";
 import { db, fetchAllPages, loadMoves, loadPeople, loadTurnos, loadSpecialAssignments, loadLatestAll, loadMyData, loadExternos, visibleTurnoId } from "./api.js";
 import {
   escape, isSpecialMove, byName, formatDate, localDateKey, nextDateKey,
@@ -798,33 +797,6 @@ export const renderCordasAuditoria=async()=>{
   $("auRefinar").open=matchMedia("(min-width:961px)").matches;
   return applyAuditFilters();
 };
-
-const exportBackup = async (sql) => {
-  if (!isCordas()) return;
-  const ok = await openPasswordConfirm("Exportar cópia", "Inclui dados pessoais e de instrução. Guarda o ficheiro num local protegido.", "Exportar");
-  if (!ok) return;
-  const buttons = [$("bkExport"), $("bkExportSql")].filter(Boolean);
-  buttons.forEach(b => b.disabled = true);
-  try {
-    const user = state.user;
-    const { data, error } = await db.rpc("cid_backup");
-    if (error || !isCordas() || state.user !== user) throw new Error("Não foi possível obter a cópia completa.");
-    const bk = verificarCopia(data);
-    const text = sql ? sqlRestauro(bk) : JSON.stringify(bk, null, 2);
-    const url = URL.createObjectURL(new Blob([text], {type:sql ? "text/plain" : "application/json"}));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "backup_cid_" + localDateKey() + (sql ? ".sql" : ".json");
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    toast("Cópia preparada. Contagens verificadas nas oito tabelas.", "ok");
-  } catch(e) { toast("Não foi possível exportar. " + e.message,"err",6500); }
-  finally { buttons.forEach(b => b.disabled = false); }
-};
-export const exportBackupJSON = () => exportBackup(false);
-document.addEventListener("click", e => {
-  if (e.target.closest("#bkExportSql")) exportBackup(true);
-});
 
 export function printReport() {
   const out=$("rpOut"),area=$("printArea");

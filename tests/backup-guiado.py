@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory() as d,sync_playwright() as pw:
    assert not p.locator('#ct-au').is_visible() and not p.locator('#bkGuiado').count()
    p.close();continue
   p.click('#ct-au');p.wait_for_selector('#bkGuiado')
+  assert p.locator('.bk-painel button').all_text_contents()==['Criar backup cifrado']
+  assert not p.locator('.bk-painel details').count()
   p.click('[data-ra-ir="bkTitulo"]')
   assert p.locator('#bkTitulo').evaluate('e=>document.activeElement===e')
   assert p.locator('.bk-painel').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
