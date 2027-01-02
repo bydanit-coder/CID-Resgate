@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-PT"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recuperar CID-Resgate</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 16px 70px;max-width:780px;font:16px/1.5 system-ui,sans-serif;background:#f1f5f9;color:#152b40;--bg:white;--line:#c7d7e2;--blue:#125d8e;--error:#ac2c2a;--sub:#485f72}
+header{border-top:5px solid var(--blue);padding-top:16px}h1,h2{line-height:1.2;letter-spacing:-.03em;margin:8px 0 16px}h1{font-size:clamp(28px,6vw,36px)}h2{font-size:21px}
+small,strong{color:var(--blue);font-weight:700}p{color:var(--sub);margin:10px 0 16px}
+section,details{margin-top:16px;border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:clamp(15px,4vw,25px)}
+label{display:block;font-weight:600;overflow-wrap:anywhere;margin:12px 0}
+input,button{display:block;width:100%;padding:12px;border:1px solid var(--line);border-radius:9px;color:inherit;font:inherit;background:var(--bg);margin-top:6px;min-width:0}
+input[type=checkbox]{display:inline;width:auto}button{background:#145e91;color:white;border:0;font-weight:650;cursor:pointer;margin-top:12px;min-height:48px}
+button:disabled{opacity:.6}button.alt{color:var(--blue);background:var(--bg);border:1px solid var(--line)}
+[role=alert]{color:var(--error);font-weight:600;margin-top:10px}summary{cursor:pointer;font-weight:650}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px}dd{font-weight:bold;font-variant-numeric:tabular-nums}
+@media(prefers-color-scheme:dark){body{background:#0b141e;color:#e8f1f8;--bg:#162433;--line:#385268;--blue:#85ceff;--error:#ffaaa6;--sub:#b7c9d8}}
+</style></head>
+<body><header><small>CID-RESGATE &nbsp; / &nbsp; RECUPERAÇÃO LOCAL</small>
+<h1>Verificar e recuperar</h1>
+<p>Este assistente funciona sem rede. Para teres ajuda do ChatGPT Instantâneo, envia apenas <strong>GUIA-CHATGPT.txt</strong>. Mantém os restantes ficheiros privados.</p></header>
+<section id="inicio"><h2>Abrir a cópia</h2>
+<p>Extrai o ZIP no teu computador. Escolhe o ficheiro da mesma pasta e usa a frase guardada quando criaste o backup.</p>
+<label>Cópia cifrada<input type="file" id="ficheiro" accept=".cid"></label>
+<label>Frase de recuperação<input id="frase" type="password" autocomplete="off"></label>
+<button id="abrir">Verificar cópia</button><div id="erro" role="alert"></div></section>
+<main id="painel" hidden><section><small>CÓPIA VERIFICADA</small><h2 id="quando"></h2>
+<p id="resumo"></p><dl id="totais"></dl>
+<p>Para verificar o backup, basta conferir estes números. Para recuperar a app, segue o guia pela ordem indicada.</p>
+<button class="alt" id="fechar">Fechar dados</button></section>
+<details><summary>1 · Repor a base de dados num projeto vazio</summary>
+<p>Se a base original está disponível e saudável, passa diretamente à publicação. Caso contrário, cria um projeto Supabase vazio e fecha as inscrições públicas durante a reposição.</p>
+<p>Confirma a identidade dos titulares e recria as contas em Authentication → Users. Usa os mesmos e-mails, confirmados, com novas palavras-passe. Cola o UID de cada nova conta na linha correspondente. As fichas sem conta ficam preservadas.</p>
+<div id="contas"></div>
+<label><input type="checkbox" id="parcial"> Aceito deixar as fichas com UID em branco sem acesso e tratar dessas associações mais tarde.</label>
+<p>Executa o SQL completo no SQL Editor do novo projeto. O ficheiro contém dados pessoais em claro. Protege-o e elimina-o após a validação. Nunca o envies ao ChatGPT ou ao GitHub.</p>
+<button id="sql">Guardar Restauro.sql</button><div id="erroSql" role="alert"></div>
+</details>
+<details><summary>2 · Preparar a aplicação para publicação</summary>
+<p>Confirma as contagens da base antes de publicar. Usa apenas os dados públicos do projeto de destino.</p>
+<label>URL do projeto<input type="url" autocomplete="off" id="url" placeholder="https://….supabase.co"></label>
+<label>Chave pública<input id="chave" autocomplete="off" placeholder="sb_publishable_…"></label>
+<button id="site">Guardar Publicar.zip</button><button class="alt" id="fonte">Guardar Codigo-fonte.zip</button>
+<div id="erroApp" role="alert"></div>
+<p>Carrega apenas Publicar.zip na Cloudflare Pages. Para repor o repositório privado usa apenas o conteúdo de Codigo-fonte.zip. Segue os passos de configuração e validação no guia.</p>
+</details></main>
+<script>__SCRIPT__</script></body></html>

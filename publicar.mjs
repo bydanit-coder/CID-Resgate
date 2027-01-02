@@ -1,3 +1,4 @@
+import {componentes, preparar} from "./recuperacao/kit.mjs";
 // Apenas os recursos da lista e a distribuição oficial do cliente Supabase.
 import { readFileSync, mkdirSync, copyFileSync, readdirSync, lstatSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -15,7 +16,7 @@ if (!/window\.SB_URL\s*=\s*"https:\/\/[a-z0-9]{20}\.supabase\.co"/.test(config) 
   throw new Error("Falta a configuração publicável.");
 const ficheiros = [
   "index.html","_headers","manifest.json","supabase-config.js","sw.js",
-  "api.js","app.js","arranque.js","backup.js","datas.js","historico.js","instrucao.js",
+  "api.js","app.js","arranque.js","backup.js","cofre.js","backup-guiado.js","datas.js","historico.js","instrucao.js",
   "painel.js","prontidao.js","registo.js","resiliencia.js","state.js","tema.js","ui.js","utils.js",
   "cid.css","gestao.css","operacao.css","manobras.css","manobras.js","catalogo.js","efetivo.js","efetivo-ui.js","efetivo.css","cursos.js","cursos.css","relatorios.css","relatorios.js","balanco.js","emissao.js","balanco.css","auditoria.js","experiencia.css","instrucao.css","icons/cid.svg","icons/icon-180.png",
   // O brasão compacto serve os ecrãs; conserva-se o original para impressão/compatibilidade.
@@ -29,7 +30,7 @@ const versao = ler("api.js").match(/supabase-js@(\d+\.\d+\.\d+)\/\+esm/)?.[1];
 if (!versao) throw new Error("Indica a versão do cliente Supabase em api.js.");
 const modulos=ficheiros.filter(n=>/\.(css|js)$/.test(n) && !["supabase-config.js","sw.js"].includes(n));
 const hash=createHash("sha256");
-for (const n of [...modulos,"index.html","manifest.json","sw.js","publicar.mjs"]) hash.update(ler(n));
+for (const n of [...modulos,"index.html","manifest.json","sw.js","publicar.mjs",...componentes]) hash.update(ler(n));
 const pasta="cid-"+hash.digest("hex").slice(0,12);
 const recurso=nome=>modulos.includes(nome) ? pasta+"/"+nome : nome;
 const ajustar=s=>s.replace(/"\.\/([\w-]+\.(?:css|js))"/g,(_,n)=>'"./'+recurso(n)+'"');
@@ -67,4 +68,5 @@ for (const nome of ficheiros) {
     writeFileSync(saida,sw);
   } else copyFileSync(entrada,saida);
 }
+preparar({raiz,destino,ler,ficheiros,recurso,pasta,versao});
 console.log("CID-Resgate pronta para publicação em "+pasta+" com Supabase "+versao+".");

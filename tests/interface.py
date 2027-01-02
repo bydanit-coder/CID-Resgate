@@ -1874,6 +1874,7 @@ with sync_playwright() as pw:
             assert p.locator('#rpGen').is_enabled() and (not p.locator('#rpPrint').is_visible())
             assert 'indisponível' in p.inner_text('#rpOut')
             p.evaluate("failed=''")
+            p.click('#bkAnteriores summary')
             with p.expect_download() as ev:
                 p.click('#bkExport')
                 pwok(p)

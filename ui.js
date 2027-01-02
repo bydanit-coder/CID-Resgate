@@ -1,3 +1,4 @@
+import {painelBackup, exportarGuiado, limparBackup} from "./backup-guiado.js";
 import {montarEfetivo,ligarFicha,resumoFicha,avisoResumo} from "./efetivo-ui.js";
 import {criarModalCursos} from "./cursos.js";
 import {segue,dispositivo,avisos,ordemNumero,separarCordas,filtrosLote,noFiltroLote} from "./efetivo.js";
@@ -594,7 +595,8 @@ const tipoAudit=()=>auditMode==="manobras"
     ["cursos","Cursos"],["teleferico_externos","Externos"]],"Todos");
 
 const baseAuditoria=()=>`<header class="ra-topo"><h2 id="rpTitulo" tabindex="-1">Relatórios</h2>
-  <button type="button" class="ra-link" data-ra-ir="auTitulo">Auditoria ↓</button></header>
+  <div class="bk-atalhos"><button type="button" class="ra-link" data-ra-ir="auTitulo">Auditoria ↓</button>
+    <button type="button" class="ra-link" data-ra-ir="bkTitulo">Backup ↓</button></div></header>
   <section class="surface ra-rel" aria-labelledby="rpNome">
     <div class="ra-titulo">${icRA("M4 20V4h10l6 6v10H4Z M14 4v6h6 M8 16v-2m4 2v-5m4 5v-2")}<div>
       <h3 id="rpNome">Instrução e prontidão</h3><small>Síntese para a chefia · Mensal e anual · Arquivo de emissões</small></div></div>
@@ -645,6 +647,7 @@ export const invalidaRelatorio=()=>{
   $("printArea")?.replaceChildren();
 };
 export const limparRelatorios=()=>{
+  limparBackup();
   invalidaRelatorio();
   pedidoAudit++;
   auditPage=1; auditMode="manobras"; auditData=null;datasAuditEditadas=false;auditEmCurso=false;
@@ -790,13 +793,8 @@ export const exportCordasAuditCSV=()=>{
 export const renderCordasAuditoria=async()=>{
   if (!state.user||!isCordas()) return false;
   limparRelatorios();
-  $("au").innerHTML=baseAuditoria()+`
-    <h2 style="margin-top:26px">Backup</h2>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button id="bkExport" class="primary" type="button">📦 Exportar backup (JSON)</button>
-      <button id="bkExportSql" class="primary" type="button">🗄️ Exportar backup (SQL p/ restore)</button>
-    </div>
-    <p class="muted" style="margin-top:6px">Cópia das oito tabelas da aplicação. Guarda-a em local seguro. O restauro SQL requer uma base vazia com o mesmo esquema e as identidades de autenticação já repostas.</p>`;
+  $("au").innerHTML=baseAuditoria()+painelBackup(icRA("M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3"));
+  $("bkGuiado").onclick=()=>exportarGuiado({state,db,isCordas,openPasswordConfirm,setBtnBusy});
   $("auRefinar").open=matchMedia("(min-width:961px)").matches;
   return applyAuditFilters();
 };
@@ -1480,12 +1478,12 @@ const updateFindSummary = () => {
   $("findSummary").textContent = text;
 };
 
-export const openPasswordConfirm = (title, description, confirmLabel) => {
+export const openPasswordConfirm = (title, description, confirmLabel, validar=null) => {
   return new Promise(resolve => {
     const modal = $("passModal");
     if (!modal) { resolve(false); return; }
     if (flags.passResolver) flags.passResolver(false);
-    flags.passResolver = resolve;
+    flags.passResolver = Object.assign(resolve,{validar});
     $("passModalTitle").textContent = title;
     $("passModalDesc").textContent = description;
     $("passModalInput").value = "";
@@ -1513,6 +1511,11 @@ export const verifyPasswordAndConfirm = async () => {
   const btn = $("passModalConfirm");
   const pending = flags.passResolver, user = state.user;
   if (!pending || btn.disabled) return;
+  if (typeof pending.validar==="function" && !pending.validar(password)) {
+    closePasswordConfirm(false);
+    toast("Usa uma frase de recuperação diferente da palavra-passe de acesso.","err",7000);
+    return;
+  }
   btn.disabled = true; btn.classList.add("busy");
   try {
     const { data, error } = await db.auth.signInWithPassword({ email: user.email, password });

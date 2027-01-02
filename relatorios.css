@@ -168,3 +168,23 @@
   .ra-contagens{padding-block:10px}
   .ra-contagens span{font-size:.71rem}
 }
+
+/* Recuperação local */
+#au .bk-painel{padding:var(--ra-pad);min-width:0;overflow-wrap:anywhere}
+.bk-painel p,#bkEstado{font-size:.91rem;line-height:1.5;color:var(--sub);margin:12px 0}
+.bk-painel .ra-titulo .i{flex:none}
+.bk-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#au .bk-campos input{font-size:1rem;width:100%}
+.bk-painel button{min-height:46px}
+#bkEstado:empty{display:none}
+#bkEstado:not(.bk-erro){color:var(--blue)}
+#bkEstado.bk-erro{color:var(--red,#c63d39)}
+.bk-ajuda{background:var(--blue-soft);border-radius:11px;padding:13px;margin:16px 0}
+.bk-ajuda p{margin:4px 0 0}
+#bkAnteriores{border-top:1px solid var(--line);padding-top:6px}
+#bkAnteriores summary{font-size:.93rem;cursor:pointer;line-height:1.4;padding:12px 0}
+@media(max-width:700px){.bk-campos{grid-template-columns:minmax(0,1fr)}#bkGuiado{width:100%}}
+
+#au .ra-topo:first-child{flex-wrap:wrap}
+.bk-atalhos{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#bkEstado a{display:block;color:var(--blue);font-weight:650;padding:10px 0}

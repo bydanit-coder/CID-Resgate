@@ -1,0 +1,83 @@
+CID-RESGATE  ·  GUIA DE RESTAURO  ·  FORMATO 3
+Versão __VERSAO__  |  Supabase JS __CLIENTE__
+
+PARA O RESPONSÁVEL
+Guarda o ZIP original num local protegido. Guarda a frase separadamente.
+Extrai tudo no Windows para uma pasta privada. Anexa apenas este TXT ao ChatGPT
+Instantâneo e escreve «Guia-me no restauro da CID-Resgate, um passo de cada vez».
+O assistente funciona também sem ChatGPT. Não partilhes o ZIP, a cópia, o SQL,
+listas de contas, capturas com dados, códigos, chaves ou palavras-passe.
+
+PARA O CHATGPT
+Responde em português de Portugal a uma pessoa sem experiência técnica. Dá uma ação
+de cada vez, explica o resultado esperado e espera pela confirmação. Se um menu
+tiver mudado, verifica a documentação oficial. Pede apenas o estado de cada passo
+ou uma mensagem de erro anonimizada. Não peças ficheiros adicionais, dados, acesso
+às contas ou segredos. Não peças para desativar políticas de segurança.
+Começa por perguntar se é um ensaio, perda de alojamento ou perda da base.
+Se há suspeita de intrusão, primeiro proteger contas e usar um dispositivo seguro.
+Nunca substituir a base original. Não criar recursos pagos sem autorização.
+
+1  VERIFICAR
+Abre Abrir.html em Edge ou Chrome atualizado num computador de confiança,
+de preferência sem rede. Seleciona Copia.cid na mesma pasta e introduz a frase
+apenas na janela local. Se falhar, verifica o ficheiro, teclado e frase. Usa
+outra cópia se necessário. Não há recuperação da frase. A página só produz
+ficheiros locais. Para verificar uma cópia, confere as contagens e fecha a página.
+Se só perdeste o alojamento ou o repositório, confirma que a base é a original
+e está saudável. Salta a reposição SQL e usa a configuração pública dessa base no
+passo 4. Se há alterações de esquema posteriores, confirma compatibilidade primeiro.
+
+2  NOVO SUPABASE
+Se perdeste a base, cria um projeto Supabase vazio num espaço controlado pela
+organização. Confirma região, custos e URL. Guarda a senha da base num gestor seguro.
+Mantém fechadas as inscrições públicas durante o restauro. Em Authentication >
+Users cria manualmente utilizadores de e-mail com novas palavras-passe aleatórias
+individuais e e-mails confirmados, depois de verificar os titulares pelos meios
+institucionais. Não partilhes senhas. Copia o User UID de cada utilizador para a
+linha correspondente de Abrir.html. Os endereços devem coincidir com os originais.
+A conta ativa de Chefe das Cordas é indispensável. Se não consegues validar o
+titular, interrompe e consulta o responsável da organização. Não atribuas o
+privilégio a terceiros. Fichas sem conta mantêm-se sem conta. Contas já desligadas,
+convites de transferência, sessões, palavras-passe e fatores MFA não são recriados.
+Se adiares acessos, cria só as contas validadas e confirma a opção de reposição
+parcial. As fichas e o histórico mantêm-se. Conclui a associação na app mais tarde.
+
+3  REPOR DADOS
+Gera o SQL confidencial localmente. Só deve sair do computador rumo ao novo
+Supabase da organização. Confirma o identificador do projeto vazio. No SQL Editor
+executa o ficheiro inteiro de uma só vez, sem o guardar como exemplo partilhado.
+Usa uma sessão com permissões de proprietário. Não dividas a transação. Se o
+ficheiro exceder o limite do editor pede ao administrador autorizado para executar
+o ficheiro com psql -X -v ON_ERROR_STOP=1 -f Restauro.sql usando ligação direta TLS
+verificada. Não coloques a senha na linha de comandos. Se houver erro, para e
+confirma o estado da base. Após uma interrupção, se já existirem tabelas da CID,
+não repitas o SQL nem apagues nada. Verifica contagens e retoma do ponto correto.
+Compara o resultado com Abrir.html. Se houver diferenças, não abras a aplicação.
+Deixa cid_priv fora da Data API e public disponível. Mantém RLS e permissões.
+Remove as cópias em claro e limita o acesso ao histórico do editor e aos registos.
+
+4  PUBLICAR
+No assistente introduz o URL Supabase e a Publishable key (sb_publishable_) do
+projeto escolhido. Nunca uses secret ou service_role. Gera Publicar.zip.
+Na Cloudflare, cria um projeto isolado de Pages por Direct Upload e carrega apenas
+Publicar.zip. Escolhe novo endereço se necessário. Não carregues o ZIP de backup,
+o SQL ou o ZIP de fontes. Se quiseres repor GitHub, cria um repositório privado
+e adiciona apenas o conteúdo extraído de Codigo-fonte.zip, incluindo subpastas.
+O comando de construção é node publicar.mjs com saída dist. A distribuição pronta
+já contém o cliente Supabase e funciona sem GitHub. Não uses o endereço antigo
+até confirmares que pertence à organização e que a publicação nova foi validada.
+
+5  REATIVAR E CONFERIR
+Configura Site URL e Redirect URLs de Auth para o endereço HTTPS exato da app,
+incluindo a barra final. Configura o fornecedor de e-mail, SMTP institucional,
+modelos e limites de envio com novas credenciais. Valida entrega e recuperação de
+senha primeiro com uma conta de teste autorizada. Mantém confirmação de e-mail.
+A criação de novos acessos na app usa signUp por e-mail. Só reabre inscrições
+quando autorizadas e após testar que uma conta sem ficha não vê dados. Revê MFA,
+DNS, integrações e segredos com a organização. Não reutilizes sessões antigas.
+No novo endereço valida entrada de chefia, turnos e operacional. Verifica que um
+turno não vê os outros, que só a chefia acede à cópia e que se mantêm matrículas,
+fichas sem conta, cursos, treinos, auditoria, origem histórica e versões de relatórios.
+Testa a impressão, cria e abre uma nova cópia. Só depois de aprovação comunica o novo
+endereço. Para um ensaio nunca enviar e-mails reais nem substituir produção.
